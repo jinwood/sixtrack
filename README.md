@@ -6,7 +6,7 @@ Sixtrack Vol. 04 for Godot 4.8. Import project.godot and press F5. The desktop v
 
 Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start keeps the faster six-round opening and the original spawn curve.
 
-In a standard run you have one round for all of set one. Each cleared set briefly shows the extra shot earned before the upgrade draft. Set two starts with two rounds and Scatter, then opens a third chamber at 10 seconds. Set three starts with four rounds and Slug and adds the fifth at 8 seconds. The sixth is earned before the Conductor. Mid-set unlocks light up silently. Cards accept input after half a second, including the second draft when choosing a relic.
+In a standard run, set one lasts 30 seconds with one round. Ten seconds into set two the second round and Scatter come online. Ten seconds into set three the third round and Slug unlock. A brief +1 SHOT on the HUD and a glowing chamber mark each unlock without pausing play. The Conductor fight uses three rounds. Upgrades happen only between sets, with a relic pick after the second upgrade. Cards accept input after half a second on each draft.
 
 The music checks the number of living enemies on each kick. An empty room has just the pulse, one enemy brings in sparse bass, and 2, 4 and 6 enemies bring progressively denser patterns. A clear drops the mix one level per beat. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts 14 seconds into the first set.
 

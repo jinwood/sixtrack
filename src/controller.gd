@@ -363,11 +363,10 @@ func _notification(what: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
-	if g.state in ["reward","draft"]:
+	if g.state not in ["play","burst","draft"]: return
+	if g.state=="draft":
 		g.tick()
-		if g.state!=previous_state: consume()
 		return
-	if g.state not in ["play","burst"]: return
 	if benchmark:
 		g.invulnerable=5
 		g.moving=Vector2.from_angle(g.seconds*2)
@@ -501,13 +500,18 @@ func capture_screens() -> void:
 	game.frame=30*Sim.HZ-1
 	game.tick()
 	consume()
-	for i in Sim.QUARTER: game.tick()
-	await capture_moment("reward")
-	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
-	consume()
 	await capture_moment("locked")
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("draft")
+	action("pick0")
+	game.aim=game.mobs[0].pos
+	game.fire()
+	for i in Sim.CHAMBER_BARS[1][0]*Sim.BAR+Sim.QUARTER:
+		game.moving=Vector2.from_angle(i*Sim.DT*1.6)
+		game.tick()
+		consume()
+		now+=Sim.DT
+	await capture_moment("chamber")
 	reset_effects()
 	game.start("classic",7)
 	game.trails[0].flash=.125

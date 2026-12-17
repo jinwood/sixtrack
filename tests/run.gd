@@ -35,7 +35,9 @@ func pacing() -> void:
 		for tick in (30*Sim.HZ if room<3 else 1):
 			if room<3: g.mobs.clear()
 			g.tick()
-			if room==0 and g.state=="play": check(g.capacity==1,"single chamber throughout set one")
+			var expected: int=[1,1,2,3][room]
+			if room in [1,2] and g.frame>=10*Sim.HZ: expected+=1
+			check(g.capacity==expected,"ammo progression in set %d"%(room+1))
 			if g.serial!=last:
 				arrivals+=1
 				last=g.serial
@@ -52,10 +54,10 @@ func pacing() -> void:
 				check(ev.get("kind")!="text","no combat text")
 			g.events.clear()
 		if room<3:
-			check(g.state=="reward" and arrivals<=[18,32,45][room],"set ends within arrival budget")
-			check(g.capacity==Sim.START_CAPACITY[room+1],"award carries to next set")
+			check(g.state=="draft" and arrivals<=[18,32,45][room],"set ends within arrival budget")
+			check(g.pick_delay==Sim.PICK_DELAY,"draft starts immediately with input guard")
 			print("Set ",room+1," arrivals: ",arrivals)
-	check(times==[[],[10*Sim.HZ],[8*Sim.HZ],[]],"mid-set chamber schedule")
+	check(times==[[],[10*Sim.HZ],[10*Sim.HZ],[]],"mid-set chamber schedule")
 	g.start("standard",49)
 	g.invulnerable=60.
 	advance(g,9*Sim.HZ)
@@ -134,35 +136,41 @@ func mechanics() -> void:
 	check(g.timed() and g.capacity==1,"beat scoring independent of music density")
 	g.hp=3
 	advance(g,16*Sim.HZ)
-	check(g.state=="reward" and g.capacity==2 and g.hp==4,"earn exactly one shot and heal")
-	advance(g,Sim.REWARD_TICKS-1)
-	g.choose(0)
-	check(g.state=="reward" and g.build.is_empty(),"reward precedes upgrade, cannot click through")
-	advance(g,1)
+	check(g.capacity==1 and g.hp==4,"set one heals without adding ammo")
 	check(g.state=="draft" and g.offers[0]=="auto","guaranteed auto")
 	advance(g,Sim.PICK_DELAY-1)
 	g.choose(0)
 	check(g.build.is_empty(),"ignore early selection")
 	advance(g,1)
 	g.choose(0)
-	check(g.available()==2 and g.capacity==2 and g.mobs.size()==3,"set two opens with two shots")
+	check(g.available()==1 and g.capacity==1 and g.mobs.size()==3,"first upgrade without ammo")
 	g.invulnerable=40
 	advance(g,10*Sim.HZ)
-	check(g.capacity==3,"third chamber")
-	advance(g,20*Sim.HZ+Sim.REWARD_TICKS+Sim.PICK_DELAY)
+	check(g.capacity==2 and g.available()==2,"second chamber and scatter")
+	advance(g,20*Sim.HZ+Sim.PICK_DELAY)
 	g.choose(0)
 	check(g.relic and g.offers.size()==3 and g.catalog.mods[g.offers[0]].relic,"relic tier")
 	g.choose(1)
 	check(g.state=="draft" and g.build.size()==2,"new lock on immediate relic draft")
 	advance(g,Sim.PICK_DELAY)
 	g.choose(1)
-	check(g.capacity==4 and g.available()==3 and g.mobs.size()==4,"slug before fifth chamber")
+	check(g.capacity==2 and g.available()==2 and g.mobs.size()==4,"relic without ammo")
 	g.invulnerable=40
-	advance(g,8*Sim.HZ)
-	check(g.capacity==5,"fifth chamber")
-	advance(g,22*Sim.HZ+Sim.REWARD_TICKS+Sim.PICK_DELAY)
+	advance(g,10*Sim.HZ)
+	check(g.capacity==3 and g.available()==3,"third chamber and slug")
+	advance(g,20*Sim.HZ+Sim.PICK_DELAY)
+	check(g.capacity==3 and g.state=="draft","last draft without ammo")
 	g.choose(0)
-	check(g.boss!=null and g.boss.hp==56 and g.capacity==6,"boss")
+	check(g.boss!=null and g.boss.hp==56 and g.capacity==3 and g.build.size()==4,"three rounds at the boss")
+	g.invulnerable=40
+	g.aim=g.pos+Vector2.DOWN
+	g.held=true
+	advance(g,2*Sim.HZ)
+	g.held=false
+	check(g.trails.size()==3,"full auto stops at three looping shots")
+	g.dash()
+	advance(g,30*Sim.HZ)
+	check(g.capacity==3 and g.trails.is_empty() and g.state=="play","reclaim without gaining chambers during the boss")
 	g.boss.hp=1
 	g.aim=g.boss.pos
 	g.fire()

@@ -47,7 +47,6 @@ func verify() -> void:
 	scene.game.start_room()
 	scene.game.finish_set()
 	scene.consume()
-	for i in scene.Sim.REWARD_TICKS: scene._physics_process(scene.Sim.DT)
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true

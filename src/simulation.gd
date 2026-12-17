@@ -11,9 +11,8 @@ const STEP := 15
 const BEAT_WINDOW := 0.085
 # Each bar is two seconds. Keep a short gap on either side of a new chamber.
 const BAR := 4*QUARTER
-const CHAMBER_BARS := [[],[5],[4],[]]
-const START_CAPACITY := [1,2,4,6]
-const REWARD_TICKS := 3*QUARTER
+# Standard runs carry earned chambers forward. The first boss has no unlock.
+const CHAMBER_BARS := [[],[5],[5],[]]
 const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
 # Spawn spacing in eighth notes for the first, middle and last ten seconds.
@@ -85,7 +84,6 @@ var trails: Array[Trail] = []
 var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
-var reward_left := 0
 var pick_delay := 0
 var arrangement := 0
 var state := "home"
@@ -138,7 +136,7 @@ func effect(kind: String, at: Vector2, color: Color, value: Variant = null) -> v
 	events.append({"kind":kind,"pos":at,"color":color,"data":value})
 
 func available() -> int:
-	return mini(3,wave+(2 if classic else 1))
+	return mini(3,wave+2 if classic else capacity)
 
 func timed() -> bool:
 	return classic or wave>0 or frame>=BEAT_START
@@ -170,7 +168,6 @@ func start(opening: String, seed_value: int) -> void:
 
 func start_room() -> void:
 	state="play"
-	reward_left=0
 	pick_delay=0
 	arrangement=0
 	frame=0
@@ -197,7 +194,9 @@ func start_room() -> void:
 	bullets.clear()
 	boss=null
 	pos=Vector2(397,268)
-	capacity=6 if classic else START_CAPACITY[wave]
+	capacity=6 if classic else 1
+	if not classic:
+		for prior in wave: capacity+=CHAMBER_BARS[prior].size()
 	if wave==0 and classic:
 		trails.append(Trail.new(Vector2(117,307),Vector2(1,-.37),0,2))
 		trails.append(Trail.new(Vector2(295,77),Vector2(.97,1),1,10,1))
@@ -294,12 +293,7 @@ func finish_set() -> void:
 	score+=1000
 	hp=mini(hp+1,max_hp)
 	held=false
-	if classic:
-		draft()
-		return
-	state="reward"
-	reward_left=REWARD_TICKS
-	capacity+=1
+	draft()
 
 func draft(is_relic := false) -> void:
 	state="draft"
@@ -555,10 +549,6 @@ func enemies(new_step: bool) -> void:
 			bullets.remove_at(i)
 
 func tick() -> void:
-	if state=="reward":
-		reward_left-=1
-		if reward_left==0: draft()
-		return
 	if state=="draft":
 		pick_delay=maxi(0,pick_delay-1)
 		return

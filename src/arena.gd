@@ -395,6 +395,9 @@ func hud() -> void:
 		box(324,30,192,5,Color("3e2530"))
 		box(324,30,192*percent,5,RED)
 	else: text("00:%02d"%maxi(0,ceili(30-g.seconds)),420,26,28,LIME,MID,true)
+	if new_slot>=0 and now-chamber_at<1.6:
+		var opacity:=1.-smoothstep(1.1,1.6,now-chamber_at)
+		text("+1 SHOT",302,26,18,Color(LIME,opacity),MID,true)
 	text("SCORE",606,16,9,GREY)
 	text("%06d"%g.score,606,33,16)
 	if g.chain>0 and g.streak>1: text("x%d"%g.streak,676,32,14,GOLD)
