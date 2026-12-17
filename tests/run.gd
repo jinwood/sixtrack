@@ -32,10 +32,10 @@ func pacing() -> void:
 		g.invulnerable=60.
 		var arrivals:=g.mobs.size()
 		var last:=g.serial
-		var chimes:=0
 		for tick in (30*Sim.HZ if room<3 else 1):
 			if room<3: g.mobs.clear()
 			g.tick()
+			if room==0 and g.state=="play": check(g.capacity==1,"single chamber throughout set one")
 			if g.serial!=last:
 				arrivals+=1
 				last=g.serial
@@ -45,25 +45,79 @@ func pacing() -> void:
 					if room==0: check(m.kind=="bug" or (m.kind=="dart" and g.seconds>=23.),"opening enemy pool")
 					if room==1 and m.kind=="gun": check(g.seconds>=16.,"delayed guns")
 			for ev in g.events:
-				if ev.get("audio")=="chamber": chimes+=1
+				check(ev.get("audio")!="chamber","no chamber chime")
 				if ev.get("kind")=="chamber":
-					times[room].append(0 if room==3 else g.frame)
+					times[room].append(g.frame)
 					check(ev.data==g.capacity-1,"correct chamber lights")
 				check(ev.get("kind")!="text","no combat text")
 			g.events.clear()
-		check(chimes==times[room].size(),"exactly one chime per new chamber")
 		if room<3:
-			check(g.state=="draft" and arrivals<=[20,32,45][room],"set ends on time within arrival budget")
+			check(g.state=="reward" and arrivals<=[18,32,45][room],"set ends within arrival budget")
+			check(g.capacity==Sim.START_CAPACITY[room+1],"award carries to next set")
 			print("Set ",room+1," arrivals: ",arrivals)
-	check(times==[[8*Sim.HZ,22*Sim.HZ],[10*Sim.HZ],[8*Sim.HZ],[0]],"chamber schedule")
+	check(times==[[],[10*Sim.HZ],[8*Sim.HZ],[]],"mid-set chamber schedule")
 	g.start("standard",49)
 	g.invulnerable=60.
 	advance(g,9*Sim.HZ)
 	check(g.mobs.size()<=3,"first ten seconds capped")
 	g.start("classic",49)
 	g.invulnerable=60.
-	advance(g,23*Sim.HZ)
-	check(g.capacity==6 and g.timed(),"quick start stays at six rounds")
+	advance(g,30*Sim.HZ)
+	check(g.capacity==6 and g.timed() and g.state=="draft","quick start skips redundant award")
+	check(g.pick_delay==Sim.PICK_DELAY,"quick start draft guard")
+
+func music() -> void:
+	var g:=clean()
+	var state_before:=g.rng.state
+	for pair in [[0,0],[1,1],[2,2],[4,3],[6,4],[0,3],[0,2],[0,1],[0,0]]:
+		var count: int=pair[0]
+		var expected: int=pair[1]
+		g.mobs.clear()
+		for i in count: g.spawn(Vector2(600,200),"bug")
+		g.step+=1
+		g.music_step()
+		check(g.arrangement==expected,"music follows crowd on quarter note %d"%g.step)
+		check(g.events.back().audio==("kick" if expected<=1 else "beat%d_%d_%d"%[expected-2,(g.step>>5)%4,g.step%16]),"drum pattern")
+		g.mobs.clear()
+		for i in 3:
+			g.step+=1
+			g.music_step()
+			check(g.arrangement==expected,"no mid-beat switches")
+	check(g.rng.state==state_before,"music leaves run RNG alone")
+	var lengths: Array[int]=[]
+	for count in [0,1,2,4,6]:
+		g.mobs.clear()
+		for i in count: g.spawn(Vector2(600,200),"bug")
+		g.events.clear()
+		for i in 16:
+			g.step=i
+			g.music_step()
+		lengths.append(g.events.size())
+	check(lengths==[4,6,10,11,14],"distinct patterns with more notes as the room fills")
+	g.wave=3
+	g.start_room()
+	g.tick()
+	check(g.arrangement>=3,"boss maintains musical pressure")
+
+func cursor_dash() -> void:
+	var g:=clean()
+	g.dash()
+	advance(g,30)
+	check(g.pos.distance_to(Vector2(273,200))<.01,"normal range remains the default")
+	g=clean()
+	g.dash_to_cursor=true
+	g.build.append("cut")
+	var tank:=g.spawn(Vector2(388,200),"tank")
+	g.trails.append(Sim.Trail.new(Vector2(512,50),Vector2.DOWN,0,12))
+	g.dash(Vector2(758,200))
+	g.aim=Vector2(200,140)
+	advance(g,28)
+	check(g.pos.distance_to(Vector2(758,200))<.01,"dash reaches cursor captured at press")
+	check(tank.hp==1 and g.reclaims==1,"long dash hits once and reclaims crossed trail")
+	advance(g,40)
+	g.dash(Vector2(-100,900))
+	advance(g,28)
+	check(g.pos.distance_to(Vector2(17,408))<.01,"cursor dash stays in bounds")
 
 func mechanics() -> void:
 	var g:=Sim.new()
@@ -75,29 +129,38 @@ func mechanics() -> void:
 	g.dash()
 	advance(g,30)
 	check(g.trails.is_empty() and g.capacity==1 and g.reclaims==1,"dash works immediately without rushing progression")
-	g.invulnerable=30
-	advance(g,8*Sim.HZ-g.frame)
-	check(g.capacity==2 and not g.timed(),"second round before beat scoring")
-	advance(g,6*Sim.HZ)
-	check(g.timed(),"beat unlock")
-	advance(g,8*Sim.HZ)
-	check(g.capacity==3,"third round")
-	g.draft()
-	check(g.offers[0]=="auto","guaranteed auto")
+	g.invulnerable=40
+	advance(g,14*Sim.HZ-g.frame)
+	check(g.timed() and g.capacity==1,"beat scoring independent of music density")
+	g.hp=3
+	advance(g,16*Sim.HZ)
+	check(g.state=="reward" and g.capacity==2 and g.hp==4,"earn exactly one shot and heal")
+	advance(g,Sim.REWARD_TICKS-1)
 	g.choose(0)
-	check(g.available()==2 and g.capacity==3 and g.mobs.size()==3,"scatter before fourth chamber")
-	g.invulnerable=20
+	check(g.state=="reward" and g.build.is_empty(),"reward precedes upgrade, cannot click through")
+	advance(g,1)
+	check(g.state=="draft" and g.offers[0]=="auto","guaranteed auto")
+	advance(g,Sim.PICK_DELAY-1)
+	g.choose(0)
+	check(g.build.is_empty(),"ignore early selection")
+	advance(g,1)
+	g.choose(0)
+	check(g.available()==2 and g.capacity==2 and g.mobs.size()==3,"set two opens with two shots")
+	g.invulnerable=40
 	advance(g,10*Sim.HZ)
-	check(g.capacity==4,"fourth chamber")
-	g.draft()
+	check(g.capacity==3,"third chamber")
+	advance(g,20*Sim.HZ+Sim.REWARD_TICKS+Sim.PICK_DELAY)
 	g.choose(0)
 	check(g.relic and g.offers.size()==3 and g.catalog.mods[g.offers[0]].relic,"relic tier")
 	g.choose(1)
+	check(g.state=="draft" and g.build.size()==2,"new lock on immediate relic draft")
+	advance(g,Sim.PICK_DELAY)
+	g.choose(1)
 	check(g.capacity==4 and g.available()==3 and g.mobs.size()==4,"slug before fifth chamber")
-	g.invulnerable=20
+	g.invulnerable=40
 	advance(g,8*Sim.HZ)
 	check(g.capacity==5,"fifth chamber")
-	g.draft()
+	advance(g,22*Sim.HZ+Sim.REWARD_TICKS+Sim.PICK_DELAY)
 	g.choose(0)
 	check(g.boss!=null and g.boss.hp==56 and g.capacity==6,"boss")
 	g.boss.hp=1
@@ -215,6 +278,8 @@ func bot_runs() -> void:
 
 func _initialize() -> void:
 	pacing()
+	music()
+	cursor_dash()
 	mechanics()
 	var expected:=schedule(60)
 	for fps in [24,30,75,90,120,144,165,200,240,360,500,1000]:

@@ -113,7 +113,7 @@ func paint_enemy(m: Sim.Actor, off: Vector2) -> void:
 			ring(Vector2.ZERO,7,tint,1.5)
 			image("halo",Vector2.ZERO,15.,Color(tint,.8))
 			dot(Vector2.ZERO,3.1,PAPER)
-	if m.flash>0: dot(Vector2.ZERO,m.radius,Color(PAPER,m.flash*6))
+	if m.flash>0: dot(Vector2.ZERO,m.radius,Color(PAPER,m.flash*6*rig.FLASH_GAIN))
 	draw_set_transform(Vector2.ZERO)
 	if m.kind=="gun": ring(at,20,GOLD,1.7,clampf(1-m.clock/2.35,0,1))
 	if m.kind in ["gun","tank"]:
@@ -177,7 +177,7 @@ func paint_chambers(at: Vector2) -> void:
 
 func star(at: Vector2, radius: float, col: Color, energy: float) -> void:
 	if radius<.65 or energy<.006: return
-	var gain:=energy*(.33 if rig.simple else 1.)
+	var gain:=energy*rig.FLASH_GAIN*(.33 if rig.simple else 1.)
 	image("halo",at,radius*1.8,Color(col,gain))
 	var x:=Vector2.RIGHT*radius*1.3
 	var y:=Vector2.DOWN*radius*.07
@@ -187,7 +187,7 @@ func star(at: Vector2, radius: float, col: Color, energy: float) -> void:
 
 func paint_trail(l: Sim.Trail) -> void:
 	var col: Color=Sim.COLORS[l.ammo]
-	var f:=l.flash/.18*(.47 if rig.simple else 1.)
+	var f:=l.flash/.18*rig.FLASH_GAIN*(.47 if rig.simple else 1.)
 	var phase:=fposmod((game.seconds+alpha*Sim.DT)*8-l.beat,game.period())/game.period()
 	var width:=1.16+f*(7 if "heavy" in game.build else 3)
 	for tip in l.ends:
@@ -197,7 +197,7 @@ func paint_trail(l: Sim.Trail) -> void:
 		else: draw_line(l.origin,tip,Color(col,.72+f*.28),width,true)
 		if f>.03:
 			draw_line(l.origin,tip,Color(col,f*.48),width*2.1,true)
-			draw_line(l.origin,tip,Color(PAPER,minf(1.,f*2)),1+f*2,true)
+			draw_line(l.origin,tip,Color(PAPER,minf(rig.FLASH_GAIN,f*2)),1+f*2,true)
 			if not rig.simple:
 				var arc:=PackedVector2Array([l.origin])
 				var segments:=ceili(l.origin.distance_to(tip)/13.)
@@ -303,11 +303,11 @@ func particles(off: Vector2) -> void:
 					draw_line(at,end,Color(PAPER,a),1.6,true)
 			"pulse":
 				box(20,at.y-21,800,42,Color(RED,.32*a))
-				box(20,at.y-4*a,800,8*a,Color(PAPER,a))
+				box(20,at.y-4*a,800,8*a,Color(PAPER,a*rig.FLASH_GAIN))
 
 func collapse(at: Vector2, t: float) -> void:
 	var power:=.32 if rig.simple else 1.
-	var fade:=(1.-t)*power
+	var fade:=(1.-t)*power*rig.FLASH_GAIN
 	var release: float=1.-pow(1.-t,3.)
 	image("halo",at,136+release*82.,Color(GOLD,fade))
 	star(at,42.+81.*exp(-t*6.),GOLD,fade)
@@ -366,7 +366,7 @@ func arena() -> void:
 	box(820,50,20,425,INK)
 	var player:=g.old.lerp(g.pos,alpha)+off
 	paint_player(player,off)
-	if g.hurt>0: draw_rect(Rect2(OFFSET+Vector2(4,4),Sim.SIZE-Vector2(8,8)),Color(RED,g.hurt*1.8),false,8)
+	if g.hurt>0: draw_rect(Rect2(OFFSET+Vector2(4,4),Sim.SIZE-Vector2(8,8)),Color(RED,g.hurt*1.8*rig.FLASH_GAIN),false,8)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
 	box(0,0,840,50,INK)

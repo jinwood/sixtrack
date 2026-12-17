@@ -8,6 +8,7 @@ func _draw() -> void:
 		box(0,0,840,525,Color("04070bf2"))
 		buttons.clear()
 		match game.state:
+			"reward": chamber_reward()
 			"draft": selection()
 			"paused": pause_menu()
 			"guide": guide()
@@ -54,8 +55,38 @@ func wrap_line(msg: String, x: float, y: float, width: float, size:=11, color:=G
 		else: part=next
 	text(part,x,y,size,color)
 
+func chamber_reward() -> void:
+	var g:=game
+	var elapsed:=1.-float(g.reward_left)/Sim.REWARD_TICKS
+	var charge:=1. if rig.simple else smoothstep(.05,.26,elapsed)
+	var pulse:=0. if rig.simple else sin(PI*smoothstep(.12,.64,elapsed))
+	text("SET 0%d COMPLETE"%[g.wave+1],420,150,13,LIME,MID)
+	text("+1 SHOT",420,209,68,PAPER,MID,true)
+	for i in 6:
+		var at:=Vector2(420+(i-2.5)*49,281)
+		var added:=i==g.capacity-1
+		var filled:=i<g.capacity
+		var tint:=LIME if filled else Color("37434b")
+		if added:
+			image("halo",at,37.+16.*pulse,Color(LIME,.56*charge))
+			ring(at,19.+pulse*4.,Color(LIME,.8*charge),1.5)
+		dot(at,15,INK)
+		ring(at,15,tint,1.6)
+		if filled:
+			dot(at,10.*charge if added else 10.,tint)
+			dot(at,4.5,INK)
+			dot(at,2.5,PAPER)
+	text("%d ROUNDS LOADED"%g.capacity,420,331,13,LIME,MID)
+	box(276,370,288,1.5,Color("303a41"))
+	box(276,370,288*elapsed,1.5,LIME)
+
+func upgrade_description(key: String) -> String:
+	if key=="stride" and game.dash_to_cursor: return "Move 22% faster and dash 20% faster."
+	return game.catalog.mods[key].description
+
 func selection() -> void:
 	var g:=game
+	var ready:=g.pick_delay==0
 	heading("SET 0%d COMPLETE   /   %d OF %d HP"%[g.wave+1,g.hp,g.max_hp],"CHOOSE A RELIC" if g.relic else "CHOOSE AN UPGRADE",61)
 	for i in 3:
 		var key:=g.offers[i]
@@ -64,8 +95,8 @@ func selection() -> void:
 		var x:=95+220*i
 		var y:=160
 		var r:=Rect2(x,y,210,242)
-		buttons.append({"key":"pick%d"%i,"rect":r})
-		var active:=r.has_point(pointer)
+		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
+		var active:=ready and r.has_point(pointer)
 		var edge:=col if active else (Color("a89061") if g.relic else Color("4b5b67"))
 		var panel:=Color("121a22").lerp(col,.094 if active else .017)
 		draw_rect(r,panel)
@@ -79,9 +110,12 @@ func selection() -> void:
 		scope(Vector2(x+105,y+70),key,col,active)
 		image("mod_"+key,Vector2(x+26,y+128),16.,col)
 		text(entry.title.to_upper(),x+47,y+128,21,PAPER,LEFT,true)
-		wrap_line(entry.description,x+13,y+156,185,11,Color("d0dce2") if active else GREY)
+		wrap_line(upgrade_description(key),x+13,y+156,185,11,Color("d0dce2") if active else GREY)
 		box(x+13,y+227,184,1,Color(edge,.53))
 		for j in 5: box(x+13+j*6,y+225,3,4,col if active else edge)
+		if not ready:
+			draw_rect(r,Color(INK,.24))
+			box(x+13,y+226,184.*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
 	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,441,11,GREY,MID)
 
 func guide() -> void:
@@ -102,8 +136,12 @@ func guide() -> void:
 			box(x,y+12,284,1,Color("29313a"))
 			text(rows[i][j*2],x+4,y,11,LIME)
 			text(rows[i][j*2+1],x+280,y,11,PAPER,RIGHT)
-	button("start",Rect2(323,366,194,40),"START RUN",true,LIME)
-	button("home",Rect2(323,414,194,32),"MAIN MENU")
+	dash_option(323,345)
+	button("start",Rect2(323,386,194,40),"START RUN",true,LIME)
+	button("home",Rect2(323,434,194,32),"MAIN MENU")
+
+func dash_option(x: int, y: int) -> void:
+	button("cursor_dash",Rect2(x,y,194,29),"F7  DASH TO CURSOR "+("ON" if game.dash_to_cursor else "OFF"),false,LIME if game.dash_to_cursor else PAPER)
 
 func pause_menu() -> void:
 	var g:=game
@@ -113,15 +151,16 @@ func pause_menu() -> void:
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
 		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,197+i*19,10,Color(m.color))
-		text(m.description,245,197+i*19,10,GREY)
+		text(upgrade_description(g.build[i]),245,197+i*19,10,GREY)
 	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
 	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
 	button("vsync",Rect2(416,273,141,29),"F5  VSYNC "+("ON" if vsync else "OFF"),false,LIME if vsync else PAPER)
 	button("effects",Rect2(564,273,166,29),"F6  EFFECTS "+("REDUCED" if rig.simple else "FULL"))
-	button("earlier",Rect2(298,313,30,29),"-")
-	text("BEAT OFFSET  %+d ms"%g.offset_ms,420,328,11,PAPER,MID)
-	button("later",Rect2(512,313,30,29),"+")
-	text("Increase beat offset if your audio arrives late.",420,359,10,GREY,MID)
+	dash_option(175,313)
+	button("earlier",Rect2(407,313,30,29),"-")
+	text("BEAT OFFSET  %+d ms"%g.offset_ms,529,328,11,PAPER,MID)
+	button("later",Rect2(621,313,30,29),"+")
+	text("ON  /  Reach the cursor anywhere in the arena." if g.dash_to_cursor else "OFF  /  Dash toward the cursor within normal range.",420,359,10,GREY,MID)
 	button("pause",Rect2(323,384,194,40),"RESUME",true,LIME)
 	button("home",Rect2(323,432,194,32),"MAIN MENU")
 

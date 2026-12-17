@@ -6,7 +6,9 @@ Sixtrack Vol. 04 for Godot 4.8. Import project.godot and press F5. The desktop v
 
 Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start keeps the faster six-round opening and the original spawn curve.
 
-In a standard run the second and third chambers open at 8 and 22 seconds. Beat scoring starts at 14 seconds. Set two starts with Scatter and adds the fourth chamber at 10 seconds. Set three starts with Slug and adds the fifth chamber at 8 seconds. The sixth opens against the Conductor. A two-note sound and matching lights on the ship and cylinder signal each new chamber.
+In a standard run you have one round for all of set one. Each cleared set briefly shows the extra shot earned before the upgrade draft. Set two starts with two rounds and Scatter, then opens a third chamber at 10 seconds. Set three starts with four rounds and Slug and adds the fifth at 8 seconds. The sixth is earned before the Conductor. Mid-set unlocks light up silently. Cards accept input after half a second, including the second draft when choosing a relic.
+
+The music checks the number of living enemies on each kick. An empty room has just the pulse, one enemy brings in sparse bass, and 2, 4 and 6 enemies bring progressively denser patterns. A clear drops the mix one level per beat. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts 14 seconds into the first set.
 
 | Input | Action |
 | --- | --- |
@@ -21,7 +23,10 @@ In a standard run the second and third chambers open at 8 and 22 seconds. Beat s
 | F3 / F4 | FPS overlay / cycle frame limit |
 | F5 | Toggle VSync |
 | F6 | Toggle full or reduced visual effects |
+| F7 | Toggle Dash to cursor |
 | [ and ] | Adjust beat timing by 5 ms |
+
+Dash to cursor is off by default. Enable it in Controls or Pause to land at the cursor anywhere in the playable arena. The target is fixed at the start of the dash. In this mode Light Feet increases dash speed instead of range.
 
 Click on the kick for one extra damage on a shot and all its repeats. The timing window is ±85 ms, with one bonus per beat. Increase the offset in the pause menu if sound reaches you late. The indicator shows the simulation beat. Offset shifts input scoring, not the displayed beat.
 

@@ -11,12 +11,14 @@ const STEP := 15
 const BEAT_WINDOW := 0.085
 # Each bar is two seconds. Keep a short gap on either side of a new chamber.
 const BAR := 4*QUARTER
-const CHAMBER_BARS := [[4,11],[5],[4],[]]
-const START_CAPACITY := [1,3,4,5]
+const CHAMBER_BARS := [[],[5],[4],[]]
+const START_CAPACITY := [1,2,4,6]
+const REWARD_TICKS := 3*QUARTER
+const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
 # Spawn spacing in eighth notes for the first, middle and last ten seconds.
-const SPACING := [[8,6,4],[5,4,3],[4,3,2]]
-const CROWD_LIMIT := [[3,5,7],[6,9,12],[9,14,19]]
+const SPACING := [[8,7,5],[5,4,3],[4,3,2]]
+const CROWD_LIMIT := [[3,4,5],[6,9,12],[9,14,19]]
 const ICE := Color("58efff")
 const ACID := Color("dcff43")
 const GOLD := Color("ffb347")
@@ -83,6 +85,9 @@ var trails: Array[Trail] = []
 var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
+var reward_left := 0
+var pick_delay := 0
+var arrangement := 0
 var state := "home"
 var classic := false
 var wave := 0
@@ -113,6 +118,8 @@ var dash_dir := Vector2.ZERO
 var cooldown := 0.0
 var invulnerable := 0.0
 var dash_id := 0
+var dash_to_cursor := false
+var dash_speed := 1020.
 var shake := 0.0
 var hurt := 0.0
 var dry := 0.0
@@ -163,6 +170,9 @@ func start(opening: String, seed_value: int) -> void:
 
 func start_room() -> void:
 	state="play"
+	reward_left=0
+	pick_delay=0
+	arrangement=0
 	frame=0
 	step=-1
 	serial=0
@@ -200,7 +210,6 @@ func start_room() -> void:
 		pos.y=340
 		boss=spawn(Vector2(400,119),"boss")
 		spawn_in=2.9 if classic else 4.5
-		if not classic: unlock_chamber()
 	else:
 		if not classic: spawn_in=2.
 		for i in (5+wave if classic else 2+wave):
@@ -231,8 +240,32 @@ func spawn_random() -> void:
 func unlock_chamber() -> void:
 	capacity+=1
 	dry=0.
-	sound("chamber")
 	effect("chamber",pos,ACID,capacity-1)
+
+func music_step() -> void:
+	# Sample the room on each kick. Step down gradually after a big clear.
+	if step%4==0:
+		var enemies_alive:=0
+		for m in mobs:
+			if m.hp>0: enemies_alive+=1
+		var target:=0
+		if enemies_alive>=1: target=1
+		if enemies_alive>=2: target=2
+		if enemies_alive>=4: target=3
+		if enemies_alive>=6: target=4
+		if boss and boss.hp>0: target=maxi(target,3)
+		arrangement=maxi(target,arrangement-1)
+	var subdivision:=step%16
+	var phrase:=(step>>5)%4
+	if arrangement<=1:
+		if subdivision%4==0: sound("kick")
+		elif arrangement==1 and subdivision%8==2: sound("beat0_%d_%d"%[phrase,subdivision])
+		return
+	# The three denser patterns share the same bar and harmonic progression.
+	if subdivision in [1,9]: return
+	if subdivision==5 and arrangement<3: return
+	if subdivision in [3,7,11] and arrangement<4: return
+	sound("beat%d_%d_%d"%[arrangement-2,phrase,subdivision])
 
 func pace_room() -> void:
 	if not classic and wave<3:
@@ -257,13 +290,22 @@ func pace_room() -> void:
 	# A full room drops its next arrival. Never bank a backlog of enemies.
 	if mobs.size()<limit: spawn_random()
 
+func finish_set() -> void:
+	score+=1000
+	hp=mini(hp+1,max_hp)
+	held=false
+	if classic:
+		draft()
+		return
+	state="reward"
+	reward_left=REWARD_TICKS
+	capacity+=1
+
 func draft(is_relic := false) -> void:
 	state="draft"
 	held=false
 	relic=is_relic
-	if not relic:
-		hp=mini(hp+1,max_hp)
-		sound("end1")
+	pick_delay=PICK_DELAY
 	offers.clear()
 	var pool: Array[String]=[]
 	for key in catalog.mods:
@@ -276,7 +318,7 @@ func draft(is_relic := false) -> void:
 		offers.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 
 func choose(index: int) -> void:
-	if state!="draft" or index<0 or index>=offers.size(): return
+	if state!="draft" or pick_delay>0 or index<0 or index>=offers.size(): return
 	var key:=offers[index]
 	build.append(key)
 	if key=="armor":
@@ -388,10 +430,18 @@ func fire(manual := true) -> void:
 		effect("ring",pos,ACID,39)
 		if "drop" in build: blast(pos,95,false)
 
-func dash() -> void:
-	if state!="play" or cooldown>0 or pos.distance_to(aim)<1: return
-	dash_dir=pos.direction_to(aim)
-	dash_left=minf(208 if "stride" in build else 173,pos.distance_to(aim))
+func dash(target:=aim) -> void:
+	if state!="play" or cooldown>0: return
+	if dash_to_cursor: target=target.clamp(Vector2(17,17),SIZE-Vector2(17,17))
+	if pos.distance_to(target)<1: return
+	dash_dir=pos.direction_to(target)
+	var reach:=208. if "stride" in build else 173.
+	dash_left=pos.distance_to(target) if dash_to_cursor else minf(reach,pos.distance_to(target))
+	# Bound travel time even for a cross-arena dash. Sample the swept path below.
+	dash_speed=1020.
+	if dash_to_cursor:
+		dash_speed*=maxf(1.,dash_left/173.)
+		if "stride" in build: dash_speed*=1.2
 	cooldown=.31 if "cut" in build else .52
 	invulnerable=maxf(invulnerable,.27)
 	dash_id+=1
@@ -401,27 +451,32 @@ func dash() -> void:
 func move() -> void:
 	old=pos
 	if dash_left>0:
-		var d:=minf(dash_left,1020*DT)
-		pos+=dash_dir*d
+		var d:=minf(dash_left,dash_speed*DT)
 		dash_left-=d
+		var samples:=ceili(d/(1020.*DT))
+		for j in samples:
+			pos+=dash_dir*(d/samples)
+			dash_contact()
 		effect("ghost",pos,ACID)
-		for i in range(trails.size()-1,-1,-1):
-			var l:=trails[i]
-			if pos.distance_to(l.nearest(pos))>(30 if "magnet" in build else 15): continue
-			trails.remove_at(i)
-			reclaims+=1
-			dry=0
-			effect("recover",pos,COLORS[l.ammo],l)
-			sound("collect%d"%l.slot)
-			if "nova" in build: blast(pos,70,false)
-		if "cut" in build:
-			for m in mobs:
-				if m.tag!=dash_id and m.pos.distance_to(pos)<m.radius+18:
-					m.tag=dash_id
-					hit(m,2,false)
 	else:
 		pos+=moving.limit_length()*(256 if "stride" in build else 210)*DT
 	pos=pos.clamp(Vector2(17,17),Vector2(783,408))
+
+func dash_contact() -> void:
+	for i in range(trails.size()-1,-1,-1):
+		var l:=trails[i]
+		if pos.distance_to(l.nearest(pos))>(30 if "magnet" in build else 15): continue
+		trails.remove_at(i)
+		reclaims+=1
+		dry=0
+		effect("recover",pos,COLORS[l.ammo],l)
+		sound("collect%d"%l.slot)
+		if "nova" in build: blast(pos,70,false)
+	if "cut" in build:
+		for m in mobs:
+			if m.tag!=dash_id and m.pos.distance_to(pos)<m.radius+18:
+				m.tag=dash_id
+				hit(m,2,false)
 
 func injure() -> void:
 	if invulnerable>0: return
@@ -500,6 +555,13 @@ func enemies(new_step: bool) -> void:
 			bullets.remove_at(i)
 
 func tick() -> void:
+	if state=="reward":
+		reward_left-=1
+		if reward_left==0: draft()
+		return
+	if state=="draft":
+		pick_delay=maxi(0,pick_delay-1)
+		return
 	if state=="burst":
 		finale-=DT
 		shake=maxf(0,shake-18*DT)
@@ -522,8 +584,7 @@ func tick() -> void:
 	var new_step:=next!=step
 	if new_step:
 		step=next
-		if timed(): sound("beat%d_%d_%d"%[mini(2,wave),(step>>5)%4,step%16])
-		elif step%4==0: sound("kick")
+		music_step()
 		for l in trails:
 			if (step-l.beat)%period()==0 and l.flash<.03: strike(l,true)
 	move()
@@ -543,5 +604,4 @@ func tick() -> void:
 		state="lost"
 		sound("end0")
 	elif not boss and frame>=30*HZ:
-		score+=1000
-		draft()
+		finish_set()

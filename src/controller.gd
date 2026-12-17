@@ -41,6 +41,7 @@ var exiting:=false
 
 func _ready() -> void:
 	scale=Vector2(2,2)
+	pointer=get_local_mouse_position()
 	add_child(rig)
 	add_child(cylinder)
 	get_tree().auto_accept_quit=false
@@ -83,6 +84,7 @@ func _ready() -> void:
 		record=progress.get_value("game","best",0)
 		muted=progress.get_value("audio","muted",false)
 		game.offset_ms=progress.get_value("audio","offset",0)
+		game.dash_to_cursor=progress.get_value("controls","dash_to_cursor",false)
 		cap=progress.get_value("video","limit",0)
 		vsync=progress.get_value("video","vsync",false)
 		rig.simple=progress.get_value("video","reduced",false)
@@ -99,6 +101,7 @@ func save() -> void:
 	progress.set_value("game","best",record)
 	progress.set_value("audio","muted",muted)
 	progress.set_value("audio","offset",game.offset_ms)
+	progress.set_value("controls","dash_to_cursor",game.dash_to_cursor)
 	progress.set_value("video","counter",show_fps)
 	progress.set_value("video","reduced",rig.simple)
 	progress.set_value("video","limit",cap)
@@ -163,7 +166,9 @@ func consume() -> void:
 		if game.state in ["lost","win"]:
 			record=maxi(record,game.score)
 			save()
-		if game.state!="play": game.held=false
+		if game.state!="play":
+			game.held=false
+			finger=-1
 		previous_state=game.state
 		buttons.clear()
 
@@ -236,6 +241,9 @@ func action(key: String) -> void:
 		"effects":
 			rig.simple=not rig.simple
 			save()
+		"cursor_dash":
+			g.dash_to_cursor=not g.dash_to_cursor
+			save()
 		"fps":
 			show_fps=not show_fps
 			save()
@@ -252,6 +260,8 @@ func action(key: String) -> void:
 			save()
 		_:
 			if key.begins_with("pick"):
+				if g.state!="draft" or g.pick_delay>0: return
+				buttons.clear()
 				reset_effects()
 				g.choose(int(key.right(1)))
 			elif key.begins_with("ammo"):
@@ -268,6 +278,7 @@ func key_press(k: Key) -> void:
 		KEY_F4: action("limit")
 		KEY_F5: action("vsync")
 		KEY_F6: action("effects")
+		KEY_F7: action("cursor_dash")
 		KEY_BRACKETLEFT: action("earlier")
 		KEY_BRACKETRIGHT: action("later")
 		KEY_P,KEY_ESCAPE:
@@ -283,7 +294,7 @@ func key_press(k: Key) -> void:
 			if g.state=="draft": action("pick%d"%(k-KEY_1))
 			elif g.state=="play": g.select(k-KEY_1)
 		KEY_Q: g.select((g.selected+1)%g.available())
-		KEY_SPACE: g.dash()
+		KEY_SPACE: g.dash(pointer-OFFSET if g.dash_to_cursor else g.aim)
 		KEY_F:
 			var best:=INF
 			for m in g.mobs:
@@ -335,7 +346,7 @@ func _input(e: InputEvent) -> void:
 					if touch_at.distance_to(pointer)<18: game.fire()
 					else:
 						game.aim=game.pos+(pointer-touch_at)*5
-						game.dash()
+						game.dash(pointer-OFFSET if game.dash_to_cursor else game.aim)
 				finger=-1
 				game.held=false
 	elif e is InputEventScreenDrag and finger==e.index:
@@ -352,6 +363,10 @@ func _notification(what: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
+	if g.state in ["reward","draft"]:
+		g.tick()
+		if g.state!=previous_state: consume()
+		return
 	if g.state not in ["play","burst"]: return
 	if benchmark:
 		g.invulnerable=5
@@ -483,18 +498,21 @@ func capture_screens() -> void:
 	reset_effects()
 	game.start("standard",9)
 	await capture_moment("opening")
-	for i in 8*Sim.HZ:
-		game.tick()
-		consume()
-		now+=Sim.DT
-	now+=.23
-	await capture_moment("chamber")
+	game.frame=30*Sim.HZ-1
+	game.tick()
+	consume()
+	for i in Sim.QUARTER: game.tick()
+	await capture_moment("reward")
+	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
+	consume()
+	await capture_moment("locked")
+	for i in Sim.PICK_DELAY: game.tick()
+	await capture_moment("draft")
 	reset_effects()
 	game.start("classic",7)
 	game.trails[0].flash=.125
-	for screen in ["play","home","draft","paused","guide"]:
-		if screen=="draft": game.draft()
-		elif screen=="paused":
+	for screen in ["play","home","paused","guide"]:
+		if screen=="paused":
 			game.start("classic",7)
 			game.build.assign(["heavy","stride","double","auto"])
 			game.state="paused"

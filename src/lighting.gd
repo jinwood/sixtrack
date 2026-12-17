@@ -2,6 +2,7 @@ extends Node2D
 ## Arena surface and the GPU spark pool. No dependency on the simulation RNG.
 const Sim = preload("res://src/simulation.gd")
 const CAPACITY := 3072
+const FLASH_GAIN := .84
 const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ff753e")]
 const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("ed2047")]
 var turbine:=Sprite2D.new()
@@ -99,13 +100,14 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	if marks.size() and t-marks.back().start<1.7: queue_redraw()
 	var power:=.36 if simple else 1.
 	var timeline:=g.seconds+fraction*Sim.DT
-	var percussion:=exp(-fposmod(timeline,.5)*10.)
+	var peak:=power*FLASH_GAIN
+	var percussion:=exp(-fposmod(timeline,.5)*10.)*peak
 	surface.set_shader_parameter("clock",timeline)
 	surface.set_shader_parameter("kick",percussion)
 	surface.set_shader_parameter("shock",Vector3(shock.x,shock.y,1. if simple else t-shock.z))
 	surface.set_shader_parameter("intensity",power)
 	stream.set_shader_parameter("clock",t)
-	stream.set_shader_parameter("intensity",power)
+	stream.set_shader_parameter("intensity",peak)
 	surface.set_shader_parameter("lamp",Vector3(LAMPS[g.wave].r,LAMPS[g.wave].g,LAMPS[g.wave].b))
 	surface.set_shader_parameter("side",Vector3(VENTS[g.wave].r,VENTS[g.wave].g,VENTS[g.wave].b))
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
@@ -117,9 +119,9 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 		turbine.position=b.old.lerp(b.pos,fraction)
 		reactor.set_shader_parameter("clock",timeline)
 		reactor.set_shader_parameter("rage",1. if b.hp<28 else 0.)
-		reactor.set_shader_parameter("strength",power)
+		reactor.set_shader_parameter("strength",peak)
 		reactor.set_shader_parameter("look",b.pos.direction_to(g.pos))
-		reactor.set_shader_parameter("flash",clampf(b.flash*9.,0.,1.)*power)
+		reactor.set_shader_parameter("flash",clampf(b.flash*9.,0.,1.)*peak)
 		core=Vector3(turbine.position.x,turbine.position.y,1. if b.hp<28 else .15)
 	surface.set_shader_parameter("core",core)
 	surface.set_shader_parameter("danger",g.warning)
@@ -130,7 +132,7 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 		var gain:=.59 if l.ammo==1 else 1.
 		for tip in l.ends:
 			paths[ray_count]=Vector4(l.origin.x,l.origin.y,tip.x,tip.y)
-			rays[ray_count]=Vector4(col.r*gain,col.g*gain,col.b*gain,flash*flash*power)
+			rays[ray_count]=Vector4(col.r*gain,col.g*gain,col.b*gain,flash*flash*peak)
 			ray_count+=1
 	surface.set_shader_parameter("paths",paths)
 	surface.set_shader_parameter("radiance",rays)
@@ -139,7 +141,7 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	for i in lights.size():
 		var hit:=lights[i]
 		var fade:=exp(-10.*(t-float(hit.start)))
-		pops[i]=Vector4(hit.pos.x,hit.pos.y,hit.power*fade*power,hit.width)
+		pops[i]=Vector4(hit.pos.x,hit.pos.y,hit.power*fade*peak,hit.width)
 		tints[i]=Vector3(hit.col.r,hit.col.g,hit.col.b)
 	surface.set_shader_parameter("pops",pops)
 	surface.set_shader_parameter("tints",tints)
