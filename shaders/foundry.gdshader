@@ -13,8 +13,8 @@ uniform vec2 pilot;
 uniform vec2 facing;
 uniform vec3 core;
 uniform int count;
-uniform vec4 paths[6];
-uniform vec4 radiance[6];
+uniform vec4 paths[18];
+uniform vec4 radiance[18];
 uniform int impacts;
 uniform vec4 pops[6];
 uniform vec3 tints[6];
@@ -111,9 +111,8 @@ void fragment(){
 		air+=hot*mist*.17*peak(dc*.007);
 	}
 	if(danger>=0.) air+=vec3(.47,.015,.045)*peak((pos.y-danger)*.034);
-	// Treat each active rail as a finite line source. Combine scatter wings
-	// into their parent source for this wide reflection pass.
-	for(int i=0;i<6;i++){
+	// Every beam has its own finite light source, including the Scatter wings.
+	for(int i=0;i<18;i++){
 		if(i>=count) break;
 		vec2 ray=paths[i].zw-paths[i].xy;
 		vec2 dif=pos-paths[i].xy;
@@ -122,6 +121,8 @@ void fragment(){
 		float ds=dot(delta,delta);
 		float f=radiance[i].w;
 		float power=(.13+1.55*f)/(1.+ds/(300.+1800.*f));
+		if(power<.005) continue;
+		power*=smoothstep(.005,.012,power);
 		vec3 col=radiance[i].rgb;
 		float shine=spec(normal,delta,20.);
 		light+=col*power*(.41+sheen*.88*shine);

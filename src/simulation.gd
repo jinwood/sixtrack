@@ -445,7 +445,7 @@ func move() -> void:
 			trails.remove_at(i)
 			reclaims+=1
 			dry=0
-			effect("recover",pos,COLORS[l.ammo],l.origin)
+			effect("recover",pos,COLORS[l.ammo],l)
 			sound("collect%d"%l.slot)
 			if "nova" in build: blast(pos,70,false)
 		if "cut" in build:

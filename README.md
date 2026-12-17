@@ -31,8 +31,9 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/catalog.json stores upgrade and relic metadata and ammo tuning.
 - src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. The sequencer triggers individual samples rendered from the browser synth. Timing is driven by game ticks and is not sample accurate.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
-- src/lighting.gd manages the six beam lights, six most recent flashes, up to 65 scorch marks, and a circular pool of 3,072 GPU sparks. shaders/foundry.gdshader shades the steel surface, moves the smoke and synchronizes the turntable lights to the kick. shaders/sparks.gdshader animates flying debris against a clock that freezes during pause.
+- src/lighting.gd manages up to 18 beam lights across six shots, six most recent flashes, up to 65 scorch marks, and a circular pool of 3,072 GPU sparks. shaders/foundry.gdshader shades the steel surface, moves the smoke and synchronizes the turntable lights to the kick. shaders/sparks.gdshader animates flying debris against a clock that freezes during pause.
 - F6 cuts spark density and peak brightness, disables shake, shock distortion, smoke puffs and loose fragments, and preserves warning bands, enemy shots and reload markers.
+- src/preview.gd draws 13 upgrade demonstrations. F6 freezes the diagrams. shaders/motor.gdshader drives the boss ports and tracking eye. src/turntable.gd drives the menu cylinder and pointer lighting.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
 
 ## Art sources

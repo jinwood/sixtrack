@@ -29,8 +29,42 @@ func box(x: float,y: float,w: float,h: float,col: Color) -> void:
 func image(key: String, at: Vector2, radius: float, col:=Color.WHITE) -> void:
 	draw_texture_rect(images[key],Rect2(at-Vector2.ONE*radius,Vector2.ONE*radius*2),false,col)
 
+# The same soft discs and complete rings are drawn hundreds of times a frame.
+# Cache those coverage masks and reserve geometry for partial or oversized arcs.
+var masks: Dictionary={}
+
+func _ready() -> void:
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	for i in 17: mask(i)
+	super()
+
+func mask(code: int) -> Texture2D:
+	if masks.has(code): return masks[code]
+	var img:=Image.create(64,64,false,Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var d:=Vector2(x-31.5,y-31.5).length()
+			var alpha_edge:=clampf(31.-d,0.,1.)
+			if code>0: alpha_edge*=clampf(d-30.+code,0.,1.)
+			img.set_pixel(x,y,Color(1.,1.,1.,alpha_edge))
+	img.generate_mipmaps()
+	var tex:=ImageTexture.create_from_image(img)
+	masks[code]=tex
+	return tex
+
+func dot(at: Vector2, radius: float, col: Color) -> void:
+	var size:=Vector2.ONE*radius*1.05
+	draw_texture_rect(mask(0),Rect2(at-size,size*2.),false,col)
+
 func ring(at: Vector2,r: float,col: Color,width:=1.3,frac:=1.0) -> void:
-	if frac>0: draw_arc(at,r,-PI/2,-PI/2+TAU*frac,36,col,width,true)
+	if frac<=0. or r<=0.: return
+	if frac>=1. and r<=27.:
+		var size:=Vector2.ONE*(r+width*.5)*1.05
+		var thickness:=clampi(roundi(width*30.5/(r+width*.5)),1,16)
+		draw_texture_rect(mask(thickness),Rect2(at-size,size*2.),false,col)
+	else:
+		var segments:=clampi(ceili(9.*sqrt(r)*frac),4,124)
+		draw_arc(at,r,-PI/2,-PI/2+TAU*frac,segments,col,width,true)
 
 func button(key: String, rect: Rect2, msg: String, primary:=false, color:=PAPER) -> void:
 	buttons.append({"key":key,"rect":rect})
@@ -48,20 +82,18 @@ func button(key: String, rect: Rect2, msg: String, primary:=false, color:=PAPER)
 		text(msg,center.x,center.y,10,LIME if active else color,MID)
 
 func paint_enemy(m: Sim.Actor, off: Vector2) -> void:
+	if m.kind=="boss": return
 	var at:=m.old.lerp(m.pos,alpha)+off
 	var t:=game.seconds+alpha*Sim.DT
 	var a:=at.angle_to_point(game.pos+off)
 	var idx:=0
 	if m.kind=="bug": idx=posmod(int(t*19+m.pos.x*.06),8)
-	if m.kind=="boss":
-		a=t*.52
-		idx=int(m.hp<28)
 	if m.kind=="gun": a+=t
 	var tint:=GOLD if m.kind=="gun" else RED
 	var away:=game.pos.direction_to(at-off)
 	var shadow:=at+Vector2.DOWN*4+away*4
 	image("halo",shadow,m.radius*2.,Color(Color.BLACK,.88))
-	draw_circle(shadow,m.radius*.91,Color("03061091"),true,-1.,true)
+	dot(shadow,m.radius*.91,Color("03061091"))
 	draw_set_transform(at,a)
 	image(m.kind+str(idx),Vector2.ZERO,m.radius*3)
 	match m.kind:
@@ -77,22 +109,11 @@ func paint_enemy(m: Sim.Actor, off: Vector2) -> void:
 			for sign_y in [-1,1]:
 				for j in 3: box(-side+j*3,sign_y*side-1,2,2,PAPER)
 				box(side-4,sign_y*side-1,4,2,tint)
-			draw_circle(Vector2.ZERO,7.5,INK)
+			dot(Vector2.ZERO,7.5,INK)
 			ring(Vector2.ZERO,7,tint,1.5)
 			image("halo",Vector2.ZERO,15.,Color(tint,.8))
-			draw_circle(Vector2.ZERO,3.1,PAPER)
-		"boss":
-			var heat:=RED if idx else GOLD
-			var power:=exp(-fposmod(t,.5)*8.)
-			ring(Vector2.ZERO,44.,Color(heat,.64),1.)
-			for j in 12:
-				var theta:=j*TAU/12.-t*1.2
-				draw_arc(Vector2.ZERO,45.+power*3.,theta,theta+.33,7,heat if j%2 else RED,2.,true)
-				draw_arc(Vector2.ZERO,16.,theta,theta+.3,6,PAPER,1.5,true)
-				var v:=Vector2.from_angle(j*TAU/12.)
-				draw_line(v*28.,v*34.,heat if j%2 else RED,2.5,true)
-			star(Vector2.ZERO,21.+power*10.,heat,.88)
-	if m.flash>0: draw_circle(Vector2.ZERO,m.radius,Color(PAPER,m.flash*6))
+			dot(Vector2.ZERO,3.1,PAPER)
+	if m.flash>0: dot(Vector2.ZERO,m.radius,Color(PAPER,m.flash*6))
 	draw_set_transform(Vector2.ZERO)
 	if m.kind=="gun": ring(at,20,GOLD,1.7,clampf(1-m.clock/2.35,0,1))
 	if m.kind in ["gun","tank"]:
@@ -128,13 +149,14 @@ func paint_player(at: Vector2, off: Vector2) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 func star(at: Vector2, radius: float, col: Color, energy: float) -> void:
+	if radius<.65 or energy<.006: return
 	var gain:=energy*(.33 if rig.simple else 1.)
 	image("halo",at,radius*1.8,Color(col,gain))
 	var x:=Vector2.RIGHT*radius*1.3
 	var y:=Vector2.DOWN*radius*.07
 	draw_colored_polygon(PackedVector2Array([at-x,at-y,at+x,at+y]),Color(PAPER,gain))
 	draw_colored_polygon(PackedVector2Array([at-x*.04,at-y*7,at+x*.04,at+y*7]),Color(col,gain))
-	draw_circle(at,maxf(.5,radius*.17),Color(PAPER,gain))
+	dot(at,maxf(.5,radius*.17),Color(PAPER,gain))
 
 func paint_trail(l: Sim.Trail) -> void:
 	var col: Color=Sim.COLORS[l.ammo]
@@ -162,14 +184,34 @@ func paint_trail(l: Sim.Trail) -> void:
 		image("halo",pulse,11,Color(col,.68))
 		draw_line(pulse-axis*3,pulse+axis*3,PAPER,1.5,true)
 		image("halo",tip,17+f*16,Color(col,.77))
-		draw_circle(tip,2.5+f*2,PAPER)
+		dot(tip,2.5+f*2,PAPER)
 	image("halo",l.origin,25,Color(col,.52))
-	draw_circle(l.origin,9,INK)
+	dot(l.origin,9,INK)
 	ring(l.origin,7,col)
 	ring(l.origin,11,col,1.6,phase)
 	if l.synced:
 		draw_colored_polygon(PackedVector2Array([l.origin+Vector2.UP*5,l.origin+Vector2.RIGHT*5,l.origin+Vector2.DOWN*5,l.origin+Vector2.LEFT*5]),LIME)
-	else: draw_circle(l.origin,3,col)
+	else: dot(l.origin,3,col)
+
+# A spent round is already back in the magazine. Keep the fading return
+# below active trails and bend it away from its old collision line.
+func recall(l: Sim.Trail, off: Vector2, remaining: float, tint: Color) -> void:
+	var player:=game.old.lerp(game.pos,alpha)
+	var progress:=1.-remaining
+	var bend:=sin(progress*PI)*(14.+3.*l.slot)
+	for end in [l.origin,l.ends[0]]:
+		var anchor: Vector2=end
+		if anchor.distance_squared_to(player)<24.: continue
+		var direction:=anchor.direction_to(player)
+		var previous:=anchor
+		for i in 6:
+			var p:=clampf(progress*1.4-.4+i*.08,0.,1.)
+			var q:=anchor.lerp(player,p)+direction.orthogonal()*bend*sin(p*PI)
+			if i>0 and previous.distance_squared_to(q)>.2:
+				draw_line(previous+off,q+off,Color(tint,.17*i*remaining),.8+i*.45,true)
+			previous=q
+		image("halo",previous+off,14.,Color(tint,remaining))
+		dot(previous+off,2.3,Color(PAPER,remaining))
 
 func deck(off: Vector2) -> void:
 	if rig.simple: return
@@ -177,12 +219,13 @@ func deck(off: Vector2) -> void:
 		var h:=fposmod(i*.731+now*.16,1.)
 		var pos:=Vector2(fposmod(i*347.14+sin(i+now*.85)*9.,800.),fposmod(i*37.59-now*(6.+i%16),425.))
 		var tint:=GOLD if i%4==0 else BLUE
-		draw_circle(pos+off,.82,Color(tint,.55*sin(h*PI)))
+		box(pos.x+off.x,pos.y+off.y,1.15,1.15,Color(tint,.55*sin(h*PI)))
 	for f in fx:
 		var age: float=now-f.start
 		var a:=clampf(1.-age/float(f.ttl),0.,1.)
 		var at: Vector2=f.pos+off
 		match f.kind:
+			"recall": recall(f.data,off,a,f.color)
 			"smoke":
 				var drift: float=f.data
 				draw_set_transform(at+Vector2(drift*age*21.,-age*26.),drift*(3.+age))
@@ -190,7 +233,7 @@ func deck(off: Vector2) -> void:
 				draw_set_transform(Vector2.ZERO)
 			"ghost":
 				image("halo",at,23,Color(LIME,.32*a))
-				draw_circle(at,10*a,Color(LIME,a*.27))
+				dot(at,10*a,Color(LIME,a*.27))
 				var n:=game.dash_dir.orthogonal()*9*a
 				for q in [at+n,at-n]: draw_line(q,q+game.dash_dir*13,Color(PAPER,a*.8),1.3,true)
 			"jet":
@@ -218,7 +261,19 @@ func particles(off: Vector2) -> void:
 				box(-3,-1.6,5,1.,Color(PAPER if brass else RED,minf(1.,a*3)))
 				draw_set_transform(Vector2.ZERO)
 			"ring": ring(at,maxf(.1,float(f.data)*(1-a*a)),color,1.8)
-			"beam": draw_line(at,f.data+off,color,5*a)
+			"beam":
+				var end: Vector2=f.data+off
+				if f.color==PURPLE and not rig.simple:
+					var bolt:=PackedVector2Array([at])
+					var tangent:=at.direction_to(end).orthogonal()
+					for i in range(1,9):
+						bolt.append(at.lerp(end,i/9.)+tangent*5.*a*sin(i*34.+now*96.))
+					bolt.append(end)
+					draw_polyline(bolt,Color(PURPLE,.41*a),6.*a,true)
+					draw_polyline(bolt,Color(PAPER,.86*a),1.4,true)
+				else:
+					draw_line(at,end,color,5*a,true)
+					draw_line(at,end,Color(PAPER,a),1.6,true)
 			"pulse":
 				box(20,at.y-21,800,42,Color(RED,.32*a))
 				box(20,at.y-4*a,800,8*a,Color(PAPER,a))
@@ -234,15 +289,49 @@ func labels(off: Vector2) -> void:
 		box(x-half_width,y-6.5,half_width*2.,13.,Color(INK,.83*a))
 		text(f.data,x,y,11,Color(f.color,minf(1.,a*1.8)),MID)
 
+func collapse(at: Vector2, t: float) -> void:
+	var power:=.32 if rig.simple else 1.
+	var fade:=(1.-t)*power
+	var release: float=1.-pow(1.-t,3.)
+	image("halo",at,136+release*82.,Color(GOLD,fade))
+	star(at,42.+81.*exp(-t*6.),GOLD,fade)
+	for j in 3:
+		var radius: float=520.*t-51*j
+		if radius>0.:
+			ring(at,radius,Color(GOLD if j==0 else LIME,fade),2.+j*2.)
+	if rig.simple: return
+	for i in 16:
+		var dir:=Vector2.from_angle(TAU*i/16.+t*.41)
+		var distance: float=release*(110.+74.*sin(i*38.4))+17.
+		var q:=at+dir*distance
+		var angle:=dir.angle()+t*(6.+sin(float(i)*2.)*12.)
+		draw_line(at+dir*distance*.4,q,Color(GOLD,fade*.42),1.4,true)
+		draw_set_transform(q,angle)
+		box(-6,-3,12,6,Color(INK,fade))
+		box(-4,-2,9,1.5,Color(GOLD,fade))
+		box(-6,2,12,1.,Color(RED,fade))
+		draw_set_transform(Vector2.ZERO)
+
 func arena() -> void:
 	var g:=game
 	var off:=OFFSET+(Vector2.ZERO if rig.simple else last_shake)
 	deck(off)
 	if g.warning>=0:
 		var y:=off.y+g.warning
-		box(20,y-24,800,48,Color(RED,.22))
-		box(20,y-24,800,1.5,RED)
-		box(20,y+24,800,1.5,RED)
+		var charge:=clampf((fposmod(g.seconds+alpha*Sim.DT,4.)-2.875),0.,1.)
+		box(20,y-27,800,54,Color(RED,.16+.19*charge))
+		for direction in [-1.,1.]:
+			var rail: float=y+27.*direction
+			box(20,rail,800,1.45,RED)
+			var bound: float=y+direction*26.*(1.-charge)
+			box(20,bound,800,1.,Color(PAPER,.65*charge))
+			for i in 40:
+				var x:=22.+i*20.
+				if i%10==0 or (i>4 and i<35 and i%2==0): continue
+				draw_line(Vector2(x,rail),Vector2(x+5,rail-direction*5),Color(RED,.89),1.9,true)
+		for i in 2:
+			var x:=23 if i==0 else 816
+			star(Vector2(x,y),18+charge*29,RED,.68+charge*.31)
 		for x in [142,698]:
 			box(x-45,y-11,90,22,Color("220916de"))
 			text("!  PULSE  !",x,y,14,PAPER,MID,true)
@@ -263,10 +352,9 @@ func arena() -> void:
 		var tail:=q-shot.vel.normalized()*15.
 		draw_line(tail,q,Color(RED,.58),3.,true)
 		image("halo",q,17,GOLD)
-		draw_circle(q,5,RED)
-		draw_circle(q,3,Color("fff6c1"))
+		dot(q,5,RED)
+		dot(q,3,Color("fff6c1"))
 	particles(off)
-	labels(off)
 	box(0,50,20,425,INK)
 	box(820,50,20,425,INK)
 	var player:=g.old.lerp(g.pos,alpha)+off
@@ -282,12 +370,14 @@ func arena() -> void:
 		draw_dashed_line(player,n+off,LIME,1.2,7)
 	paint_player(player,off)
 	if g.lesson=="" and g.trails.size()>=g.capacity:
-		text("DASH TO RELOAD",clampf(player.x,82,758),player.y+(34 if player.y<100 else -34),10,GOLD if g.dry>0 else BLUE,MID)
-	if g.hurt>0: draw_rect(Rect2(OFFSET,Sim.SIZE),Color(RED,g.hurt*1.8),false,8)
+		var x:=clampf(player.x,82,758)
+		var y:=player.y+(34 if player.y<100 else -34)
+		box(x-49,y-7,98,14,Color("030811de"))
+		text("DASH TO RELOAD",x,y,10,GOLD if g.dry>0 else BLUE,MID)
+	if g.hurt>0: draw_rect(Rect2(OFFSET+Vector2(4,4),Sim.SIZE-Vector2(8,8)),Color(RED,g.hurt*1.8),false,8)
 	if g.state=="burst" and g.boss:
-		var f:=g.finale
-		image("halo",g.boss.pos+off,160+(1-f)*200,Color(GOLD,f))
-		for j in 3: ring(g.boss.pos+off,maxf(1,520*(1-f)-51*j),Color(LIME,f),2+j*2)
+		collapse(g.boss.pos+off,1.-g.finale)
+	labels(off)
 	box(0,0,840,50,INK)
 	box(0,475,840,50,INK)
 	if g.lesson!="": lesson_hud()
@@ -297,7 +387,7 @@ func arena() -> void:
 		var ready:=g.timed() and absf(g.seconds-roundf(g.seconds*2)*.5)<=Sim.BEAT_WINDOW
 		ring(q,8,INK,4.)
 		ring(q,8,LIME if ready else PAPER,2 if ready else 1)
-		draw_circle(q,1.8,Sim.COLORS[g.selected])
+		dot(q,1.8,Sim.COLORS[g.selected])
 		if g.timed(): ring(q,8+14*(1-fmod(g.seconds*2,1)),Color(LIME if ready else PAPER,.6),1)
 		for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			draw_line(q+v*6,q+v*12,INK,3.)
@@ -330,14 +420,14 @@ func hud() -> void:
 	if g.chain>0 and g.streak>1: text("x%d"%g.streak,676,32,14,GOLD)
 	# Six chambers stay in slot order, with one timing arc per spent round.
 	var hub:=Vector2(46,500)
-	draw_circle(hub,23,Color("161e27"))
+	dot(hub,23,Color("161e27"))
 	ring(hub,22,Color("48535d"),1.)
-	draw_circle(hub,5,INK)
+	dot(hub,5,INK)
 	ring(hub,4,GREY,1.)
 	draw_line(hub-Vector2(2,-2),hub+Vector2(2,-2),GREY,1.2)
 	for i in 6:
 		var seat:=hub+Vector2.UP.rotated(i*TAU/6.)*14.
-		draw_circle(seat,6.,INK)
+		dot(seat,6.,INK)
 		if i>=g.capacity:
 			ring(seat,4.,Color("313941"),1.)
 			continue
@@ -348,12 +438,16 @@ func hud() -> void:
 			var phase:=fposmod((g.seconds+alpha*Sim.DT)*8-l.beat,g.period())/g.period()
 			ring(seat,4.7,Color(Sim.COLORS[l.ammo],.34),1.4)
 			ring(seat,4.7,Sim.COLORS[l.ammo],1.6,phase)
-			if l.synced: draw_circle(seat,1.9,LIME)
+			if l.synced: dot(seat,1.9,LIME)
 			if l.flash>0: image("halo",seat,11.,Color(Sim.COLORS[l.ammo],l.flash*4.))
 		if not spent:
-			draw_circle(seat,4.6,LIME,true,-1.,true)
-			draw_circle(seat,2.3,Color("6a8420"))
-			draw_circle(seat,1.4,PAPER)
+			var charge:=now-loaded_at[i]
+			if charge<.34 and not rig.simple:
+				image("halo",seat,16.,Color(LIME,1.-charge/.34))
+				ring(seat,6.+charge*19.,Color(LIME,1.-charge/.34),1.35)
+			dot(seat,4.6,LIME)
+			dot(seat,2.3,Color("6a8420"))
+			dot(seat,1.4,PAPER)
 	text("%d LOADED"%(g.capacity-g.trails.size()),81,495,11,LIME)
 	text("%d LOOPING"%g.trails.size(),81,509,11,BLUE)
 	if g.available()==1:

@@ -1,4 +1,4 @@
-extends "res://src/arena.gd"
+extends "res://src/preview.gd"
 
 func _draw() -> void:
 	buttons.clear()
@@ -22,18 +22,6 @@ func _draw() -> void:
 		text("%d FPS"%Engine.get_frames_per_second(),562 if live else 705,26 if live else 38,10,LIME,RIGHT)
 
 func title() -> void:
-	box(0,0,840,525,INK)
-	var rotation_angle:=now*.095-.65
-	draw_set_transform(Vector2(690,254),rotation_angle)
-	image("disc",Vector2.ZERO,353)
-	for i in 6:
-		var a:=i*TAU/6
-		var lum:=.18+.82*pow((1+cos(a+now*PI))/2,7)
-		var at:=Vector2.from_angle(a)*160
-		image("halo",at,80,Color(LIME,lum*.45))
-		draw_circle(at,19,Color(LIME,lum))
-		draw_circle(at,13,Color(PAPER,lum*.45))
-	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(images.veil,Rect2(0,0,840,525),false)
 	for i in 68:
 		box(365+fmod(i*231.1+now*7,490),525-fmod(i*94.61+now*(2+i%5),525),1,1,Color(LIME,.52))
@@ -78,19 +66,27 @@ func selection() -> void:
 		var entry: Dictionary=g.catalog.mods[key]
 		var col:=Color(entry.color)
 		var x:=95+220*i
-		var y:=182
-		var r:=Rect2(x,y,210,218)
+		var y:=180
+		var r:=Rect2(x,y,210,242)
 		buttons.append({"key":"pick%d"%i,"rect":r})
 		var active:=r.has_point(pointer)
-		draw_rect(r,Color("171d24").lerp(col,.12 if active else (.045 if g.relic else 0.0)))
-		draw_rect(r,col if active else Color("47505b"),false,1.2)
-		if g.relic: box(x,y,210,2,col)
-		text(("RELIC" if g.relic else "BASIC")+"  //  0%d"%(i+1),x+16,y+22,10,col)
-		text("[%d]"%(i+1),x+194,y+22,10,col,RIGHT)
-		image("mod_"+key,Vector2(x+42,y+65),28,col)
-		text(entry.title.to_upper(),x+16,y+113,25,PAPER,LEFT,true)
-		wrap_line(entry.description,x+16,y+140,180,11)
-	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,438,11,GREY,MID)
+		var edge:=col if active else (Color("a89061") if g.relic else Color("4b5b67"))
+		var panel:=Color("121a22").lerp(col,.094 if active else .017)
+		draw_rect(r,panel)
+		draw_rect(r,edge,false,1.25)
+		box(x+1,y+1,208,30,Color(col,.1 if active else .04))
+		box(x+11,y-1,40,2.5,col)
+		if g.relic:
+			for j in 3: draw_line(Vector2(x+93+7*j,y+22),Vector2(x+98+7*j,y+11),GOLD,3,true)
+		text(("RELIC" if g.relic else "BASIC")+"  /  0%d"%(i+1),x+13,y+16,10,GOLD if g.relic else col)
+		text("[%d]"%(i+1),x+197,y+16,10,col,RIGHT)
+		scope(Vector2(x+105,y+70),key,col,active)
+		image("mod_"+key,Vector2(x+26,y+128),16.,col)
+		text(entry.title.to_upper(),x+47,y+128,21,PAPER,LEFT,true)
+		wrap_line(entry.description,x+13,y+156,185,11,Color("d0dce2") if active else GREY)
+		box(x+13,y+227,184,1,Color(edge,.53))
+		for j in 5: box(x+13+j*6,y+225,3,4,col if active else edge)
+	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,459,11,GREY,MID)
 
 func guide() -> void:
 	heading("SURVIVE THREE SETS   /   DESTROY THE CONDUCTOR","HOW TO PLAY",50)

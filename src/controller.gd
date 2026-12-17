@@ -8,7 +8,9 @@ var music: Dictionary = {}
 var voices: Array[AudioStreamPlayer] = []
 var voice_index := 0
 var fx: Array[Dictionary]=[]
+var cylinder:=preload("res://src/turntable.gd").new()
 var rig:=preload("res://src/lighting.gd").new()
+var loaded_at:=PackedFloat64Array([-1.,-1.,-1.,-1.,-1.,-1.])
 var camera_kick:=Vector2.ZERO
 var last_shake:=Vector2.ZERO
 var view_rng:=RandomNumberGenerator.new()
@@ -39,13 +41,14 @@ var exiting:=false
 func _ready() -> void:
 	scale=Vector2(2,2)
 	add_child(rig)
+	add_child(cylinder)
 	get_tree().auto_accept_quit=false
 	Input.use_accumulated_input=false
 	Input.emulate_mouse_from_touch=false
 	images.skiff=preload("res://art/skiff.svg")
 	images.shell=preload("res://art/shell.svg")
 	for file in ResourceLoader.list_directory("res://art"):
-		if file.ends_with(".png") and file not in ["plate.png","machined.png","vapour.png","scorch.png"]:
+		if file.ends_with(".png") and file not in ["plate.png","disc.png","boss0.png","boss1.png","machined.png","vapour.png","scorch.png"]:
 			images[file.get_basename()]=load("res://art/"+file)
 	for file in ResourceLoader.list_directory("res://audio"):
 		if file.ends_with(".wav"):
@@ -132,6 +135,8 @@ func consume() -> void:
 			if many>=8: rig.light(now,event.pos,event.color,1.35 if many<50 else 2.7,46 if many<50 else 126)
 			continue
 		if event.kind=="recover":
+			loaded_at[event.data.slot]=now
+			if not rig.simple: visual("recall",event.pos,event.color,.205,event.data)
 			rig.light(now,event.pos,event.color,1.6,32)
 			rig.shower(now,event.pos,event.color,28,-game.dash_dir,280)
 			visual("flare",event.pos,event.color,.22,27)
@@ -141,6 +146,9 @@ func consume() -> void:
 			rig.light(now,event.pos,Sim.ACID,1.4,42)
 			visual("jet",event.pos,Sim.ACID,.34,event.data)
 			continue
+		if event.kind=="beam":
+			rig.light(now,event.data,event.color,.9,32)
+			rig.shower(now,event.data,event.color,9,event.data.direction_to(event.pos),200)
 		if event.kind=="pulse":
 			for j in 14: rig.shower(now,Vector2(25+58*j,event.pos.y),Sim.PINK,9)
 		event.start=now
@@ -195,6 +203,7 @@ func destroy(at: Vector2, radius: float) -> void:
 			visual("chunk",at,Sim.PINK,view_rng.randf_range(.42,.95),v)
 
 func reset_effects() -> void:
+	loaded_at.fill(-1.)
 	rig.reset()
 	camera_kick=Vector2.ZERO
 	fx.clear()
@@ -369,6 +378,8 @@ func _process(dt: float) -> void:
 		for i in range(fx.size()-1,-1,-1):
 			if now-fx[i].start>fx[i].ttl: fx.remove_at(i)
 	rig.visible=game.state not in ["home","guide"]
+	cylinder.visible=not rig.visible
+	if cylinder.visible: cylinder.update_face(now,dt,pointer,rig.simple)
 	rig.sparks.visible=game.state in ["play","burst"]
 	if rig.visible:
 		rig.illuminate(game,now,alpha,OFFSET+(Vector2.ZERO if rig.simple else last_shake))
@@ -436,6 +447,24 @@ func capture_screens() -> void:
 		now+=Sim.DT
 	await capture_moment("rush")
 	reset_effects()
+	game.trails.clear()
+	game.mobs.clear()
+	game.pos=Vector2(255,231)
+	game.old=game.pos
+	game.aim=Vector2(700,231)
+	game.selected=1
+	game.recoil=0.
+	game.dash_left=0.
+	for pair in [[389,273],[534,300],[588,163],[507,119],[356,131]]:
+		game.spawn(Vector2(pair[0],pair[1]),"bug")
+	game.fire()
+	consume()
+	for i in 9:
+		game.tick()
+		consume()
+		now+=Sim.DT
+	await capture_moment("scatter")
+	reset_effects()
 	game.wave=3
 	game.start_room()
 	game.cue_time=0
@@ -443,6 +472,17 @@ func capture_screens() -> void:
 		game.tick()
 		game.events.clear()
 	await capture_moment("boss")
+	game.boss.hp=18
+	for i in 61:
+		game.tick()
+		game.events.clear()
+	await capture_moment("rage")
+	game.hit(game.boss,18,true)
+	game.tick()
+	consume()
+	for i in 28: game.tick()
+	now+=28.*Sim.DT
+	await capture_moment("collapse")
 	reset_effects()
 	game.start("classic",7)
 	game.cue_time=0
@@ -456,6 +496,14 @@ func capture_screens() -> void:
 			game.state="paused"
 		else: game.state=screen
 		await capture_moment(screen)
+	game.state="draft"
+	game.wave=1
+	for cards in [["stride","cut","armor"],["drop","arc","nova"],["cross","gravity","double"],["spread","arc","gravity"]]:
+		game.offers.assign(cards)
+		game.relic=game.catalog.mods[cards[0]].relic
+		pointer=Vector2(430,260)
+		now+=.18
+		await capture_moment("draft_"+cards[0])
 	shutdown()
 
 func shutdown() -> void:

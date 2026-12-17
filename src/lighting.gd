@@ -4,6 +4,8 @@ const Sim = preload("res://src/simulation.gd")
 const CAPACITY := 3072
 const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ff753e")]
 const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("ed2047")]
+var turbine:=Sprite2D.new()
+var reactor:=ShaderMaterial.new()
 var floor_plane:=Sprite2D.new()
 var sparks:=MultiMeshInstance2D.new()
 var surface:=ShaderMaterial.new()
@@ -32,8 +34,17 @@ func _ready() -> void:
 	z_index=-2
 	floor_plane.z_index=-1
 	add_child(floor_plane)
-	paths.resize(6)
-	rays.resize(6)
+	reactor.shader=preload("res://shaders/motor.gdshader")
+	reactor.set_shader_parameter("flow_tex",preload("res://art/vapour.png"))
+	turbine.texture=preload("res://art/halo.png")
+	turbine.scale=Vector2.ONE*158./turbine.texture.get_width()
+	turbine.material=reactor
+	turbine.visible=false
+	turbine.z_index=1
+	turbine.show_behind_parent=false
+	add_child(turbine)
+	paths.resize(18)
+	rays.resize(18)
 	pops.resize(6)
 	tints.resize(6)
 	var chip:=QuadMesh.new()
@@ -100,18 +111,30 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
 	surface.set_shader_parameter("facing",g.pos.direction_to(g.aim))
 	var core:=Vector3.ZERO
-	if g.boss: core=Vector3(g.boss.pos.x,g.boss.pos.y,1. if g.boss.hp<28 else .15)
+	turbine.visible=g.boss!=null and g.boss.hp>0
+	if turbine.visible:
+		var b:=g.boss
+		turbine.position=b.old.lerp(b.pos,fraction)
+		reactor.set_shader_parameter("clock",timeline)
+		reactor.set_shader_parameter("rage",1. if b.hp<28 else 0.)
+		reactor.set_shader_parameter("strength",power)
+		reactor.set_shader_parameter("look",b.pos.direction_to(g.pos))
+		reactor.set_shader_parameter("flash",clampf(b.flash*9.,0.,1.)*power)
+		core=Vector3(turbine.position.x,turbine.position.y,1. if b.hp<28 else .15)
 	surface.set_shader_parameter("core",core)
 	surface.set_shader_parameter("danger",g.warning)
-	for i in g.trails.size():
-		var l:=g.trails[i]
+	var ray_count:=0
+	for l in g.trails:
 		var col: Color=Sim.COLORS[l.ammo]
 		var flash:=l.flash/.18
-		paths[i]=Vector4(l.origin.x,l.origin.y,l.ends[0].x,l.ends[0].y)
-		rays[i]=Vector4(col.r,col.g,col.b,flash*flash*power)
+		var gain:=.59 if l.ammo==1 else 1.
+		for tip in l.ends:
+			paths[ray_count]=Vector4(l.origin.x,l.origin.y,tip.x,tip.y)
+			rays[ray_count]=Vector4(col.r*gain,col.g*gain,col.b*gain,flash*flash*power)
+			ray_count+=1
 	surface.set_shader_parameter("paths",paths)
 	surface.set_shader_parameter("radiance",rays)
-	surface.set_shader_parameter("count",g.trails.size())
+	surface.set_shader_parameter("count",ray_count)
 	while lights.size() and t-lights.back().start>.38: lights.pop_back()
 	for i in lights.size():
 		var hit:=lights[i]
