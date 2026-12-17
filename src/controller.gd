@@ -10,13 +10,14 @@ var voice_index := 0
 var fx: Array[Dictionary]=[]
 var cylinder:=preload("res://src/turntable.gd").new()
 var rig:=preload("res://src/lighting.gd").new()
+var new_slot:=-1
+var chamber_at:=-2.
 var loaded_at:=PackedFloat64Array([-1.,-1.,-1.,-1.,-1.,-1.])
 var camera_kick:=Vector2.ZERO
 var last_shake:=Vector2.ZERO
 var view_rng:=RandomNumberGenerator.new()
 var progress:=ConfigFile.new()
 var record:=0
-var completed:=false
 var muted:=false
 var show_fps:=false
 var cap:=0
@@ -73,7 +74,6 @@ func _ready() -> void:
 		game.old=game.pos
 		for i in 6:
 			game.trails.append(Sim.Trail.new(Vector2(170+i*88,65+i%2*294),Vector2(.65-i*.22,1 if i%2==0 else -1),i,i*2,i%3,i%2==0))
-		game.cue_time=0
 		game.frame=1200
 		show_fps=benchmark
 		bench_ready=Time.get_ticks_usec()+1000000
@@ -81,7 +81,6 @@ func _ready() -> void:
 	else:
 		progress.load("user://sixtrack.cfg")
 		record=progress.get_value("game","best",0)
-		completed=progress.get_value("game","lesson",false)
 		muted=progress.get_value("audio","muted",false)
 		game.offset_ms=progress.get_value("audio","offset",0)
 		cap=progress.get_value("video","limit",0)
@@ -98,7 +97,6 @@ func apply_frame_settings() -> void:
 func save() -> void:
 	if benchmark or screen_dir!="": return
 	progress.set_value("game","best",record)
-	progress.set_value("game","lesson",completed)
 	progress.set_value("audio","muted",muted)
 	progress.set_value("audio","offset",game.offset_ms)
 	progress.set_value("video","counter",show_fps)
@@ -134,6 +132,12 @@ func consume() -> void:
 			rig.shower(now,event.pos,event.color,many*2,Vector2.ZERO,530 if many>50 else 280)
 			if many>=8: rig.light(now,event.pos,event.color,1.35 if many<50 else 2.7,46 if many<50 else 126)
 			continue
+		if event.kind=="chamber":
+			new_slot=event.data
+			chamber_at=now
+			loaded_at[new_slot]=now
+			rig.light(now,event.pos,Sim.ACID,1.25,42.)
+			continue
 		if event.kind=="recover":
 			loaded_at[event.data.slot]=now
 			if not rig.simple: visual("recall",event.pos,event.color,.205,event.data)
@@ -152,12 +156,9 @@ func consume() -> void:
 		if event.kind=="pulse":
 			for j in 14: rig.shower(now,Vector2(25+58*j,event.pos.y),Sim.PINK,9)
 		event.start=now
-		event.ttl=.55 if event.kind=="text" else (.16 if event.kind=="ghost" else .28)
+		event.ttl=.16 if event.kind=="ghost" else .28
 		fx.append(event)
 	game.events.clear()
-	if game.learned and not completed:
-		completed=true
-		save()
 	if previous_state!=game.state:
 		if game.state in ["lost","win"]:
 			record=maxi(record,game.score)
@@ -203,6 +204,8 @@ func destroy(at: Vector2, radius: float) -> void:
 			visual("chunk",at,Sim.PINK,view_rng.randf_range(.42,.95),v)
 
 func reset_effects() -> void:
+	new_slot=-1
+	chamber_at=-2.
 	loaded_at.fill(-1.)
 	rig.reset()
 	camera_kick=Vector2.ZERO
@@ -212,11 +215,9 @@ func reset_effects() -> void:
 func action(key: String) -> void:
 	var g:=game
 	match key:
-		"start","guided","classic","again":
+		"start","classic","again":
 			reset_effects()
-			var opening:="standard" if completed else "guided"
-			if key in ["guided","classic"]: opening=key
-			if key=="again" and g.classic: opening="classic"
+			var opening:="classic" if key=="classic" or (key=="again" and g.classic) else "standard"
 			g.start(opening,randi())
 			g.aim=pointer-OFFSET
 		"guide": g.state="guide"
@@ -224,9 +225,6 @@ func action(key: String) -> void:
 		"pause":
 			if g.state=="play": g.state="paused"
 			elif g.state=="paused": g.state="play"
-		"skip":
-			reset_effects()
-			g.skip()
 		"mute":
 			muted=not muted
 			if muted:
@@ -278,7 +276,7 @@ func key_press(k: Key) -> void:
 		KEY_ENTER,KEY_KP_ENTER:
 			match g.state:
 				"home": action("start")
-				"guide": action("guided")
+				"guide": action("start")
 				"win","lost": action("again")
 				"paused": action("pause")
 		KEY_1,KEY_2,KEY_3:
@@ -467,7 +465,6 @@ func capture_screens() -> void:
 	reset_effects()
 	game.wave=3
 	game.start_room()
-	game.cue_time=0
 	for i in 410:
 		game.tick()
 		game.events.clear()
@@ -484,12 +481,19 @@ func capture_screens() -> void:
 	now+=28.*Sim.DT
 	await capture_moment("collapse")
 	reset_effects()
+	game.start("standard",9)
+	await capture_moment("opening")
+	for i in 8*Sim.HZ:
+		game.tick()
+		consume()
+		now+=Sim.DT
+	now+=.23
+	await capture_moment("chamber")
+	reset_effects()
 	game.start("classic",7)
-	game.cue_time=0
 	game.trails[0].flash=.125
-	for screen in ["play","home","draft","guided","paused","guide"]:
+	for screen in ["play","home","draft","paused","guide"]:
 		if screen=="draft": game.draft()
-		elif screen=="guided": game.start("guided",7)
 		elif screen=="paused":
 			game.start("classic",7)
 			game.build.assign(["heavy","stride","double","auto"])

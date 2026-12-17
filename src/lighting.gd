@@ -99,7 +99,7 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	if marks.size() and t-marks.back().start<1.7: queue_redraw()
 	var power:=.36 if simple else 1.
 	var timeline:=g.seconds+fraction*Sim.DT
-	var percussion:=exp(-fposmod(timeline,.5)*10.) if g.lesson=="" else .16
+	var percussion:=exp(-fposmod(timeline,.5)*10.)
 	surface.set_shader_parameter("clock",timeline)
 	surface.set_shader_parameter("kick",percussion)
 	surface.set_shader_parameter("shock",Vector3(shock.x,shock.y,1. if simple else t-shock.z))

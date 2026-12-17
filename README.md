@@ -4,7 +4,9 @@ Sixtrack Vol. 04 for Godot 4.8. Import project.godot and press F5. The desktop v
 
 ## Play
 
-Start Run opens Soundcheck on first launch. Fire at the marked target, let the line repeat and dash over the trail. The first timed set begins after the reclaim. Later runs start with one round. Quick Start restores the six-round opening once Soundcheck has been played or skipped.
+Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start keeps the faster six-round opening and the original spawn curve.
+
+In a standard run the second and third chambers open at 8 and 22 seconds. Beat scoring starts at 14 seconds. Set two starts with Scatter and adds the fourth chamber at 10 seconds. Set three starts with Slug and adds the fifth chamber at 8 seconds. The sixth opens against the Conductor. A two-note sound and matching lights on the ship and cylinder signal each new chamber.
 
 | Input | Action |
 | --- | --- |
@@ -27,7 +29,7 @@ Click on the kick for one extra damage on a shot and all its repeats. The timing
 
 Open the pause menu to change video settings. The game saves each change immediately. The default is uncapped, with VSync off. The two settings are independent. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. One bar takes 240 ticks. Keep the physics project setting aligned with Sim.HZ.
 
-- src/simulation.gd owns combat, Soundcheck, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
+- src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
 - src/catalog.json stores upgrade and relic metadata and ammo tuning.
 - src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. The sequencer triggers individual samples rendered from the browser synth. Timing is driven by game ticks and is not sample accurate.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
@@ -62,6 +64,6 @@ godot --headless --export-release Linux build/Sixtrack.x86_64
 
 To test persistent video settings on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
 
-The tests include 10 seeded runs and compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six trails, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+The tests check chamber timing, spawn limits and 10 seeded runs and compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six trails, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
 This build targets mouse and keyboard on Linux. Steamworks, Steam Input, controller navigation, and a Windows export preset are future milestones.

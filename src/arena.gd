@@ -148,6 +148,33 @@ func paint_player(at: Vector2, off: Vector2) -> void:
 	image("halo",Vector2(4,0),9.,Color(LIME,.25))
 	draw_set_transform(Vector2.ZERO)
 
+	paint_chambers(at)
+
+func chamber_glow(at: Vector2, slot: int) -> void:
+	if slot!=new_slot: return
+	var t:=clampf((now-chamber_at)/1.6,0.,1.)
+	if t>=1.: return
+	var power:=1.-smoothstep(.28,1.,t)
+	image("halo",at,16.,Color(LIME,.89*power))
+	if not rig.simple:
+		ring(at,4.+10.*t,Color(LIME,.9*power),1.25)
+
+func paint_chambers(at: Vector2) -> void:
+	# A lit pip holds a round. A hollow pip means that round is looping.
+	var used:=0
+	for l in game.trails: used|=1<<l.slot
+	for i in game.capacity:
+		var dir:=Vector2.UP.rotated((i-(game.capacity-1)*.5)*.285)
+		var seat:=at+dir*26.
+		chamber_glow(seat,i)
+		dot(seat,3.35,INK)
+		if used & (1<<i):
+			var tint:=GOLD if game.dry>.64 else BLUE
+			ring(seat,2.15,tint,1.)
+		else:
+			dot(seat,2.36,LIME)
+			dot(seat,.98,PAPER)
+
 func star(at: Vector2, radius: float, col: Color, energy: float) -> void:
 	if radius<.65 or energy<.006: return
 	var gain:=energy*(.33 if rig.simple else 1.)
@@ -278,17 +305,6 @@ func particles(off: Vector2) -> void:
 				box(20,at.y-21,800,42,Color(RED,.32*a))
 				box(20,at.y-4*a,800,8*a,Color(PAPER,a))
 
-func labels(off: Vector2) -> void:
-	for f in fx:
-		if f.kind!="text": continue
-		var a:=clampf(1.-(now-float(f.start))/float(f.ttl),0.,1.)
-		var at: Vector2=f.pos+off
-		var x:=clampf(at.x,78,762)
-		var y:=clampf(at.y-14.-31.*(1.-a),63,463)
-		var half_width:=float(f.data.length())*3.36+3.
-		box(x-half_width,y-6.5,half_width*2.,13.,Color(INK,.83*a))
-		text(f.data,x,y,11,Color(f.color,minf(1.,a*1.8)),MID)
-
 func collapse(at: Vector2, t: float) -> void:
 	var power:=.32 if rig.simple else 1.
 	var fade:=(1.-t)*power
@@ -332,20 +348,11 @@ func arena() -> void:
 		for i in 2:
 			var x:=23 if i==0 else 816
 			star(Vector2(x,y),18+charge*29,RED,.68+charge*.31)
-		for x in [142,698]:
-			box(x-45,y-11,90,22,Color("220916de"))
-			text("!  PULSE  !",x,y,14,PAPER,MID,true)
 	for l in g.trails:
 		# Draw in arena coordinates, translating both ends by the shake offset.
 		draw_set_transform(off)
 		paint_trail(l)
 		draw_set_transform(Vector2.ZERO)
-	if g.cue_time>0:
-		var y:=422 if g.pos.y<110 else 97
-		box(236,y-25,368,50,Color("070c10de"))
-		box(236,y-25,2,50,g.cue_color)
-		text(g.cue,420,y-8,18,g.cue_color,MID,true)
-		text(g.hint,420,y+11,11,PAPER,MID)
 	for m in g.mobs: paint_enemy(m,off)
 	for shot in g.bullets:
 		var q:=shot.old.lerp(shot.pos,alpha)+off
@@ -358,30 +365,13 @@ func arena() -> void:
 	box(0,50,20,425,INK)
 	box(820,50,20,425,INK)
 	var player:=g.old.lerp(g.pos,alpha)+off
-	if g.lesson in ["fire","loop"] and g.mobs.size()>0:
-		var center:=g.mobs[0].pos+off
-		for i in 4:
-			draw_arc(center,24+3*sin(now*5),i*PI*.5-.4,i*PI*.5+.4,12,LIME if g.lesson=="fire" else BLUE,1.7,true)
-	if g.lesson=="reload" and g.trails.size()>0:
-		var l:=g.trails[0]
-		var n:=l.nearest(g.pos)
-		if n.distance_to(g.pos)<29: n=n.move_toward(l.ends[0] if l.ends[0].distance_to(n)>80 else l.origin,110)
-		ring(n+off,16+fmod(now*27,12),LIME)
-		draw_dashed_line(player,n+off,LIME,1.2,7)
 	paint_player(player,off)
-	if g.lesson=="" and g.trails.size()>=g.capacity:
-		var x:=clampf(player.x,82,758)
-		var y:=player.y+(34 if player.y<100 else -34)
-		box(x-49,y-7,98,14,Color("030811de"))
-		text("DASH TO RELOAD",x,y,10,GOLD if g.dry>0 else BLUE,MID)
 	if g.hurt>0: draw_rect(Rect2(OFFSET+Vector2(4,4),Sim.SIZE-Vector2(8,8)),Color(RED,g.hurt*1.8),false,8)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
-	labels(off)
 	box(0,0,840,50,INK)
 	box(0,475,840,50,INK)
-	if g.lesson!="": lesson_hud()
-	else: hud()
+	hud()
 	if g.state=="play" and hovered()=="":
 		var q:=g.aim+OFFSET
 		var ready:=g.timed() and absf(g.seconds-roundf(g.seconds*2)*.5)<=Sim.BEAT_WINDOW
@@ -392,16 +382,6 @@ func arena() -> void:
 		for v in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			draw_line(q+v*6,q+v*12,INK,3.)
 			draw_line(q+v*6,q+v*12,PAPER,1.2)
-
-func lesson_hud() -> void:
-	var i:=["fire","loop","reload"].find(game.lesson)
-	text("SIXTRACK",20,25,20,PAPER,LEFT,true)
-	text("SOUNDCHECK   /   0%d"%(i+1),143,26,11,LIME)
-	text(["FIRE YOUR ONLY ROUND","WATCH THE SHOT REPEAT","RECLAIM YOUR ROUND"][i],420,26,21,PAPER,MID,true)
-	for j in 3: box(592+j*28,24,22,4,LIME if j<=i else Color("34414d"))
-	text("01  LOADED" if i==0 else "01  LOOPING",23,501,12,LIME if i==0 else BLUE)
-	text(["Aim at the target and click once.","The blue trail fires again every two seconds.","Aim across the trail and press Space to dash."][i],388,501,13,PAPER,MID)
-	button("skip",Rect2(691,486,129,30),"SKIP SOUNDCHECK")
 
 func hud() -> void:
 	var g:=game
@@ -427,6 +407,7 @@ func hud() -> void:
 	draw_line(hub-Vector2(2,-2),hub+Vector2(2,-2),GREY,1.2)
 	for i in 6:
 		var seat:=hub+Vector2.UP.rotated(i*TAU/6.)*14.
+		chamber_glow(seat,i)
 		dot(seat,6.,INK)
 		if i>=g.capacity:
 			ring(seat,4.,Color("313941"),1.)
@@ -452,7 +433,7 @@ func hud() -> void:
 	text("%d LOOPING"%g.trails.size(),81,509,11,BLUE)
 	if g.available()==1:
 		text("PULSE",199,502,16,BLUE,LEFT,true)
-		text("WASD / MOVE",287,502,10,GREY)
+		if not g.timed(): text("WASD / MOVE",287,502,10,GREY)
 	else:
 		var width:=210.0/g.available()
 		for i in g.available():
@@ -474,7 +455,7 @@ func hud() -> void:
 		if i==g.step%16: box(x,513,10,2,LIME)
 	text("120 BPM",649,496,10,PAPER)
 	text("AUTO" if "auto" in g.build else "SEMI",649,509,10,LIME if "auto" in g.build else GREY)
-	if g.build.is_empty(): text("Q / CYCLE AMMO" if g.available()>1 else "SPACE / DASH",818,502,10,PAPER,RIGHT)
+	if g.build.is_empty() and g.available()>1: text("Q / CYCLE AMMO",818,502,10,PAPER,RIGHT)
 	for i in g.build.size():
 		var key:=g.build[i]
 		image("mod_"+key,Vector2(723+i*28,501),11,Color(g.catalog.mods[key].color))

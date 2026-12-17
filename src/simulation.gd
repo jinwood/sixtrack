@@ -9,6 +9,14 @@ const STATS := {"bug":[12,1,36],"dart":[9,1,83],"tank":[18,3,31],"gun":[14,2,35]
 const QUARTER := 60
 const STEP := 15
 const BEAT_WINDOW := 0.085
+# Each bar is two seconds. Keep a short gap on either side of a new chamber.
+const BAR := 4*QUARTER
+const CHAMBER_BARS := [[4,11],[5],[4],[]]
+const START_CAPACITY := [1,3,4,5]
+const BEAT_START := 7*BAR
+# Spawn spacing in eighth notes for the first, middle and last ten seconds.
+const SPACING := [[8,6,4],[5,4,3],[4,3,2]]
+const CROWD_LIMIT := [[3,5,7],[6,9,12],[9,14,19]]
 const ICE := Color("58efff")
 const ACID := Color("dcff43")
 const GOLD := Color("ffb347")
@@ -76,9 +84,7 @@ var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
 var state := "home"
-var lesson := ""
 var classic := false
-var learned := false
 var wave := 0
 var score := 0
 var kills := 0
@@ -110,19 +116,12 @@ var dash_id := 0
 var shake := 0.0
 var hurt := 0.0
 var dry := 0.0
-var cue := ""
-var hint := ""
-var cue_color := ACID
-var cue_time := 0.0
 var boss: Actor
 var warning := -1.0
 var spawn_in := 0.0
 var serial := 0
 var last_perfect := -1
 var finale := 0.0
-var dummy_from := Vector2.ZERO
-var dummy_to := Vector2.ZERO
-var dummy_time := 0.0
 var offset_ms := 0
 
 func sound(key: String) -> void:
@@ -135,7 +134,7 @@ func available() -> int:
 	return mini(3,wave+(2 if classic else 1))
 
 func timed() -> bool:
-	return lesson.is_empty() and (classic or wave>0 or frame>=8*HZ)
+	return classic or wave>0 or frame>=BEAT_START
 
 func period() -> int:
 	return 8 if "double" in build else 16
@@ -145,19 +144,10 @@ func select(index: int) -> void:
 		return
 	selected=index
 	sound("switch%d"%index)
-	effect("text",pos+Vector2.UP*34,COLORS[index],catalog.ammo[index].name.to_upper())
-
-func notify(title: String, detail: String, color := ACID, duration := 3.0) -> void:
-	cue=title
-	hint=detail
-	cue_color=color
-	cue_time=duration
 
 func start(opening: String, seed_value: int) -> void:
 	rng.seed=seed_value
 	classic=opening=="classic"
-	lesson="fire" if opening=="guided" else ""
-	learned=false
 	score=0
 	kills=0
 	loops=0
@@ -190,7 +180,6 @@ func start_room() -> void:
 	cooldown=0
 	invulnerable=0
 	moving=Vector2.ZERO
-	cue_time=0
 	warning=-1
 	events.clear()
 	trails.clear()
@@ -198,33 +187,24 @@ func start_room() -> void:
 	bullets.clear()
 	boss=null
 	pos=Vector2(397,268)
-	capacity=6 if classic else [1,4,5,6][wave]
-	if lesson!="":
-		pos=Vector2(264,214)
-		spawn(Vector2(541,214),"bug")
-	elif wave==0 and classic:
+	capacity=6 if classic else START_CAPACITY[wave]
+	if wave==0 and classic:
 		trails.append(Trail.new(Vector2(117,307),Vector2(1,-.37),0,2))
 		trails.append(Trail.new(Vector2(295,77),Vector2(.97,1),1,10,1))
 		for at in [Vector2(145,110),Vector2(574,213),Vector2(678,309),Vector2(220,346),Vector2(489,53),Vector2(733,94)]:
 			spawn(at,"bug")
 	elif wave==0:
-		spawn_in=2.7
-		spawn(Vector2(657,166),"bug")
-		notify("ONE ROUND","Dash across your trail to unlock a second round.",ICE,4)
+		spawn_in=2.5
+		spawn(Vector2(717,166),"bug")
 	elif wave==3:
 		pos.y=340
 		boss=spawn(Vector2(400,119),"boss")
-		spawn_in=2.9
-		notify("6 ROUNDS   /   THE CONDUCTOR","Destroy the core.")
+		spawn_in=2.9 if classic else 4.5
+		if not classic: unlock_chamber()
 	else:
-		for i in 5+wave:
+		if not classic: spawn_in=2.
+		for i in (5+wave if classic else 2+wave):
 			spawn_random()
-		if not classic and wave==1:
-			notify("4 ROUNDS   /   SCATTER","Press Q for a short fan of three beams.",VIOLET,4)
-		elif not classic:
-			notify("5 ROUNDS   /   SLUG","Press 3 to hit the first target for 3 damage.",GOLD,4)
-	if classic:
-		notify("0%d   /   %s"%[wave+1,ROOMS[wave]],"Destroy the core." if boss else "Survive for 30 seconds.",ACID,1.65)
 	old=pos
 
 func spawn(at: Vector2, kind: String) -> Actor:
@@ -241,37 +221,41 @@ func spawn_random() -> void:
 	var at:=Vector2(8 if side==0 else 792,425*k) if side<2 else Vector2(800*k,8 if side==2 else 417)
 	if at.distance_to(pos)<168: at=SIZE-at
 	var kind:="bug"
-	if wave>0 and serial%6==0: kind="gun"
-	elif wave>0 and serial%5==0: kind="tank"
-	elif serial%4==0 and (classic or wave>0 or seconds>=15): kind="dart"
+	var advanced:=classic or wave>=2
+	if wave>0 and serial%6==0 and (advanced or seconds>=16.): kind="gun"
+	elif wave>0 and serial%5==0 and (advanced or seconds>=6.): kind="tank"
+	elif serial%4==0 and (advanced or wave==1 or seconds>=23.): kind="dart"
 	spawn(at,kind)
 	effect("ring",at,PINK,29)
 
-func more_ammo(n: int) -> void:
-	capacity=n
-	sound("accent")
-	effect("ring",pos,ACID,47)
-	notify("%d ROUNDS"%n,"You can keep %d trails looping at once."%n)
+func unlock_chamber() -> void:
+	capacity+=1
+	dry=0.
+	sound("chamber")
+	effect("chamber",pos,ACID,capacity-1)
 
-func skip() -> void:
-	if lesson!="":
-		lesson=""
-		learned=true
-		start_room()
-
-func lesson_tick() -> void:
-	if lesson=="loop":
-		var m:=mobs[0]
-		m.old=m.pos
-		m.pos=dummy_from.lerp(dummy_to,clampf((seconds-dummy_time-.18)/1.13,0,1))
-	if lesson=="reload" and trails.is_empty():
-		lesson=""
-		learned=true
-		frame=0
-		step=-1
-		spawn_in=2.7
-		more_ammo(2)
-		spawn_random()
+func pace_room() -> void:
+	if not classic and wave<3:
+		if frame%BAR==0 and int(frame/BAR) in CHAMBER_BARS[wave]:
+			unlock_chamber()
+		# Hold spawns for a beat before and after a chamber comes online.
+		for bar in CHAMBER_BARS[wave]:
+			var delta: int=frame-bar*BAR
+			if delta>=-QUARTER and delta<QUARTER: return
+		if frame>=14*BAR: return
+	spawn_in-=DT
+	if spawn_in>0.00001: return
+	var limit:=44
+	if wave==3:
+		spawn_in=2.5 if classic else 3.
+	elif classic:
+		spawn_in=maxf(.29,1.04-.18*wave-seconds*.019)
+	else:
+		var section:=mini(2,int(frame/(10*HZ)))
+		limit=CROWD_LIMIT[wave][section]
+		spawn_in=SPACING[wave][section]*.25
+	# A full room drops its next arrival. Never bank a backlog of enemies.
+	if mobs.size()<limit: spawn_random()
 
 func draft(is_relic := false) -> void:
 	state="draft"
@@ -313,7 +297,6 @@ func hit(m: Actor, amount: int, echo: bool) -> void:
 	effect("spark",m.pos,PINK,16)
 	effect("ring",m.pos,PINK,m.radius*2.1)
 	sound("kill")
-	if lesson!="": return
 	kills+=1
 	if echo: loops+=1
 	streak=mini(8,streak+1) if chain>0 else 1
@@ -321,7 +304,6 @@ func hit(m: Actor, amount: int, echo: bool) -> void:
 	var points:=(5000 if m==boss else (150 if echo else 100))*streak
 	score+=points
 	shake=maxf(shake,1.5)
-	effect("text",m.pos+Vector2.UP*12,ICE if echo else Color.WHITE,"+%d"%points)
 	effect("mark",m.pos,PINK,m.radius)
 
 func blast(at: Vector2, radius: float, echo: bool) -> void:
@@ -365,10 +347,6 @@ func strike(l: Trail, echo: bool) -> void:
 	effect("muzzle",l.origin,COLORS[l.ammo],{"tips":l.ends,"echo":echo,"kind":l.ammo,"perfect":l.synced})
 	ray(l,echo)
 	if not echo: return
-	if lesson=="loop":
-		lesson="reload"
-		mobs.clear()
-		return
 	if "spread" in build:
 		for a in [-.45,.45]:
 			var side:=Trail.new(l.origin,(l.ends[0]-l.origin).rotated(a),0,0)
@@ -402,28 +380,16 @@ func fire(manual := true) -> void:
 	recoil=catalog.ammo[selected].delay
 	strike(l,false)
 	shake=maxf(shake,1.8)
-	if lesson=="fire":
-		lesson="loop"
-		mobs.clear()
-		var delta:=l.ends[0]-pos
-		dummy_to=pos+delta*.7 if delta.length()<293 else pos+delta.normalized()*205
-		var side:=delta.normalized().orthogonal()*92
-		if side.dot(CENTER-dummy_to)<0: side=-side
-		dummy_from=(dummy_to+side).clamp(Vector2(17,17),Vector2(783,408))
-		dummy_time=seconds
-		spawn(dummy_from,"bug")
-		return
 	if manual and timed(): attempts+=1
 	if synced:
 		perfects+=1
 		last_perfect=beat
 		sound("accent")
 		effect("ring",pos,ACID,39)
-		effect("text",pos+Vector2(0,66 if pos.y<75 else -51),ACID,"ON BEAT  +1 DMG")
 		if "drop" in build: blast(pos,95,false)
 
 func dash() -> void:
-	if state!="play" or cooldown>0 or lesson in ["fire","loop"] or pos.distance_to(aim)<1: return
+	if state!="play" or cooldown>0 or pos.distance_to(aim)<1: return
 	dash_dir=pos.direction_to(aim)
 	dash_left=minf(208 if "stride" in build else 173,pos.distance_to(aim))
 	cooldown=.31 if "cut" in build else .52
@@ -543,7 +509,6 @@ func tick() -> void:
 		return
 	if state!="play": return
 	frame+=1
-	cue_time-=DT
 	recoil-=DT
 	cooldown-=DT
 	invulnerable-=DT
@@ -551,33 +516,19 @@ func tick() -> void:
 	dry-=DT
 	chain-=DT
 	shake=maxf(0,shake-18*DT)
-	if not classic and wave==0 and lesson=="" and frame==960:
-		notify("ON BEAT   /   +1 DAMAGE","Fire when the cursor ring turns green.",ACID,4)
 	for l in trails:
 		l.flash=maxf(0,l.flash-DT)
 	var next:=floori(frame/float(STEP))
 	var new_step:=next!=step
 	if new_step:
 		step=next
-		if lesson=="":
-			if timed(): sound("beat%d_%d_%d"%[mini(2,wave),(step>>5)%4,step%16])
-			elif step%4==0: sound("kick")
+		if timed(): sound("beat%d_%d_%d"%[mini(2,wave),(step>>5)%4,step%16])
+		elif step%4==0: sound("kick")
 		for l in trails:
 			if (step-l.beat)%period()==0 and l.flash<.03: strike(l,true)
 	move()
 	if held and "auto" in build: fire(false)
-	if lesson!="":
-		lesson_tick()
-		return
-	if not classic and wave==0:
-		if capacity<2 and (reclaims>0 or frame>=600): more_ammo(2)
-		if frame>=1800 and capacity<3: more_ammo(3)
-	spawn_in-=DT
-	if spawn_in<0 and mobs.size()<44:
-		spawn_in=maxf(.29,1.04-.18*wave-seconds*.019)
-		if not classic and wave==0 and seconds<15: spawn_in=1.8-seconds*.05
-		if wave==3: spawn_in=2.5
-		spawn_random()
+	pace_room()
 	enemies(new_step)
 	if boss and boss.hp<=0:
 		state="burst"

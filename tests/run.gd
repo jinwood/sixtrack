@@ -22,35 +22,81 @@ func clean() -> Sim:
 	g.aim=Vector2(700,200)
 	return g
 
+func pacing() -> void:
+	var g:=Sim.new()
+	g.start("standard",49)
+	var times:=[[],[],[],[]]
+	for room in 4:
+		g.wave=room
+		g.start_room()
+		g.invulnerable=60.
+		var arrivals:=g.mobs.size()
+		var last:=g.serial
+		var chimes:=0
+		for tick in (30*Sim.HZ if room<3 else 1):
+			if room<3: g.mobs.clear()
+			g.tick()
+			if g.serial!=last:
+				arrivals+=1
+				last=g.serial
+				for bar in Sim.CHAMBER_BARS[room]:
+					check(abs(g.frame-bar*Sim.BAR)>=Sim.QUARTER,"breathing room on unlock")
+				for m in g.mobs:
+					if room==0: check(m.kind=="bug" or (m.kind=="dart" and g.seconds>=23.),"opening enemy pool")
+					if room==1 and m.kind=="gun": check(g.seconds>=16.,"delayed guns")
+			for ev in g.events:
+				if ev.get("audio")=="chamber": chimes+=1
+				if ev.get("kind")=="chamber":
+					times[room].append(0 if room==3 else g.frame)
+					check(ev.data==g.capacity-1,"correct chamber lights")
+				check(ev.get("kind")!="text","no combat text")
+			g.events.clear()
+		check(chimes==times[room].size(),"exactly one chime per new chamber")
+		if room<3:
+			check(g.state=="draft" and arrivals<=[20,32,45][room],"set ends on time within arrival budget")
+			print("Set ",room+1," arrivals: ",arrivals)
+	check(times==[[8*Sim.HZ,22*Sim.HZ],[10*Sim.HZ],[8*Sim.HZ],[0]],"chamber schedule")
+	g.start("standard",49)
+	g.invulnerable=60.
+	advance(g,9*Sim.HZ)
+	check(g.mobs.size()<=3,"first ten seconds capped")
+	g.start("classic",49)
+	g.invulnerable=60.
+	advance(g,23*Sim.HZ)
+	check(g.capacity==6 and g.timed(),"quick start stays at six rounds")
+
 func mechanics() -> void:
 	var g:=Sim.new()
-	g.start("guided",29)
-	advance(g,5010)
-	check(g.lesson=="fire" and g.hp==5 and g.capacity==1,"Soundcheck untimed")
-	g.aim=Vector2(541,214)
+	g.start("standard",29)
+	check(g.state=="play" and g.mobs.size()==1 and g.capacity==1,"direct start with a live target")
+	g.aim=g.mobs[0].pos
 	g.fire()
-	g.dash()
-	advance(g,239)
-	check(g.lesson=="loop" and g.trails.size()==1,"wait for repeat")
-	advance(g,1)
-	check(g.lesson=="reload" and g.mobs.is_empty(),"first repeat")
+	check(g.trails.size()==1 and g.kills==1,"live first shot")
 	g.dash()
 	advance(g,30)
-	check(g.learned and g.trails.is_empty() and g.capacity==2 and g.score==0,"first reclaim")
+	check(g.trails.is_empty() and g.capacity==1 and g.reclaims==1,"dash works immediately without rushing progression")
 	g.invulnerable=30
-	advance(g,960)
+	advance(g,8*Sim.HZ-g.frame)
+	check(g.capacity==2 and not g.timed(),"second round before beat scoring")
+	advance(g,6*Sim.HZ)
 	check(g.timed(),"beat unlock")
-	advance(g,840)
+	advance(g,8*Sim.HZ)
 	check(g.capacity==3,"third round")
 	g.draft()
 	check(g.offers[0]=="auto","guaranteed auto")
 	g.choose(0)
-	check(g.available()==2 and g.capacity==4,"scatter")
+	check(g.available()==2 and g.capacity==3 and g.mobs.size()==3,"scatter before fourth chamber")
+	g.invulnerable=20
+	advance(g,10*Sim.HZ)
+	check(g.capacity==4,"fourth chamber")
 	g.draft()
 	g.choose(0)
 	check(g.relic and g.offers.size()==3 and g.catalog.mods[g.offers[0]].relic,"relic tier")
 	g.choose(1)
-	check(g.capacity==5 and g.available()==3,"slug unlock")
+	check(g.capacity==4 and g.available()==3 and g.mobs.size()==4,"slug before fifth chamber")
+	g.invulnerable=20
+	advance(g,8*Sim.HZ)
+	check(g.capacity==5,"fifth chamber")
 	g.draft()
 	g.choose(0)
 	check(g.boss!=null and g.boss.hp==56 and g.capacity==6,"boss")
@@ -168,6 +214,7 @@ func bot_runs() -> void:
 	check(wins>0,"bot can win")
 
 func _initialize() -> void:
+	pacing()
 	mechanics()
 	var expected:=schedule(60)
 	for fps in [24,30,75,90,120,144,165,200,240,360,500,1000]:

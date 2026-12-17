@@ -33,8 +33,8 @@ func title() -> void:
 	text("One round. Every shot repeats.",54,249,13,GREY)
 	text("Dash through your trails to reload.",54,268,13,GREY)
 	button("start",Rect2(54,301,193,40),"START RUN",true,LIME)
-	button("guide",Rect2(54,348,193,32),"HOW TO PLAY      >")
-	if completed: button("classic",Rect2(54,387,193,29),"QUICK START  /  SIX ROUNDS")
+	button("guide",Rect2(54,348,193,32),"CONTROLS      >")
+	button("classic",Rect2(54,387,193,29),"QUICK START  /  SIX ROUNDS")
 	text("PERSONAL BEST",43,490,10,GREY)
 	text("%06d"%record,145,490,13)
 	text("ST–06   /   VOL. 04     NATIVE",799,490,10,GREY,RIGHT)
@@ -57,16 +57,12 @@ func wrap_line(msg: String, x: float, y: float, width: float, size:=11, color:=G
 func selection() -> void:
 	var g:=game
 	heading("SET 0%d COMPLETE   /   %d OF %d HP"%[g.wave+1,g.hp,g.max_hp],"CHOOSE A RELIC" if g.relic else "CHOOSE AN UPGRADE",61)
-	var hint_line:="One last upgrade before the boss."
-	if g.wave==0: hint_line="Slug unlocked for set two." if g.classic else "Set two adds a fourth round and Scatter ammo."
-	if g.wave==1: hint_line="Choose a relic next." if not g.relic else ("Choose one relic for the rest of your run." if g.classic else "Set three adds Slug. Press 3 in combat for a heavy single hit.")
-	text(hint_line,420,157,12,GREY,MID)
 	for i in 3:
 		var key:=g.offers[i]
 		var entry: Dictionary=g.catalog.mods[key]
 		var col:=Color(entry.color)
 		var x:=95+220*i
-		var y:=180
+		var y:=160
 		var r:=Rect2(x,y,210,242)
 		buttons.append({"key":"pick%d"%i,"rect":r})
 		var active:=r.has_point(pointer)
@@ -86,29 +82,34 @@ func selection() -> void:
 		wrap_line(entry.description,x+13,y+156,185,11,Color("d0dce2") if active else GREY)
 		box(x+13,y+227,184,1,Color(edge,.53))
 		for j in 5: box(x+13+j*6,y+225,3,4,col if active else edge)
-	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,459,11,GREY,MID)
+	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,441,11,GREY,MID)
 
 func guide() -> void:
-	heading("SURVIVE THREE SETS   /   DESTROY THE CONDUCTOR","HOW TO PLAY",50)
-	var keys:=["WASD + CLICK","Q / WHEEL / 1–3","120 BPM"]
-	var titles:=["MOVE & SHOOT","MIX AMMO","CATCH THE BEAT"]
-	var help_text:=["Click once per shot. Each trail fires every two seconds. Dash over it with Space or right click to reload.","Pulse pierces crowds. Set two adds Scatter for short bursts. Set three adds Slug for heavy hits.","Click as the cursor ring turns lime. Gain +1 damage on that shot and every repeat. Only the first shot of a burst qualifies."]
-	for i in 3:
-		var x:=95+i*220
-		box(x,151,210,148,Color("141a20"))
-		box(x,151,210,2,LIME)
-		text(keys[i],x+13,171,10,LIME)
-		text(titles[i],x+13,194,17,PAPER,LEFT,true)
-		wrap_line(help_text[i],x+13,218,186,10)
-	text("F  nearest target    P  pause    M  sound    G  fullscreen    F3  FPS    F4  limit    F5  VSync    F6  FX",420,323,10,GREY,MID)
-	button("guided",Rect2(323,356,194,40),"SOUNDCHECK",true,LIME)
-	button("home",Rect2(323,404,194,32),"MAIN MENU")
+	heading("SIXTRACK   /   120 BPM","CONTROLS",48)
+	var rows:=[
+		["WASD  /  ARROWS","Move","P  /  ESC","Pause"],
+		["MOUSE  /  CLICK","Aim and fire","M","Sound"],
+		["SPACE  /  RMB","Dash","G","Fullscreen"],
+		["F","Fire at nearest","F3","FPS counter"],
+		["Q  /  WHEEL","Cycle ammo","F4","Frame limit"],
+		["1 – 3","Ammo or draft pick","F5","VSync"],
+		["[  /  ]","Beat offset","F6","Effects"]
+	]
+	for i in rows.size():
+		var y:=151+i*27
+		for j in 2:
+			var x:=117+316*j
+			box(x,y+12,284,1,Color("29313a"))
+			text(rows[i][j*2],x+4,y,11,LIME)
+			text(rows[i][j*2+1],x+280,y,11,PAPER,RIGHT)
+	button("start",Rect2(323,366,194,40),"START RUN",true,LIME)
+	button("home",Rect2(323,414,194,32),"MAIN MENU")
 
 func pause_menu() -> void:
 	var g:=game
-	heading("SOUNDCHECK" if g.lesson!="" else "SET 0%d   /   %s"%[g.wave+1,Sim.ROOMS[g.wave]],"PAUSED",54)
+	heading("SET 0%d   /   %s"%[g.wave+1,Sim.ROOMS[g.wave]],"PAUSED",54)
 	text("WASD  move   /   Click  shoot   /   Space  dash   /   Q  cycle ammo",420,148,11,PAPER,MID)
-	text("ON BEAT   %d / %d      +1 DAMAGE ON THE SHOT AND ITS REPEATS"%[g.perfects,g.attempts],420,173,10,LIME,MID)
+	text("ON BEAT   %d / %d"%[g.perfects,g.attempts],420,173,10,LIME,MID)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
 		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,197+i*19,10,Color(m.color))
