@@ -54,6 +54,8 @@ func verify() -> void:
 	check(scene.game.pos.distance_to(Vector2(740,210))<.01,"Space uses the cursor after auto-aim")
 	collect_last_orb(scene)
 	scene.key_press(KEY_1)
+	check(scene.game.state=="complete" and scene.game.capacity==1,"XP splash precedes ammo")
+	for i in scene.Sim.SET_CLEAR_TICKS: scene._physics_process(scene.Sim.DT)
 	check(scene.game.state=="reward" and scene.game.build.is_empty(),"ammo only on first clear")
 	for i in scene.Sim.REWARD_TICKS: scene._physics_process(scene.Sim.DT)
 	check(scene.game.wave==1 and scene.game.capacity==2,"second set starts without a pick")
@@ -62,6 +64,12 @@ func verify() -> void:
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
 	click.position=Vector2(400,450)
+	await RenderingServer.frame_post_draw
+	scene._input(click)
+	scene.key_press(KEY_1)
+	check(scene.game.state=="complete" and scene.game.offers.is_empty(),"XP splash precedes upgrades and ignores input")
+	for i in scene.game.reward_left: scene._physics_process(scene.Sim.DT)
+	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)
 	scene.key_press(KEY_1)
@@ -75,6 +83,12 @@ func verify() -> void:
 	scene.game.start_room()
 	scene.game.hit(scene.game.boss,100,true)
 	for i in 130: scene._physics_process(scene.Sim.DT)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	scene._input(click)
+	scene.key_press(KEY_1)
+	check(scene.game.state=="complete" and scene.game.level==1,"level complete ignores picks")
+	for i in scene.game.reward_left: scene._physics_process(scene.Sim.DT)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)
@@ -93,10 +107,15 @@ func verify() -> void:
 	scene.consume()
 	check(scene.record==0,"test run leaves personal best alone")
 	scene.action("again")
+	scene.game.level=scene.Sim.ORCHESTRA
+	scene.game.wave=scene.game.set_count()
+	scene.game.start_room()
+	scene.game.hit(scene.game.boss,scene.game.boss_health(),true)
+	for i in 130: scene._physics_process(scene.Sim.DT)
+	check(scene.game.state=="complete" and scene.record==0,"final splash precedes victory")
 	scene.game.score=1000
-	scene.game.state="win"
-	scene.consume()
-	check(scene.record==1000,"normal run still updates personal best")
+	for i in scene.game.reward_left: scene._physics_process(scene.Sim.DT)
+	check(scene.game.state=="win" and scene.record==1000,"final splash advances to victory and updates personal best")
 	scene.free()
 	# Allow the dummy mixer to release the looping streams before shutdown.
 	await create_timer(.2).timeout

@@ -11,6 +11,7 @@ func _draw() -> void:
 		match game.state:
 			"reward": chamber_reward()
 			"intro": headliner_intro()
+			"complete": level_complete()
 			"draft": selection()
 			"paused": pause_menu()
 			"guide": guide()
@@ -98,6 +99,38 @@ func headliner_intro() -> void:
 	heading("LEVEL %02d   /   %s   /   BOSS"%[g.level,g.genre()],g.headliner(),201)
 	box(276,304,288,1.5,Color("303a41"))
 	box(276,304,288*(1.-float(g.reward_left)/Sim.REWARD_TICKS),1.5,g.accent())
+
+func level_complete() -> void:
+	var g:=game
+	var tint:=g.accent()
+	var duration:=Sim.REWARD_TICKS if g.boss else Sim.SET_CLEAR_TICKS
+	var elapsed:=1.-float(g.reward_left)/duration
+	var pulse:=0. if rig.simple else sin(PI*smoothstep(0.,.52,elapsed))
+	var center:=Vector2(420,262)
+	image("halo",center,300,Color(tint,.13+.07*pulse))
+	for r in [181,185,194,198,202]:
+		ring(center,r,Color(tint,.1),1.)
+	ring(center,194,Color(tint,.55),2.,1. if rig.simple else smoothstep(0.,.94,elapsed))
+	text("TRACK %02d / %02d    •    %s"%[g.level,Sim.GENRES.size(),g.genre()],420,169,13,tint,MID)
+	text("LEVEL COMPLETE",420,229,64,PAPER,MID,true)
+	if not g.boss:
+		text("SET %02d   /   %s"%[g.wave+1,g.room_name()],420,284,13,GREY,MID)
+		text("%d / %d XP"%[g.xp,g.xp_goal()],420,333,14,MINT,MID)
+		xp_bar(300,352,240,7)
+		return
+	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
+	box(300,349,240,2,Color("35434e"))
+	box(300,349,48*(g.level-1),2,tint)
+	for i in Sim.GENRES.size():
+		var at:=Vector2(300+48*i,350)
+		var active:=i==g.level-1
+		var color: Color=Sim.ACCENTS[i] if i<g.level else Color("53616b")
+		if active:
+			image("halo",at,38+12*pulse,Color(tint,.65))
+			ring(at,16+6*pulse,tint,1.5)
+		dot(at,10,INK)
+		ring(at,9,color,1.5)
+		if i<g.level: dot(at,5,color)
 
 func chamber_reward() -> void:
 	var g:=game

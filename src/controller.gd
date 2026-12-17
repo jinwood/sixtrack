@@ -377,7 +377,7 @@ func _notification(what: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
-	if g.state=="soundcheck":
+	if g.state in ["soundcheck","complete"]:
 		g.tick()
 		score.follow(g,muted)
 		consume()
@@ -443,10 +443,15 @@ func capture_moment(key: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(screen_dir+"/"+key+".png")
 
-func capture_set_clear() -> void:
+func capture_set_clear(splash: String="") -> void:
 	game.xp=game.xp_goal()-1
 	game.orbs.append(Sim.XPOrb.new(game.pos,game.frame))
 	game.tick()
+	consume()
+	if splash!="":
+		for i in Sim.QUARTER: game.tick()
+		await capture_moment(splash)
+	for i in game.reward_left: game.tick()
 	consume()
 
 func capture_screens() -> void:
@@ -537,6 +542,10 @@ func capture_screens() -> void:
 	await capture_moment("collapse")
 	while game.state=="burst": game.tick()
 	consume()
+	for i in Sim.QUARTER: game.tick()
+	await capture_moment("complete")
+	for i in game.reward_left: game.tick()
+	consume()
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("relic")
 	action("pick0")
@@ -555,17 +564,21 @@ func capture_screens() -> void:
 			game.spawn(Vector2(121+j*182,240+j%2*42),["bug","tank","gun","dart"][j])
 		game.aim=Vector2(641,134)
 		await capture_moment("track_%d"%level)
+	game.hit(game.boss,game.boss_health(),true)
+	for i in Sim.HZ+Sim.QUARTER: game.tick()
+	consume()
+	await capture_moment("complete_final")
 	reset_effects()
 	game.start("standard",9)
 	await capture_moment("opening")
-	capture_set_clear()
+	await capture_set_clear("xp_complete")
 	for i in Sim.QUARTER: game.tick()
 	await capture_moment("reward")
 	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
 	reset_effects()
 	consume()
 	await capture_moment("chamber")
-	capture_set_clear()
+	await capture_set_clear("xp_complete_upgrade")
 	await capture_moment("locked")
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("draft")
@@ -577,7 +590,7 @@ func capture_screens() -> void:
 	game.max_hp=7
 	game.hp=7
 	game.start_room()
-	capture_set_clear()
+	await capture_set_clear()
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("final_draft")
 	action("pick0")
@@ -585,7 +598,7 @@ func capture_screens() -> void:
 	await capture_moment("god_mode")
 	game.toggle_god_mode()
 	await capture_moment("crescendo")
-	capture_set_clear()
+	await capture_set_clear("xp_complete_intro")
 	await capture_moment("intro")
 	reset_effects()
 	game.start("classic",7)
@@ -597,7 +610,7 @@ func capture_screens() -> void:
 			game.state="paused"
 		else: game.state=screen
 		await capture_moment(screen)
-	preview_track(Sim.JAZZ)
+	preview_track(Sim.CHIP)
 	for i in 90: game.tick()
 	await capture_moment("soundcheck")
 	game.start("classic",7)

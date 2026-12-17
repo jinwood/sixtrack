@@ -1,4 +1,4 @@
-"""Bake the five eight-bar arrangements. Run from the repo root with NumPy and FFmpeg."""
+"""Bake five quiet variations to accompany the shared eight-bar synth loop. Run from the repo root with NumPy and FFmpeg."""
 from pathlib import Path
 import subprocess
 import wave
@@ -10,9 +10,9 @@ BAR = RATE * 2
 LENGTH = BAR * 8
 TAU = 2 * np.pi
 rng = np.random.default_rng(610)
-# All voices sit around the A minor scale of the player's six chambers.
-roots = [33, 33, 29, 29, 36, 36, 31, 31]
-chords = [(57, 60, 64, 71), (53, 57, 60, 64), (55, 60, 64, 67), (55, 59, 62, 69)]
+# The beat samples sustain A for four bars, then C and G for two bars each.
+roots = [33, 33, 33, 33, 36, 36, 31, 31]
+chords = [(57, 60, 64, 71), (57, 60, 64, 67), (55, 60, 64, 67), (55, 59, 62, 69)]
 stems = np.zeros((4, LENGTH, 2))
 
 
@@ -37,22 +37,6 @@ def tone(layer, beat, voice, note, duration, gain, pan=0, echo=False, rate=2):
     env = envelope(t, .004, min(.034, duration / 4))
     if voice == 'pluck':
         sound = np.sin(p + 1.3 * np.sin(2 * p) * np.exp(-t * 21)) * np.exp(-t * 9)
-    elif voice == 'saw':
-        # Detuned oscillators with a low-pass envelope.
-        sound = sum(np.sin(p * i * detune) * np.exp(-t * (i + 3)) / i
-                    for detune in (.993, 1, 1.007) for i in range(1, 14)) / 3
-    elif voice == 'upright':
-        q = p + .32 * (1 - np.exp(-t * 65))
-        sound = (np.sin(q) + .59 * np.sin(q * 2) + .3 * np.sin(q * 3) +
-                 .21 * np.sin(q * 5) * np.exp(-t * 19)) * np.exp(-t * 4)
-        sound += .13 * rng.normal(size=len(t)) * np.exp(-t * 130)
-    elif voice == 'keys':
-        sound = np.sin(p + .64 * np.sin(p * 3.005) * np.exp(-t * 8)) * np.exp(-t * 3)
-        sound *= .87 + .13 * np.sin(TAU * 5 * t)
-    elif voice == 'brass':
-        q = p + .36 * np.sin(t * 34) - 2.4 * (1 - np.exp(-t * 70))
-        sound = sum(np.sin(q * i) / i ** .79 for i in range(1, 10))
-        env = envelope(t, .04, min(.09, duration / 3))
     elif voice == 'amp':
         # Two detuned takes of a root/fifth through saturation and a cabinet roll-off.
         q = p * (1 + pan * .004) - .55 * np.exp(-t * 62)
@@ -79,7 +63,7 @@ def tone(layer, beat, voice, note, duration, gain, pan=0, echo=False, rate=2):
 
 
 def drum(layer, beat, kind, gain):
-    duration = {'hat': .07, 'open': .21, 'ride': .51, 'crash': 1.1,
+    duration = {'hat': .07, 'open': .21, 'crash': 1.1,
                 'snare': .24, 'clap': .23, 'tom': .59, 'kick': .16}[kind]
     t = np.arange(round(RATE * duration)) / RATE
     noise = rng.normal(size=len(t))
@@ -94,7 +78,7 @@ def drum(layer, beat, kind, gain):
     else:
         sound = high + .18 * np.sin(TAU * t * 5127 + 2 * np.sin(TAU * t * 3191))
     put(layer, beat, sound * np.exp(-4 * t / duration) * envelope(t, .0006, .012), gain,
-        .31 if kind in ('ride', 'hat', 'open') else 0)
+        .31 if kind in ('hat', 'open') else 0)
 
 
 def band(signal, low, high):
@@ -116,11 +100,11 @@ def trance_kick():
     return .106 * hit * np.exp(-t*5.7) * envelope(t, .00045, .043)
 
 
-def reverse_bass(beat, drive):
+def reverse_bass(beat, root, drive):
     # Pull into the offbeat, hit it hard, then duck out before the next kick.
     t = np.arange(round(.354*RATE)) / RATE
     x = t - .125
-    p = TAU*55*x
+    p = TAU*440*2**((root-69)/12)*x
     raw = np.sin(p) + .41*np.sin(2*p-.6) + .19*np.sin(3*p+.4)
     mid = band(np.tanh(drive*raw), 133, 1060)
     grit = .28 + .72*np.exp(-abs(x)*15)
@@ -148,10 +132,10 @@ def iron_drums(beat, index):
         put(1, beat+(.75 if index%8==7 else .25), hit*np.exp(-50*t)*envelope(t, .001, .01), .17, -.46)
 
 
-def acid_gate(beat, cutoff, length, pan):
-    # One pitch throughout. The resonant filter creates the moving accent.
+def acid_gate(beat, root, cutoff, length, pan):
+    # Follow the dry bass one octave up. The resonant filter creates the moving accent.
     t = np.arange(round(length*RATE)) / RATE
-    p = TAU*110*t
+    p = TAU*440*2**((root+12-69)/12)*t
     peak = 1.35 + cutoff*np.exp(-t*2.8/length)
     raw = np.zeros_like(t)
     for i in range(1, 30):
@@ -164,27 +148,6 @@ def acid_gate(beat, cutoff, length, pan):
     tail = band(sound, 320, 1310)
     for i in range(1, 4):
         put(2, beat+i*.75, tail, .43**i, (-1)**i*.7)
-
-
-def pressure(beat, bar):
-    # Two long, detuned, grinding voices across the stereo field. Each side
-    # beats against itself. A broken gate opens over four bars, then recedes.
-    t = np.arange(BAR)/RATE
-    clock = t + 2*bar
-    rise = .5 - .5*np.cos(TAU*clock/8)
-    gate = np.zeros_like(t)
-    for step in ([1, 4, 7, 10, 14] if bar%2==0 else [0, 3, 6, 11, 13]):
-        x = t - step*.125
-        gate += np.exp(-np.maximum(-x, 0)*45 - np.maximum(x, 0)*11)
-    duck = 1 - .84*np.exp(-np.mod(t, .5)*15)
-    for side in (-1, 1):
-        p = TAU*clock*(109.4 + side*.82)
-        phase = p + (1.3+rise)*np.sin(1.413*p + np.sin(clock*3.1))
-        grind = np.sin(phase) + .61*np.sin(2.015*p) + .44*np.sin(3.98*p)
-        steel = band(np.tanh(2.6*grind), 210, 1520)
-        wet = steel*(.18 + gate)*(.25+.75*rise)*duck*envelope(t, .024, .045)
-        put(3, beat, wet, .79, side*.72)
-        put(3, beat+.75, wet, .23, -side*.69)
 
 
 def trance_space():
@@ -202,94 +165,150 @@ def trance_space():
             source += send * np.fft.irfft(np.fft.rfft(source) * response)
 
 
-def trance(b, _root, _chord, bar):
+def trance(b, root, chord, bar):
+    # A soft reverse swell hits Prism's offbeats. Keep the original downbeat clear.
     for i in range(4):
-        reverse_bass(b+i, 3.8 + 1.3*np.sin(TAU*(b+i)/16))
+        reverse_bass(b+i, root, 2.3 + .6*np.sin(TAU*(b+i)/16))
         iron_drums(b+i, b+i)
-    # The bass and lead stay on A. Tension comes from syncopation and drive.
-    pattern = [(2, .16), (5, .10), (7, .23), (11, .115), (14, .18)]
-    if bar%2:
-        pattern = [(1, .115), (4, .16), (6, .11), (9, .32), (15, .10)]
-    for step, length in pattern:
+    for step in ([2, 7, 14] if bar%2 == 0 else [2, 6, 11]):
         sweep = .5 - .5*np.cos(TAU*(bar*16+step)/128)
-        cutoff = 3.1 + 7.4*sweep + (2.7 if step in (7, 9) else 0)
-        acid_gate(b+step/4, cutoff, length, -.16 if step%2 else .16)
-    pressure(b, bar)
+        acid_gate(b+step/4, root, 2.5 + 4.8*sweep, .13 if step%2 else .19, -.16 if step%2 else .16)
+    # Filter the tail of the old kick into a short stereo intake.
+    breath = band(sample('trance_kick')[::-1], 140, 1150)
+    for i in (1, 3):
+        put(3, b+i+.5-2*len(breath)/RATE, breath, 1, .48*(i-2))
 
 
-def jazz(b, root, chord, bar):
-    walk = [[33, 36, 40, 42], [43, 40, 36, 35], [38, 41, 45, 44], [43, 38, 35, 37],
-            [36, 40, 43, 47], [45, 43, 40, 39], [38, 41, 45, 41], [40, 38, 35, 32]]
-    changes = [(55, 60, 64, 71), (53, 60, 62, 69), (53, 59, 62, 69),
-               (52, 59, 62, 67), (56, 62, 65, 71)]
-    voicing = changes[[0, 0, 1, 2, 3, 0, 1, 4][bar]]
-    for i, n in enumerate(walk[bar]):
-        tone(0, b+i, 'upright', n, .46, .6 if i % 2 else .74, -.13)
-        drum(1, b+i, 'ride', .28)
-        if i % 2:
-            drum(1, b+i+2/3, 'ride', .2)
-            drum(1, b+i, 'hat', .44)
-    for off in ([0, 1+2/3, 3] if bar % 2 == 0 else [2/3, 2+2/3]):
-        for i, n in enumerate(voicing):
-            tone(1, b+off+i*.009, 'keys', n, .58, .22, -.48+i*.18)
-    for off, degree in zip([0, 1+2/3, 3], [1, 3, 2] if bar % 2 else [2, 0, 1]):
-        tone(2, b+off, 'brass', voicing[degree]+12, .23 if off else .46, .32, .32)
-    drum(3, b+2+2/3, 'snare', .26)
-    for i, degree in enumerate([3, 2, 1, 0]):
-        tone(3, b+[.66, 1, 2, 3+2/3][i], 'keys', voicing[degree]+12, .46, .31, -.58, True)
+def xp_tap():
+    """Quiet, damped tap with a short wooden attack and no ringing tail."""
+    t = np.arange(round(.075*RATE)) / RATE
+    body = np.sin(TAU*220*t - 1.6*np.exp(-t*165)) * np.exp(-t*64)
+    knock = band(np.random.default_rng(36).normal(size=len(t)), 410, 1490)
+    tap = (body + 1.3*knock*np.exp(-t*152)) * envelope(t, .002, .018)
+    return .011 * tap / np.max(np.abs(tap))
+
+
+def chip_kick():
+    # Rapid, stepped pitch fall into a short triangle-wave thump.
+    t = np.arange(round(.185*RATE)) / RATE
+    ticks = np.floor(t*600)/600
+    hz = 53 + 144*np.exp(-ticks*43) + 430*np.exp(-ticks*320)
+    phase = np.cumsum(hz)/RATE
+    tri = np.round(15*abs(2*(phase % 1)-1))/7.5-1
+    edge = np.sign(np.sin(TAU*phase*3))*np.exp(-t*128)
+    hit = band(np.tanh(1.75*tri + .63*edge), 30, 4700)
+    return .105 * hit * np.exp(-t*6) * envelope(t, .0005, .032)
+
+
+def chip_voice(layer, beat, note, length, gain, duty, pan=0):
+    # A clocked pulse channel and a 16-step triangle. Hold each sample for
+    # two frames, then soften the highest harmonics to leave room for gunfire.
+    t = np.arange(round(length*RATE)) / RATE
+    clock = np.floor(t*16000)/16000
+    hz = 440*2**((note-69)/12)
+    phase = (clock*hz - .074*np.exp(-clock*110)) % 1
+    pulse = (phase < duty).astype(float) - duty
+    tri = np.round(15*abs(2*phase-1))/7.5-1
+    if layer == 0:
+        raw = 1.45*tri + 1.1*pulse
+        voice = band(np.tanh(raw*1.62), 32, 1450)
+        shape = 1-.36*np.minimum(1, t/.15)
+    else:
+        voice = band(pulse + .26*tri, 115, 2400)
+        shape = np.exp(-t*4.2)
+    dac = np.round(127*voice*shape)/127
+    dry = dac*envelope(t, .002, min(.023, length/3))
+    put(layer, beat, dry, gain, pan)
+    if layer == 2:
+        put(layer, beat+.75, band(dry, 290, 1420), .24*gain, -pan*2)
+
+
+def machine_drums(b, bar):
+    # A clocked noise channel for the ratchet, and a short, dark stereo
+    # impulse response for the metal hits. Wrap tails over the loop boundary.
+    noise = rng.normal(size=BAR)
+    t = np.arange(BAR) / RATE
+    held = np.repeat(np.sign(rng.normal(size=BAR)[::5]), 5)
+    teeth = band(held, 2300, 6200)
+    for i in range(8):
+        start = i*BAR//8
+        n = RATE//16
+        tick = teeth[start:start+n]*np.exp(-t[:n]*68)*envelope(t[:n], .001, .009)
+        put(1, b+i/2, tick, .32 if i%2 else .12, .37*(-1)**i)
+        if i == 7 and bar%2:
+            put(1, b+3.75, tick, .19, -.45)
+            put(1, b+3.875, tick, .26, -.45)
+
+    # Inharmonic steel resonances above the bit-crushed noise snare.
+    snare = band(noise, 590, 5200) + .58*np.sin(TAU*173*t)
+    snare = np.round(15*np.tanh(snare*1.35))/15
+    snare *= np.exp(-t*22)*envelope(t, .001, .014)
+    clang = sum(np.sin(TAU*f*t)*np.exp(-t*d)
+                for f, d in [(236, 13), (401, 18), (719, 26), (1577, 38)])
+    clang = (.29*clang + .15*teeth*np.exp(-t*42))*envelope(t, .001, .04)
+    for off in (1, 3):
+        put(1, b+off, snare, .74)
+    for off in (0, 1+2/3, 3):
+        put(1, b+off, clang, .88 if off else .65, -.18)
+    for pan in (-.85, .85):
+        ir = band(rng.normal(size=round(RATE*.64)), 360, 3300)
+        ir *= np.exp(-t[:len(ir)]*9)*envelope(t[:len(ir)], .021, .045)
+        room = np.fft.irfft(np.fft.rfft(ir/np.linalg.norm(ir), BAR)*np.fft.rfft(clang))
+        put(1, b+1+2/3, room, .23, pan)
+        put(1, b+3, room, .18, pan)
+
+
+def industrial(b, root, chord, bar):
+    # Trace the opening bass with clocked triangles. Blue Note's three fans
+    # trigger quiet pulse echoes of the same chord, including the late second hit.
+    for step in (2, 6, 10, 13, 15):
+        chip_voice(0, b+step/4, root+(12 if step==13 else 0), .17, 1, .25)
+    machine_drums(b, bar)
+    for off, i, width in zip((0, 1+2/3, 3), (0, 2 if bar%2 else 1, 1), (.25, .125, .5)):
+        chip_voice(2, b+off, chord[i], .22, 1, width, -.16)
+    edge = band(sample('chip_kick'), 230, 2400)
+    for i in (3, 7, 11, 15):
+        put(3, b+i/4, edge, .55 if i==15 else 1, .52 if i%8==3 else -.52)
 
 
 def metal(b, root, chord, bar):
-    riff = [(0, 0), (2, 0), (3, 0), (6, 3), (8, 0), (9, 0), (10, 0),
-            (12, 6 if bar % 2 else 5), (14, 3 if bar % 2 else 7)]
-    low = [33, 33, 29, 31, 33, 33, 36, 31][bar]
-    for i, delta in riff:
-        off = b+i/4
-        tone(0, off, 'amp', low+delta, .11 if not delta else .23, .83, -.65)
-        tone(0, off, 'pluck', low+delta, .14, .65)
-        tone(2, off, 'amp', low+delta+12, .117 if not delta else .24, .79, .76)
-        if i % 4:
-            drum(1, off, 'kick', .92)
-    for i in range(8):
-        drum(1, b+i/2, 'open', .24)
+    # Two short muted takes shadow the bass. Leave open space between chugs.
+    for step in (0, 6, 8, 12):
+        off = b+step/4
+        length = .21 if step==12 else .115
+        tone(0, off, 'amp', root, length, 1, -.38)
+        tone(2, off, 'amp', root+12, length, .8, .48)
+    for step in (2, 3, 9, 10, 14):
+        drum(1, b+step/4, 'hat', .34)
     for i in (1, 3):
-        drum(1, b+i, 'snare', .88)
-    drum(2, b, 'crash', .37)
-    for i, n in enumerate([64, 67, 69, 72 if bar % 2 else 71]):
-        tone(3, b+i, 'amp', n, .46, .32, .12, True)
+        drum(1, b+i, 'snare', .68)
+    for step in (2, 10, 14):
+        tone(3, b+step/4, 'amp', root+7, .095, .4, .23, True)
 
 
 def dubstep(b, root, chord, bar):
-    for off, length, speed, delta in [(0, .93, 4, 0), (2.5, .43, 8, 0), (3.5, .23, 4, 7)]:
-        tone(0, b+off, 'wobble', root+delta, length, .84, rate=speed*(1+bar%2))
+    # Breathe between the synth hits, with a half-time response to the ring.
+    for off, length, speed in [(.5, .65, 4), (2.5, .43, 6), (3.5, .22, 4)]:
+        tone(0, b+off, 'wobble', root, length, .84, rate=speed*(1+bar%2))
     drum(1, b+2, 'snare', 1)
-    drum(1, b+2.04, 'clap', .71)
-    drum(1, b+3.5, 'kick', .75)
-    for i in range(8):
-        drum(1, b+i/2, 'hat', .37)
-    for off in (.5, 1.5, 2.75, 3.25):
-        tone(2, b+off, 'wobble', root+24, .19, .54, .35 if off < 2 else -.35, rate=6)
+    drum(1, b+2.04, 'clap', .55)
     for i in range(4):
-        tone(3, b+2+i/4, 'pluck', chord[3-i]+12, .25, .64, .17, True)
-        drum(3, b+1+i/4, 'hat', .43)
+        drum(1, b+i+.5, 'hat', .24)
+    for off in (.5, 1.5, 2.75, 3.5):
+        tone(2, b+off, 'wobble', root+12, .16, .54, .35 if off < 2 else -.35, rate=6)
+    for i in range(2):
+        tone(3, b+2+i*.75, 'pluck', chord[2-i], .28, .64, .17, True)
 
 
 def orchestra(b, root, chord, bar):
-    # Reprise the opening A minor / C / G harmony and the chamber pitches.
-    root = [33, 33, 33, 33, 36, 36, 31, 31][bar]
-    chord = chords[[0, 0, 0, 0, 2, 2, 3, 3][bar]]
-    for i, n in enumerate([0, 7, 12, 7, 0, 7, 12, 19]):
-        tone(0, b+i/2, 'strings', root+n, .24, .74 if i%2 == 0 else .5, -.25)
-    for i, n in enumerate(chord):
-        tone(1, b, 'strings', n, 2.19, .24, -.73+i*.49)
-    for off in (0, 1.5, 2, 3.5):
-        drum(1, b+off, 'tom', .65)
-    for i, n in enumerate([0, 2, 1] if bar%2 == 0 else [2, 3, 2]):
-        tone(2, b+[0, 1.5, 2][i], 'brass', chord[n], [.71, .21, .98][i], .45, .33)
-        tone(2, b+[0, 1.5, 2][i], 'strings', chord[n]+12, [.71, .21, .98][i], .26, -.55)
-    drum(3, b, 'crash', .34)
-    for i, n in enumerate([45, 52, 55, 57, 60, 64, 67, 64]):
-        tone(3, b+i/2, 'saw', n+12, .31, .41, -.23, True)
+    # Bowed octaves, then a wide sustained harmony around the dry synth.
+    for step in (0, 6, 8, 14):
+        tone(0, b+step/4, 'strings', root+12, .36, .74 if step%8==0 else .48, -.25)
+        drum(1, b+step/4, 'tom', .65 if step%8==0 else .36)
+    for i, n in enumerate(chord[:3]):
+        tone(2, b, 'strings', n, 2.19, .24, -.65+i*.65)
+    for off, i in zip((0, 1.5, 2, 3.5), (0, 2, 1, 2 if bar%2 else 3)):
+        tone(3, b+off, 'pluck', chord[i]+12, .36, .41, -.23, True)
 
 
 def encode(path, sound, codec):
@@ -308,39 +327,38 @@ if __name__ == '__main__':
     out = Path('audio/score')
     out.mkdir(exist_ok=True)
     Path('build').mkdir(exist_ok=True)
-    kick = trance_kick()
-    with wave.open('audio/trance_kick.wav', 'wb') as wav:
-        wav.setparams((1, 2, RATE, 0, 'NONE', ''))
-        wav.writeframes(np.round(kick*32767).astype('<i2').tobytes())
-    # The pulse remains a simulation event. Add it here only for the listening copy.
-    pulses = {}
-    for name in ('kick', 'trance_kick'):
-        stems.fill(0)
-        for i in range(32):
-            put(0, i, sample(name), 1)
-        pulses[name] = stems[0].copy()
-    stems.fill(0)
+    for name, sound in [('trance_kick', trance_kick()), ('chip_kick', chip_kick()), ('xp', xp_tap())]:
+        with wave.open(f'audio/{name}.wav', 'wb') as wav:
+            wav.setparams((1, 2, RATE, 0, 'NONE', ''))
+            wav.writeframes(np.round(sound*32767).astype('<i2').tobytes())
+    # In the game the simulation plays the same synth samples on all six
+    # tracks. Only the listening copy needs the dry sequence mixed in here.
     for i in range(128):
         if i % 16 not in (1, 9):
             key = f'beat2_{(i//32)%4}_{i%16}'
             put(0, i/4, sample(key if Path(f'audio/{key}.wav').exists() else f'beat2_0_{i%16}'), 1)
-    mixes = [stems[0].copy()]
-    for level, compose in enumerate([trance, jazz, metal, dubstep, orchestra], 2):
+    opening = stems[0].copy()
+    mixes = [opening]
+    for level, compose in enumerate([trance, industrial, metal, dubstep, orchestra], 2):
         stems.fill(0)
         for bar, root in enumerate(roots):
             compose(bar*4, root, chords[bar//2], bar)
         if compose == trance:
             trance_space()
-            levels = [.026, .010, .009, .008]
-        else:
-            levels = [.017, .013, .012, .009]
+        # Keep the original sequence in front at all four densities. A mild
+        # roll-off keeps the metal and chip edges clear of the player's shots.
         for layer, track in enumerate(stems):
-            track *= levels[layer] / np.mean(track**2)**.5
+            for channel in range(2):
+                track[:, channel] = band(track[:, channel], 80 if layer==0 else 145, 4600)
+            target = [.0078, .0038, .0058, .0036][layer]
+            track *= target / np.mean(track**2)**.5
             encode(out / f'{level}_{layer}.ogg', track, 'libvorbis')
-        pulse = pulses['trance_kick' if compose==trance else 'kick']
-        mixes.append(stems.sum(axis=0) * (.56 / 10**(-3/20)) + pulse)
+        accents = stems.sum(axis=0) * (.56 / 10**(-3/20))
+        print(compose.__name__, 'accents vs synth %.1f dB' % (10*np.log10(np.mean(accents**2)/np.mean(opening**2))))
+        mixes.append(opening + accents)
     for mix in mixes:
         print('RMS %.3f  peak %.3f' % (np.mean(mix**2)**.5, abs(mix).max()))
         mix[-(RATE//3):] *= np.linspace(1, 0, RATE//3)[:, None]
-    encode('build/Prism.mp3', mixes[1]*3, 'libmp3lame')
+    encode('build/Prism.mp3', mixes[1]*1.7, 'libmp3lame')
+    encode('build/Blue-Note.mp3', mixes[2]*1.7, 'libmp3lame')
     encode('build/Sixtrack-sampler.mp3', np.concatenate(mixes)*1.7, 'libmp3lame')

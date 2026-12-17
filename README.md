@@ -10,7 +10,7 @@ Choose **Soundcheck** from the main menu to audition the six tracks. Click a tra
 | --- | --- | --- | --- |
 | 01 | Synth | The Conductor | The original rotating volley on the downbeat |
 | 02 | Trance | Prism | Offbeat spirals over distorted reverse bass and a gated acid line |
-| 03 | Jazz | Blue Note | Aimed fans with the swung brass stabs |
+| 03 | Industrial 8-bit | Blue Note | Aimed fans on the pulse-wave riff and metal strikes |
 | 04 | Metal | Shredder | Bursts on the guitar riff |
 | 05 | Dubstep | Aftershock | A ring on the half-time snare and an aimed reply |
 | 06 | Orchestra | The Maestro | Alternating rings and fans over the opening harmony |
@@ -23,7 +23,7 @@ Start Run drops straight into the arena. You have one round. Every shot repeats 
 
 **Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash through it within six seconds. The ring around the note shows its remaining time and turns gold for the final 1.5 seconds. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
-The first level of a standard run follows this sequence.
+Each full XP bar triggers a one-second **Level Complete** splash showing the set name and XP total. The reward or boss introduction follows automatically. The first level of a standard run follows this sequence.
 
 | Clear | Reward | Next |
 | --- | --- | --- |
@@ -35,18 +35,18 @@ The first level of a standard run follows this sequence.
 
 The silent +1 SHOT display lasts 1.5 seconds and advances automatically. Scatter opens with round two and Slug with round three. Full Auto is always offered in the first upgrade draft. Cards accept input half a second after they appear.
 
-From level 2 on, each level offers **one upgrade halfway through its sets**. You get to use the upgrade before the boss arrives. Defeat a boss to choose a relic for the next level. Defeat The Maestro to win.
+From level 2 on, each level offers **one upgrade halfway through its sets**. You get to use the upgrade before the boss arrives. After each boss, a 1.5-second **Level Complete** screen shows your progress through the six tracks. It advances automatically to a relic choice on levels 1–5 and to victory after The Maestro.
 
 | Level | XP goals by set | Standard run | Quick Start |
 | --- | --- | --- | --- |
 | 1 · Synth | 4, 5, 6, 7 | Ammo, upgrade, ammo, upgrade, boss | Upgrade, upgrade, boss |
-| 2 · Trance | 8, 9, 10, 11 | Ammo, upgrade, ammo, fourth set, boss | Upgrade, second set, boss |
-| 3 · Jazz | 14, 15 | Upgrade, final round, boss | Upgrade, second set, boss |
-| 4 · Metal | 16, 17 | Upgrade, second set, boss | Upgrade, second set, boss |
-| 5 · Dubstep | 18, 19 | Upgrade, second set, boss | Upgrade, second set, boss |
-| 6 · Orchestra | 20, 21 | Upgrade, second set, boss | Upgrade, second set, boss |
+| 2 · Trance | 9, 10, 11, 12 | Ammo, upgrade, ammo, fourth set, boss | Upgrade, second set, boss |
+| 3 · Industrial 8-bit | 34, 35 | Upgrade, final round, boss | Upgrade, second set, boss |
+| 4 · Metal | 41, 42 | Upgrade, second set, boss | Upgrade, second set, boss |
+| 5 · Dubstep | 48, 49 | Upgrade, second set, boss | Upgrade, second set, boss |
+| 6 · Orchestra | 55, 56 | Upgrade, second set, boss | Upgrade, second set, boss |
 
-Quick Start uses the first two XP goals in each row.
+Quick Start uses the first two goals in each row except Trance, where two longer sets of 24 and 25 XP replace four short ones. On longer bars, the dividers mark groups of five XP. Levels 2–6 aim for roughly one to two minutes each, including the boss. Collection speed determines when each set ends.
 
 Ammo capacity, upgrades, relics, health and score carry over. With seven basic picks and six distinct cards, Reinforced can return when fewer than two unowned upgrades remain. Each copy adds two max HP and repairs up to three HP. Other upgrades and relics stay unique.
 
@@ -81,7 +81,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 - src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
 - src/catalog.json stores upgrade and relic metadata and ammo tuning.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. The first level sequences individual samples rendered from the browser synth. src/score.gd mixes four looping stereo parts per later level. They run together for eight bars, including when a part is silent, and resynchronize after a stall. The scoring kick stays on the simulation clock. Playback is not sample accurate.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six levels sequence the same individual samples rendered from the browser synth. src/score.gd mixes four additional looping stereo parts per later level. They run together for eight bars, including when a part is silent, and resynchronize after a stall. The scoring kick stays on the simulation clock. Playback is not sample accurate.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - src/lighting.gd manages up to 18 beam lights across six shots, six most recent flashes, up to 65 scorch marks, and a circular pool of 3,072 GPU sparks. shaders/foundry.gdshader shades the steel surface, moves the smoke and synchronizes the turntable lights to the kick. shaders/sparks.gdshader animates flying debris against a clock that freezes during pause.
 - F6 cuts spark density and peak brightness, disables shake, shock distortion, smoke puffs and loose fragments, and preserves warning bands, enemy shots and reload markers.
@@ -90,7 +90,11 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 ## Music sources
 
-The original compositions for levels 2–6 ship as Ogg Vorbis files in audio/score/. Trance uses a separate saturated kick at audio/trance_kick.wav. The bass swells into each offbeat, with percussion, a moving acid filter and a distorted stereo texture above it. Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate them and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the isolated second track in build/Prism.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
+**Before launch**, revise the placeholder soundtrack across all six levels.
+
+All six tracks use the opening synth samples, kick, bass pattern and eight-bar harmony. Levels 2–6 add quieter variations stored in audio/score/. Prism has reverse bass and a filtered pulse. Blue Note uses clocked triangles and steel hits. Shredder doubles the bass with short muted fifths. Aftershock adds a half-time snare and moving bass tone. The Maestro adds bowed octaves, strings and plucked echoes.
+
+Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the accents and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3 and build/Blue-Note.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 
@@ -118,6 +122,8 @@ godot --headless --export-release Linux build/Sixtrack.x86_64
 ```
 
 To test persistent video settings on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
+
+For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports median level times from five seeded God Mode runs per mode, including bosses and automatic transitions. The bot picks cards at the earliest allowed moment.
 
 The tests check XP expiry, dash pickups, set rewards, chamber timing, spawn limits and 10 seeded runs and compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six trails, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 

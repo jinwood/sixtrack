@@ -23,13 +23,28 @@ func clean() -> Sim:
 	return g
 
 func clear_with_orbs(g: Sim) -> void:
+	var rounds:=g.capacity
+	var cards:=g.build.size()
 	for i in g.xp_goal()-g.xp:
 		g.hit(g.spawn(g.pos,"bug"),1,false)
 	advance(g,1)
 	check(g.xp==g.xp_goal() and g.orbs.is_empty(),"full XP ends the set")
+	check(g.state=="complete" and g.reward_left==Sim.SET_CLEAR_TICKS,"XP splash before every reward")
+	advance(g,Sim.SET_CLEAR_TICKS-1)
+	g.choose(0)
+	check(g.state=="complete" and g.capacity==rounds and g.build.size()==cards and g.offers.is_empty(),"no early reward or selection")
+	advance(g,1)
 
 func pickups() -> void:
 	var g:=clean()
+	for gap in [0,Sim.STEP,Sim.QUARTER/2]:
+		g.frame+=gap
+		g.events.clear()
+		g.orbs.append(Sim.XPOrb.new(g.pos,g.frame))
+		g.collect_xp()
+		check(g.events.has({"audio":"xp"})==(gap!=Sim.STEP),"group quick XP pickups into one tap")
+	check(g.xp==3,"every grouped pickup counts")
+	g=clean()
 	var at:=Vector2(450,200)
 	for i in g.xp_goal():
 		var m:=g.spawn(at,"bug")
@@ -58,8 +73,8 @@ func pickups() -> void:
 	g.hit(g.spawn(g.pos,"bug"),1,false)
 	g.hit(g.spawn(g.pos,"bug"),1,false)
 	g.tick()
-	check(g.xp==g.xp_goal() and g.state=="draft","overlapping pickups cannot overfill")
-	advance(g,Sim.PICK_DELAY)
+	check(g.xp==g.xp_goal() and g.state=="complete","overlapping pickups cannot overfill")
+	advance(g,Sim.SET_CLEAR_TICKS+Sim.PICK_DELAY)
 	g.choose(0)
 	check(g.xp==0 and g.orbs.is_empty(),"fresh set resets XP")
 	g.wave=g.set_count()
@@ -136,7 +151,7 @@ func god_mode() -> void:
 	advance(g,8*Sim.STEP)
 	check(g.hp==1 and g.state=="play" and g.warning<0,"god mode survives the warning band")
 	g.hit(g.boss,g.boss_health(),true)
-	advance(g,2*Sim.HZ)
+	advance(g,2*Sim.HZ+Sim.REWARD_TICKS)
 	g.choose(0)
 	check(g.level==2 and g.god_mode and g.test_run,"god mode carries through boss and draft")
 	g.toggle_god_mode()
@@ -156,8 +171,8 @@ func mix_beat(g: Sim, count: int) -> void:
 		check(g.arrangement==previous,"hold mix between downbeats")
 	else:
 		check(absi(g.arrangement-previous)<=1,"one layer per bar")
-	var expected:="trance_kick" if g.level==Sim.TRANCE else "kick"
-	if g.level==Sim.SYNTH and g.arrangement>1:
+	var expected:="kick"
+	if g.arrangement>1:
 		expected="beat%d_%d_%d"%[g.arrangement-2,(g.step>>5)%4,g.step%16]
 	check(g.events.back().audio==expected,"uninterrupted scoring kick")
 	for i in 3:
@@ -167,7 +182,7 @@ func mix_beat(g: Sim, count: int) -> void:
 func music() -> void:
 	var g:=clean()
 	var state_before:=g.rng.state
-	for level in [Sim.SYNTH,Sim.TRANCE]:
+	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
 		g.level=level
 		g.step=-1
 		g.arrangement=0
@@ -182,17 +197,24 @@ func music() -> void:
 		for i in 16: mix_beat(g,0)
 		check(g.arrangement==0,"sustained clear releases to pulse")
 	check(g.rng.state==state_before,"music leaves run RNG alone")
-	g.level=Sim.SYNTH
 	var lengths: Array[int]=[]
+	var opening: Array=[]
 	for count in [0,1,2,4,6]:
 		g.mobs.clear()
 		for i in count: g.spawn(Vector2(600,200),"bug")
-		g.events.clear()
-		for i in 16:
-			g.step=i
-			g.music_step()
-		lengths.append(g.events.size())
+		for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
+			g.level=level
+			g.events.clear()
+			for i in 128:
+				g.step=i
+				g.music_step()
+			if level==Sim.SYNTH:
+				opening=g.events.duplicate()
+				lengths.append(g.events.size()/8)
+			else:
+				check(g.events==opening,"shared eight-bar synth pattern "+g.genre())
 	check(lengths==[4,6,10,11,14],"distinct patterns with more notes as the room fills")
+	g.level=Sim.SYNTH
 	g.wave=g.set_count()
 	g.start_room()
 	g.tick()
@@ -218,7 +240,7 @@ func tracks() -> void:
 			g.events.clear()
 		check(not volley_ticks.is_empty() and not volley_ticks in attacks,"distinct volley rhythm "+g.genre())
 		attacks.append(volley_ticks)
-		if level==Sim.JAZZ: check(volley_ticks==[0,100,180],"swing falls between sixteenths")
+		if level==Sim.CHIP: check(volley_ticks==[0,100,180],"swing falls between sixteenths")
 		g.boss.hp=g.boss_health()/2-1
 		advance(g,Sim.QUARTER)
 		check(g.raging() and g.arrangement==(3 if level==Sim.SYNTH else 4),"rage mix "+g.genre())
@@ -313,7 +335,7 @@ func mechanics() -> void:
 	g.boss.hp=1
 	g.aim=g.boss.pos
 	g.fire()
-	advance(g,130)
+	advance(g,130+Sim.REWARD_TICKS)
 	check(g.state=="draft" and g.relic and g.offers.size()==3,"boss defeat awards a relic")
 	for key in g.offers: check(g.catalog.mods[key].relic,"only relics after boss")
 	g.choose(1)
@@ -379,7 +401,7 @@ func schedule(fps: int) -> Array:
 	var g:=Sim.new()
 	g.start("classic",72819)
 	# Use a later quota so the same inputs stay in combat for all 12 seconds.
-	g.level=Sim.JAZZ
+	g.level=Sim.CHIP
 	g.start_room()
 	g.invulnerable=30
 	var ticks:=0
@@ -425,10 +447,20 @@ func full_run(mode: String) -> void:
 		check(g.boss!=null and g.capacity==(6 if g.classic else [3,5,6,6,6,6][level-1]),"boss rounds")
 		sequence.append("boss")
 		g.hit(g.boss,g.boss_health(),true)
-		advance(g,2*Sim.HZ)
+		advance(g,1)
+		check(g.state=="burst","boss collapse precedes splash")
+		for i in Sim.HZ+1:
+			if g.state!="burst": break
+			advance(g,1)
+		check(g.state=="complete" and g.reward_left==Sim.REWARD_TICKS,"level complete splash")
+		g.choose(0)
+		advance(g,Sim.REWARD_TICKS-1)
+		check(g.state=="complete" and g.level==level,"splash stays on cleared track")
+		advance(g,1)
 		if level<6:
-			check(g.relic and g.offers.size()==3,"post-boss draft")
+			check(g.state=="draft" and g.pick_delay==Sim.PICK_DELAY and g.relic and g.offers.size()==3,"post-boss draft")
 			sequence.append("relic")
+			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
 	var expected:=["upgrade","upgrade","boss"] if g.classic else ["ammo","upgrade","ammo","upgrade","boss"]
 	for level in range(2,7):
@@ -444,14 +476,25 @@ func full_run(mode: String) -> void:
 	g.start(mode,199)
 	check(g.level==1 and g.wave==0 and g.build.is_empty() and g.capacity==(6 if g.classic else 1),"fresh restart")
 
-func bot_runs() -> void:
+func bot_runs(mode:="standard",measure:=false) -> void:
 	var wins:=0
-	for seed_id in 10:
+	var times: Array[Array]=[]
+	for level in Sim.GENRES: times.append([])
+	var runs:=5 if measure else 10
+	for seed_id in runs:
 		var g:=Sim.new()
-		g.start("standard",seed_id)
+		g.start(mode,seed_id)
+		if measure: g.toggle_god_mode()
+		var entered:=0
+		var current_level:=1
 		for tick in 120000:
 			if g.state=="draft":
 				g.choose(seed_id%g.offers.size())
+			# Include the boss and all transitions, picking cards as soon as allowed.
+			if measure and (g.level!=current_level or g.state=="win"):
+				times[current_level-1].append(float(tick-entered)/Sim.HZ)
+				entered=tick
+				current_level=g.level
 			if g.state=="win" or g.state=="lost": break
 			if tick%18==0:
 				var near:=INF
@@ -480,6 +523,17 @@ func bot_runs() -> void:
 			advance(g,1)
 		if g.state=="win": wins+=1
 		check(g.state in ["win","lost"],"run terminates")
+	if measure:
+		check(wins==runs,"all timing runs finish")
+		if wins!=runs: return
+		var medians: Array[int]=[]
+		for level in times.size():
+			times[level].sort()
+			var seconds:=roundi(times[level][runs/2])
+			medians.append(seconds)
+			if level>0: check(seconds>=60 and seconds<=125,"level duration "+Sim.GENRES[level])
+		print(mode," median level seconds ",medians)
+		return
 	print("Seeded runs: %d won out of 10"%wins)
 	check(wins>0,"bot can win")
 
@@ -499,5 +553,8 @@ func _initialize() -> void:
 	full_run("standard")
 	full_run("classic")
 	bot_runs()
+	if "--pace" in OS.get_cmdline_user_args():
+		bot_runs("standard",true)
+		bot_runs("classic",true)
 	print("FAILURES: ",failures)
 	quit(int(failures>0))

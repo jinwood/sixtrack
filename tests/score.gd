@@ -21,9 +21,20 @@ func verify() -> void:
 	AudioServer.add_bus_effect(0,capture)
 	var scene:=Main.new()
 	root.add_child(scene)
-	check(scene.music.has("xp"),"XP chime imported")
+	check(scene.music.has("xp"),"XP tap imported")
 	check(scene.music.has("trance_kick"),"trance kick imported")
+	check(scene.music.has("chip_kick"),"8-bit kick imported")
 	scene.muted=false
+	# Let the dummy mixer start before playing the short one-shot.
+	await create_timer(.25).timeout
+	capture.clear_buffer()
+	scene.play_voice("xp")
+	await create_timer(.35).timeout
+	var tap_peak:=0.
+	for sample in capture.get_buffer(capture.get_frames_available()):
+		tap_peak=maxf(tap_peak,absf(sample.x))
+	print("XP tap mixer peak %.4f"%tap_peak)
+	check(tap_peak>.001 and tap_peak<.012,"XP tap stays quiet")
 	scene.action("soundcheck")
 	for level in range(1,7):
 		scene.key_press(KEY_1+level-1)

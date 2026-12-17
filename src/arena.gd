@@ -351,6 +351,16 @@ func paint_orb(orb: Sim.XPOrb, off: Vector2) -> void:
 	ring(at,10.,rim,1.7,left)
 	xp_note(at)
 
+func xp_bar(x: float, y: float, width: float, height: float, flash:=false) -> void:
+	var goal:=game.xp_goal()
+	var spacing:=width/goal
+	# Preserve each pickup's width on long bars and mark every fifth orb.
+	for i in goal:
+		var gap:=2. if goal<=20 or (i+1)%5==0 else 0.
+		var tint:=MINT if i<game.xp else Color("23393a")
+		if flash and i==game.xp-1: tint=PAPER
+		box(x+i*spacing,y,spacing-gap,height,tint)
+
 func xp_meter() -> void:
 	var g:=game
 	var goal:=g.xp_goal()
@@ -362,12 +372,8 @@ func xp_meter() -> void:
 		"draft": label="UPGRADE"
 	if g.level==1 and g.wave==0 and g.xp==0: label="COLLECT ORBS"
 	text(label,516,17,10,GREY,RIGHT)
-	var width:=194./goal
 	var flash:=not rig.simple and g.frame-g.last_pickup<Sim.STEP
-	for i in goal:
-		var tint:=MINT if i<g.xp else Color("23393a")
-		if flash and i==g.xp-1: tint=PAPER
-		box(324+i*width,30,width-2,6,tint)
+	xp_bar(324,30,194,6,flash)
 
 func arena() -> void:
 	var g:=game

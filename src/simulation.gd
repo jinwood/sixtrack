@@ -5,8 +5,8 @@ const DT := 1.0 / HZ
 const SIZE := Vector2(800,425)
 const CENTER := SIZE * 0.5
 const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","REDLINE"]
-enum { SYNTH=1, TRANCE, JAZZ, METAL, DUBSTEP, ORCHESTRA }
-const GENRES := ["SYNTH","TRANCE","JAZZ","METAL","DUBSTEP","ORCHESTRA"]
+enum { SYNTH=1, TRANCE, CHIP, METAL, DUBSTEP, ORCHESTRA }
+const GENRES := ["SYNTH","TRANCE","8-BIT","METAL","DUBSTEP","ORCHESTRA"]
 const HEADLINERS := ["THE CONDUCTOR","PRISM","BLUE NOTE","SHREDDER","AFTERSHOCK","THE MAESTRO"]
 const ACCENTS := [Color("58efff"),Color("82adff"),Color("ffc467"),Color("ff532e"),Color("d287ff"),Color("ffdc8c")]
 const VENTS := [Color("ffb347"),Color("7032dd"),Color("279a9e"),Color("ff133f"),Color("267aff"),Color("bd3168")]
@@ -22,10 +22,12 @@ const STEP := 15
 const BEAT_WINDOW := 0.085
 const BAR := 4*QUARTER
 const REWARD_TICKS := 3*QUARTER
+const SET_CLEAR_TICKS := 2*QUARTER
 const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
-# The starting quota for each track. Each subsequent set adds one orb.
-const XP_BASE := [4,8,14,16,18,20]
+# Trance has four Standard sets. Later tracks spread their XP over just two.
+const XP_BASE := [4,9,34,41,48,55]
+const QUICK_TRANCE_XP := 24
 const ORB_LIFETIME := 3*BAR
 const PICKUP_RADIUS := 36.
 const MINT := Color("60ffb1")
@@ -179,13 +181,14 @@ func room_index() -> int:
 	return route()[wave]
 
 func xp_goal() -> int:
+	if classic and level==TRANCE: return QUICK_TRANCE_XP+wave
 	return XP_BASE[level-1]+wave
 
 func set_reward() -> String:
 	var upgrade:=room_index()%2==1 if level==SYNTH else (wave+1)*2==set_count()
 	if upgrade: return "draft"
-	# Jazz closes with the sixth round. Trance ends with the boss intro.
-	if capacity<MAX_ROUNDS and (wave+1<set_count() or level==JAZZ): return "reward"
+	# Track three closes with the sixth round. Trance ends with the boss intro.
+	if capacity<MAX_ROUNDS and (wave+1<set_count() or level==CHIP): return "reward"
 	return "intro"
 
 func genre() -> String:
@@ -207,7 +210,7 @@ func set_title(room: int) -> String:
 	if room==BOSS: return headliner()
 	match level:
 		TRANCE: return ["DUSK","DESCENT","HYPNOSIS","BLACKOUT"][room]
-		JAZZ: return "NIGHT SHIFT" if room==2 else "SWING TIME"
+		CHIP: return "NIGHT SHIFT" if room==2 else "SWING TIME"
 		METAL: return "RIFF" if room==2 else "BREAKDOWN"
 		DUBSTEP: return "BUILDUP" if room==2 else "THE DROP"
 		ORCHESTRA: return "OVERTURE" if room==2 else "CRESCENDO"
@@ -237,7 +240,7 @@ func select(index: int) -> void:
 
 func toggle_god_mode() -> void:
 	god_mode=not god_mode
-	if god_mode and state in ["play","paused","draft","reward","intro","burst"]:
+	if god_mode and state in ["play","paused","draft","reward","intro","burst","complete"]:
 		test_run=true
 
 func start(opening: String, seed_value: int) -> void:
@@ -378,10 +381,7 @@ func update_mix() -> void:
 
 func music_step() -> void:
 	if step%4==0 and state!="soundcheck": update_mix()
-	# Later levels use continuous, phase-aligned layers over the same scoring kick.
-	if level!=SYNTH:
-		if step%4==0: sound("trance_kick" if level==TRANCE else "kick")
-		return
+	# All tracks share the opening synth sequence. Score adds the genre accents.
 	var subdivision:=step%16
 	var phrase:=(step>>5)%4
 	if arrangement<=1:
@@ -421,7 +421,8 @@ func collect_xp() -> void:
 		if orb.pos.distance_squared_to(nearest)>PICKUP_RADIUS*PICKUP_RADIUS: continue
 		orbs.remove_at(i)
 		xp+=1
-		if frame-last_pickup>=STEP: sound("xp")
+		# Treat a sweep through several orbs as one tap.
+		if frame-last_pickup>=QUARTER/2: sound("xp")
 		last_pickup=frame
 		effect("ring",orb.pos,MINT,23)
 		if xp>=xp_goal():
@@ -430,9 +431,13 @@ func collect_xp() -> void:
 
 func finish_set() -> void:
 	orbs.clear()
+	held=false
+	state="complete"
+	reward_left=SET_CLEAR_TICKS
+
+func award_set() -> void:
 	score+=1000
 	hp=mini(hp+1,max_hp)
-	held=false
 	state=set_reward()
 	if state=="draft":
 		draft()
@@ -658,9 +663,9 @@ func perform(new_step: bool) -> void:
 			boss.pos=Vector2(400+sin(beat*PI/8)*213,148-45*cos(beat*PI/4))
 			if phase%QUARTER==QUARTER/2:
 				volley(4 if rage else 3,beat*.41,112 if rage else 94)
-		JAZZ:
+		CHIP:
 			boss.pos=Vector2(400+sin(beat*PI/6)*187,147-34*cos(beat*PI/2))
-			# Brass stabs on one, the swung offbeat of two and four.
+			# The chip riff and metal hits mark all three fan attacks.
 			if frame>=BAR and phase in [0,100,180]:
 				var wings:=2 if rage else 1
 				volley(2*wings+1,aim_angle-wings*.27,126,.27)
@@ -696,7 +701,7 @@ func groove() -> float:
 	var beat:=float(frame%QUARTER)/QUARTER
 	match level:
 		TRANCE: return 1.-.54*cos(TAU*beat)
-		JAZZ: return 1.65 if beat>=2./3. else .7
+		CHIP: return 1.65 if beat>=2./3. else .7
 		METAL: return 1.85 if step%16 in [0,2,3,6,8,9,10,12,14] else .25
 		DUBSTEP: return 2.2 if step%16 in [8,9,10,11] else .65
 		ORCHESTRA: return .7+float(frame%BAR)/BAR*.72
@@ -753,11 +758,18 @@ func tick() -> void:
 			step=frame/STEP
 			music_step()
 		return
-	if state in ["reward","intro"]:
+	if state in ["reward","intro","complete"]:
 		reward_left-=1
-		if reward_left==0:
+		if reward_left>0: return
+		if state!="complete":
 			wave+=1
 			start_room()
+		elif not boss:
+			award_set()
+		elif level==STANDARD_ROUTES.size():
+			state="win"
+		else:
+			draft(true)
 		return
 	if state=="draft":
 		pick_delay=maxi(0,pick_delay-1)
@@ -766,10 +778,8 @@ func tick() -> void:
 		finale-=DT
 		shake=maxf(0,shake-18*DT)
 		if finale<=0:
-			if level==STANDARD_ROUTES.size():
-				state="win"
-			else:
-				draft(true)
+			state="complete"
+			reward_left=REWARD_TICKS
 			sound("end1")
 		return
 	if state!="play": return
