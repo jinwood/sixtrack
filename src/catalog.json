@@ -1,0 +1,102 @@
+{
+  "mods": {
+    "auto": {
+      "title": "Full auto",
+      "description": "Hold to keep firing. Only the first shot in each burst can earn the beat bonus.",
+      "color": "#58efff",
+      "relic": false
+    },
+    "stride": {
+      "title": "Light feet",
+      "description": "Move 22% faster and dash 20% farther.",
+      "color": "#dcff43",
+      "relic": false
+    },
+    "magnet": {
+      "title": "Wide catch",
+      "description": "Double the distance at which dashing picks up a trail.",
+      "color": "#b296ff",
+      "relic": false
+    },
+    "drop": {
+      "title": "Bass drop",
+      "description": "On-beat shots damage nearby enemies and clear incoming bullets around you.",
+      "color": "#ffb347",
+      "relic": true
+    },
+    "double": {
+      "title": "Double time",
+      "description": "Every trail fires twice per bar, one second apart.",
+      "color": "#58efff",
+      "relic": true
+    },
+    "gravity": {
+      "title": "Gravity",
+      "description": "Trails pull nearby enemies into the firing line before each repeat.",
+      "color": "#b296ff",
+      "relic": true
+    },
+    "nova": {
+      "title": "Backlash",
+      "description": "Reclaim a round to blast nearby enemies and erase incoming shots.",
+      "color": "#ffb347",
+      "relic": true
+    },
+    "spread": {
+      "title": "Fracture",
+      "description": "Repeats add two piercing side beams that deal one damage each.",
+      "color": "#58efff",
+      "relic": true
+    },
+    "cut": {
+      "title": "Razor dash",
+      "description": "Dash through enemies to damage them. Dash cooldown drops by 40%.",
+      "color": "#dcff43",
+      "relic": false
+    },
+    "arc": {
+      "title": "Chain signal",
+      "description": "Each hit arcs to another nearby target for one damage.",
+      "color": "#b296ff",
+      "relic": true
+    },
+    "heavy": {
+      "title": "Overdrive",
+      "description": "Repeats gain a wider beam and deal one extra damage.",
+      "color": "#ffb347",
+      "relic": false
+    },
+    "armor": {
+      "title": "Reinforced",
+      "description": "Gain two max HP and repair three extra HP immediately.",
+      "color": "#dcff43",
+      "relic": false
+    },
+    "cross": {
+      "title": "Crossfire",
+      "description": "At each crossing, repeating trails trigger a damaging explosion.",
+      "color": "#ff4766",
+      "relic": true
+    }
+  },
+  "ammo": [
+    {
+      "name": "Pulse",
+      "color": "#58efff",
+      "delay": 0.112,
+      "info": "Pierces every target"
+    },
+    {
+      "name": "Scatter",
+      "color": "#b296ff",
+      "delay": 0.225,
+      "info": "Three short beams"
+    },
+    {
+      "name": "Slug",
+      "color": "#ffb347",
+      "delay": 0.36,
+      "info": "Hits the first target for 3"
+    }
+  ]
+}
