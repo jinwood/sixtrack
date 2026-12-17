@@ -11,6 +11,12 @@ func check(condition: bool, label: String) -> void:
 func _initialize() -> void:
 	call_deferred("verify")
 
+func collect_last_orb(scene: Main) -> void:
+	var g:=scene.game
+	g.xp=g.xp_goal()-1
+	g.hit(g.spawn(g.pos,"bug"),1,false)
+	scene._physics_process(scene.Sim.DT)
+
 func verify() -> void:
 	if FileAccess.file_exists("user://sixtrack.cfg") or DisplayServer.get_name()=="headless":
 		printerr("Use a fresh temporary XDG_DATA_HOME and a graphical display.")
@@ -26,11 +32,14 @@ func verify() -> void:
 	check(Engine.max_fps==200,"200 FPS cap")
 	scene.key_press(KEY_F6)
 	scene.key_press(KEY_F7)
+	scene.key_press(KEY_F8)
+	check(scene.game.god_mode,"F8 enables god mode")
 	scene.free()
 	scene=Main.new()
 	root.add_child(scene)
 	check(scene.vsync and scene.rig.simple and Engine.max_fps==200,"restored settings")
 	check(scene.game.dash_to_cursor,"restored cursor dash preference")
+	check(not scene.game.god_mode,"god mode resets on launch")
 	scene.key_press(KEY_F5)
 	await process_frame
 	check(DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_DISABLED and Engine.max_fps==200,"VSync off, cap retained")
@@ -43,14 +52,12 @@ func verify() -> void:
 	scene.key_press(KEY_SPACE)
 	for i in 26: scene._physics_process(scene.Sim.DT)
 	check(scene.game.pos.distance_to(Vector2(740,210))<.01,"Space uses the cursor after auto-aim")
-	scene.game.finish_set()
-	scene.consume()
+	collect_last_orb(scene)
 	scene.key_press(KEY_1)
 	check(scene.game.state=="reward" and scene.game.build.is_empty(),"ammo only on first clear")
 	for i in scene.Sim.REWARD_TICKS: scene._physics_process(scene.Sim.DT)
 	check(scene.game.wave==1 and scene.game.capacity==2,"second set starts without a pick")
-	scene.game.finish_set()
-	scene.consume()
+	collect_last_orb(scene)
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
@@ -76,6 +83,22 @@ func verify() -> void:
 	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
 	scene.key_press(KEY_1)
 	check(scene.game.level==2 and scene.game.state=="play" and scene.game.build.size()==2,"relic advances level")
+	scene.action("pause")
+	scene.action("god_mode")
+	scene.action("pause")
+	check(scene.game.test_run and scene.game.god_mode,"pause toggle marks test run")
+	scene.key_press(KEY_F8)
+	scene.game.score=20000
+	scene.game.state="win"
+	scene.consume()
+	check(scene.record==0,"test run leaves personal best alone")
+	scene.action("again")
+	scene.game.score=1000
+	scene.game.state="win"
+	scene.consume()
+	check(scene.record==1000,"normal run still updates personal best")
 	scene.free()
+	# Allow the dummy mixer to release the looping streams before shutdown.
+	await create_timer(.2).timeout
 	print("Video settings failures: ",failures)
 	quit(failures)

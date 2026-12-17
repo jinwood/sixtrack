@@ -5,6 +5,7 @@ const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 var game := Sim.new()
 var images: Dictionary = {}
 var music: Dictionary = {}
+var score:=preload("res://src/score.gd").new()
 var voices: Array[AudioStreamPlayer] = []
 var voice_index := 0
 var fx: Array[Dictionary]=[]
@@ -40,6 +41,7 @@ var exiting:=false
 func _ready() -> void:
 	scale=Vector2(2,2)
 	pointer=get_local_mouse_position()
+	add_child(score)
 	add_child(rig)
 	add_child(cylinder)
 	get_tree().auto_accept_quit=false
@@ -155,7 +157,7 @@ func consume() -> void:
 		fx.append(event)
 	game.events.clear()
 	if previous_state!=game.state:
-		if game.state in ["lost","win"]:
+		if game.state in ["lost","win"] and not game.test_run:
 			record=maxi(record,game.score)
 			save()
 		if game.state!="play":
@@ -207,6 +209,13 @@ func reset_effects() -> void:
 	fx.clear()
 	finger=-1
 
+func preview_track(track: int) -> void:
+	reset_effects()
+	for a in voices: a.stop()
+	score.stop()
+	game.soundcheck(track)
+	buttons.clear()
+
 func action(key: String) -> void:
 	var g:=game
 	match key:
@@ -216,7 +225,11 @@ func action(key: String) -> void:
 			g.start(opening,randi())
 			g.aim=pointer-OFFSET
 		"guide": g.state="guide"
-		"home": g.state="home"
+		"soundcheck": preview_track(Sim.SYNTH)
+		"home":
+			if g.state=="soundcheck":
+				for a in voices: a.stop()
+			g.state="home"
 		"pause":
 			if g.state=="play": g.state="paused"
 			elif g.state=="paused": g.state="play"
@@ -231,6 +244,7 @@ func action(key: String) -> void:
 		"effects":
 			rig.simple=not rig.simple
 			save()
+		"god_mode": g.toggle_god_mode()
 		"cursor_dash":
 			g.dash_to_cursor=not g.dash_to_cursor
 			save()
@@ -254,9 +268,14 @@ func action(key: String) -> void:
 				buttons.clear()
 				reset_effects()
 				g.choose(int(key.right(1)))
+			elif key.begins_with("track"):
+				preview_track(int(key.right(1)))
+			elif key.begins_with("mix"):
+				g.arrangement=int(key.right(1))
 			elif key.begins_with("ammo"):
 				g.select(int(key.right(1)))
 	consume()
+	score.follow(g,muted)
 	queue_redraw()
 
 func key_press(k: Key) -> void:
@@ -269,19 +288,24 @@ func key_press(k: Key) -> void:
 		KEY_F5: action("vsync")
 		KEY_F6: action("effects")
 		KEY_F7: action("cursor_dash")
+		KEY_F8: action("god_mode")
 		KEY_BRACKETLEFT: action("earlier")
 		KEY_BRACKETRIGHT: action("later")
 		KEY_P,KEY_ESCAPE:
 			if g.state in ["play","paused"]: action("pause")
-			elif g.state in ["guide","win","lost"]: action("home")
+			elif g.state in ["guide","win","lost","soundcheck"]: action("home")
+		KEY_LEFT,KEY_RIGHT:
+			if g.state=="soundcheck":
+				preview_track(1+posmod(g.level-1+(1 if k==KEY_RIGHT else -1),Sim.GENRES.size()))
 		KEY_ENTER,KEY_KP_ENTER:
 			match g.state:
 				"home": action("start")
 				"guide": action("start")
 				"win","lost": action("again")
 				"paused": action("pause")
-		KEY_1,KEY_2,KEY_3:
-			if g.state=="draft": action("pick%d"%(k-KEY_1))
+		KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
+			if g.state=="soundcheck": preview_track(k-KEY_1+1)
+			elif g.state=="draft": action("pick%d"%(k-KEY_1))
 			elif g.state=="play": g.select(k-KEY_1)
 		KEY_Q: g.select((g.selected+1)%g.available())
 		KEY_SPACE: g.dash(pointer-OFFSET if g.dash_to_cursor else g.aim)
@@ -353,7 +377,12 @@ func _notification(what: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
-	if g.state in ["reward","draft"]:
+	if g.state=="soundcheck":
+		g.tick()
+		score.follow(g,muted)
+		consume()
+		return
+	if g.state in ["reward","intro","draft"]:
 		g.tick()
 		if g.state=="play":
 			reset_effects()
@@ -363,6 +392,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if g.state not in ["play","burst"]: return
 	if benchmark:
+		g.xp=0 # Keep the stress scene running through the measurement.
 		g.invulnerable=5
 		g.moving=Vector2.from_angle(g.seconds*2)
 		g.aim=Vector2(650,250)
@@ -373,6 +403,7 @@ func _physics_process(_delta: float) -> void:
 			g.held=true
 			g.fire()
 	g.tick()
+	score.follow(g,muted)
 	consume()
 
 func _process(dt: float) -> void:
@@ -412,6 +443,12 @@ func capture_moment(key: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(screen_dir+"/"+key+".png")
 
+func capture_set_clear() -> void:
+	game.xp=game.xp_goal()-1
+	game.orbs.append(Sim.XPOrb.new(game.pos,game.frame))
+	game.tick()
+	consume()
+
 func capture_screens() -> void:
 	muted=true
 	await capture_moment("reference")
@@ -447,6 +484,11 @@ func capture_screens() -> void:
 	consume()
 	now+=.118
 	await capture_moment("after")
+	game.xp=2
+	game.orbs.append(Sim.XPOrb.new(Vector2(184,231),game.frame-5*Sim.HZ))
+	game.orbs.append(Sim.XPOrb.new(Vector2(531,116),game.frame-2*Sim.HZ))
+	await capture_moment("xp")
+	game.xp=0
 	game.dash()
 	for i in 13:
 		game.tick()
@@ -456,6 +498,7 @@ func capture_screens() -> void:
 	reset_effects()
 	game.trails.clear()
 	game.mobs.clear()
+	game.orbs.clear()
 	game.pos=Vector2(255,231)
 	game.old=game.pos
 	game.aim=Vector2(700,231)
@@ -498,43 +541,66 @@ func capture_screens() -> void:
 	await capture_moment("relic")
 	action("pick0")
 	await capture_moment("next_level")
+	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
+		reset_effects()
+		game.level=level
+		game.wave=game.set_count()
+		game.capacity=Sim.MAX_ROUNDS
+		game.start_room()
+		game.invulnerable=5.
+		for i in 328:
+			game.tick()
+			game.events.clear()
+		for j in 4:
+			game.spawn(Vector2(121+j*182,240+j%2*42),["bug","tank","gun","dart"][j])
+		game.aim=Vector2(641,134)
+		await capture_moment("track_%d"%level)
 	reset_effects()
 	game.start("standard",9)
 	await capture_moment("opening")
-	game.frame=30*Sim.HZ-1
-	game.tick()
-	consume()
+	capture_set_clear()
 	for i in Sim.QUARTER: game.tick()
 	await capture_moment("reward")
 	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
 	reset_effects()
 	consume()
 	await capture_moment("chamber")
-	game.frame=30*Sim.HZ-1
-	game.tick()
-	consume()
+	capture_set_clear()
 	await capture_moment("locked")
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("draft")
 	reset_effects()
-	game.level=Sim.STANDARD_ROUTES.size()
-	game.wave=1
+	game.level=Sim.ORCHESTRA
+	game.wave=0
 	game.capacity=Sim.MAX_ROUNDS
-	game.build.assign(["auto","armor","arc","heavy","magnet","double"])
+	game.build.assign(["auto","armor","arc","heavy","magnet","double","stride","cut","gravity","nova","drop"])
+	game.max_hp=7
+	game.hp=7
 	game.start_room()
-	game.finish_set()
+	capture_set_clear()
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("final_draft")
+	action("pick0")
+	game.toggle_god_mode()
+	await capture_moment("god_mode")
+	game.toggle_god_mode()
+	await capture_moment("crescendo")
+	capture_set_clear()
+	await capture_moment("intro")
 	reset_effects()
 	game.start("classic",7)
 	game.trails[0].flash=.125
 	for screen in ["play","home","paused","guide"]:
 		if screen=="paused":
 			game.start("classic",7)
-			game.build.assign(["heavy","stride","double","auto","drop","armor","cut"])
+			game.build.assign(["heavy","stride","double","auto","drop","armor","cut","gravity","nova","arc","armor","magnet"])
 			game.state="paused"
 		else: game.state=screen
 		await capture_moment(screen)
+	preview_track(Sim.JAZZ)
+	for i in 90: game.tick()
+	await capture_moment("soundcheck")
+	game.start("classic",7)
 	game.state="draft"
 	for cards in [["stride","cut","armor"],["drop","arc","nova"],["cross","gravity","double"],["spread","arc","gravity"]]:
 		game.offers.assign(cards)
@@ -548,6 +614,7 @@ func capture_screens() -> void:
 func shutdown() -> void:
 	if exiting: return
 	exiting=true
+	score.stop()
 	for a in voices:
 		a.stop()
 		a.stream=null

@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 // Conductor. The outer ports align with the next volley as the ring locks.
 uniform float clock;
+uniform int genre;
+uniform vec3 accent;
 uniform float strength;
 uniform float rage;
 uniform float flash;
@@ -24,17 +26,33 @@ void fragment(){
 	float tick=mod(clock,.5);
 	float phase=mod(clock,2.);
 	float kick=exp(-tick*12.)*strength;
+	if(genre==2) phase=mod(clock+.25,.5)*4.;
+	if(genre==3) phase=mod(clock,.5)*4.;
+	if(genre==4) phase=mod(clock,.5)*4.;
+	if(genre==5) phase=mod(clock+1.,2.);
+	if(genre==6) phase=mod(clock,1.)*2.;
 	float lock=smoothstep(1.24,1.96,phase);
 	float throb=.5+.5*sin(clock*8.);
 	float recoil=exp(-phase*14.)*strength;
 	float power=.65+.37*lock+.24*kick;
 	vec3 amber=mix(vec3(1.,.51,.035),vec3(1.,.025,.09),rage);
+	if(genre>1) amber=mix(accent,vec3(1.,.1,.06),rage*.53);
 	vec3 iron=vec3(.043,.052,.081);
 	vec3 glow=vec3(0.);
 	vec3 base=iron;
 	float alpha=1.-smoothstep(36.,36.6,d);
 	float slots=12.+4.*rage;
+	if(genre==2) slots=6.;
+	if(genre==3) slots=21.;
+	if(genre==4) slots=10.;
+	if(genre==5) slots=4.;
+	if(genre==6) slots=8.;
 	float key=a-.039788736*(clock+(2.-phase)*lock);
+	if(genre==2) key=a-clock*.130507;
+	if(genre==3) key=a+.25;
+	if(genre==4) key=a-clock*.19;
+	if(genre==5) key=a+.125;
+	if(genre==6) key=a;
 	// Drum bearings and red-hot vent slots between the guns.
 	float rails=cell(a+.05*clock,36.);
 	if(d>26.) {
@@ -83,6 +101,83 @@ void fragment(){
 			glow=hot*band(w.x,1.35)*band(w.y,4.1);
 		}
 	}
+	// Signature housings sit on the common steel rotor and tracking eye.
+	if(genre==2){
+		float prism=cell(key,6.)*1.0472;
+		float x=d*cos(prism);
+		float y=d*sin(prism);
+		float tip=58.+5.*recoil;
+		float edge=max(max(x-39.-(tip-39.)+y*1.87,31.-x+y*.62),y-10.);
+		if(edge<.4){
+			alpha=1.;
+			base=alloy(edge,n,.42);
+			glow=amber*(band(edge,.92)+.44*band(y,.55)+.23);
+			glow+=vec3(.42,.08,.93)*step(y,6.)*step(x,48.);
+		}
+		if(eye<8.) glow=amber*band(eye*cos(cell((atan(w.y,w.x+.001)/6.28318+.25),3.)*2.0944)-3.4,.81);
+	} else if(genre==3){
+		float note=mod(floor(key*21.+.5),7.);
+		float black=step(.5,note)*step(.5,abs(note-3.))*step(cell(key,21.),.29);
+		if(d>27. && d<41.){
+			base=vec3(.92,.76,.44)*(.69+.29*n.y);
+			base*=smoothstep(.014,.057,cell(key,21.));
+			if(black>.5 && d>32.) base=iron;
+			glow=amber*(.21+band(d-40.,.75)+band(d-27.,.75));
+			alpha=1.;
+		}
+		// Three flared brass bells.
+		float bell=cell((a-.25),3.)*2.0944;
+		vec2 horn=d*vec2(cos(bell),sin(bell))-vec2(41.+2.*kick,0.);
+		float mouth=length(horn*vec2(1.18,1.));
+		if(mouth<13.){
+			base=mix(iron,vec3(.93,.43,.045),pow(mouth/13.,2.));
+			glow=amber*(band(mouth-11.5,1.1)+band(mouth-6.,.51)+.35*kick);
+			glow+=vec3(1.,.93,.64)*band(mouth-12.,.44);
+			alpha=1.;
+		}
+	} else if(genre==4){
+		float tooth=fract(key*10.);
+		float edge=max(d-55.+tooth*21.,(tooth-.84)*29.);
+		if(d>30. && edge<.35){
+			alpha=1.;
+			base=alloy(edge,n,.48+.29*tooth);
+			glow=amber*(band(edge,1.18)+.26*band(edge+4.,1.)+.19);
+			if(d<36.) glow+=amber*band(d-32.,.83);
+		}
+		if(eye<8.) glow=amber*band(abs(w.x-.38*w.y)-3.,.94)*step(abs(w.y),4.8);
+	} else if(genre==5){
+		vec2 box=abs(p);
+		float edge=max(max(box.x,box.y)-38.,(box.x+box.y-68.)*.707);
+		if(edge<.35 && d>29.){
+			alpha=1.;
+			base=alloy(edge,n,.31);
+			glow=amber*(band(edge,1.2)+.63*band(edge+3.,.7));
+			glow+=amber*band(length(box-vec2(29.))-3.,1.);
+		}
+		if(d<34.){
+			float cone=d*(1.-.13*recoil);
+			base=iron*(1.4+.59*cos(.85*cone))+.24*alloy(d-33.,n,.42);
+			glow=amber*(band(d-32.,1.5)+band(cone-24.,.73)+band(cone-14.,1.3));
+			glow+=amber*(.28+recoil)*bloom(cone*.071);
+			if(eye<10.) glow=hot*(.36+recoil+band(eye-8.,.95));
+		}
+	} else if(genre==6){
+		// Mirrored organ pipes, from small flutes to a gilded crown.
+		float pipe=floor((abs(p.x)+4.)/8.);
+		float tube=abs(abs(p.x)-8.*pipe);
+		float top=abs(p.y)+pipe*5.1-56.+5.*recoil;
+		if(pipe<=6. && tube<3.9 && top<0. && d>32.){
+			alpha=1.;
+			base=vec3(.88,.47,.11)*(.75-.15*tube);
+			glow=amber*(.34+band(tube-2.,.51)+band(top+3.,1.)+band(top+8.,.51));
+		}
+		if(d>26. && d<34.){
+			base=iron;
+			glow=amber*(.26+band(d-33.,.78)+band(d-27.,.97)+step(.26,cell(a,24.)));
+			alpha=1.;
+		}
+		if(eye<8.) glow=hot*band(abs(w.x)+abs(w.y)-5.1,1.28);
+	}
 	vec3 tint=base+glow;
 	float aura=bloom((d-36.)*.126)*(.51+lock*.39+recoil*.41)+bloom(d*.074);
 	float flare=bloom(length(w*vec2(.029,.96)))*(.22+recoil*1.2+lock*.37)*strength;
@@ -91,6 +186,7 @@ void fragment(){
 	tint=mix(amber,tint,alpha);
 	tint+=hot*flare;
 	float ember=band(d-46.-2.*kick,.62)*step(.21,cell(a-clock*.032,6.));
+	if(genre>1) ember=0.;
 	tint+=amber*(.42+lock)*ember;
 	alpha=max(alpha,max(outer,ember*.76));
 	COLOR=vec4(mix(tint,vec3(1.,.98,.8),flash),alpha);

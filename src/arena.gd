@@ -1,6 +1,7 @@
 extends "res://src/controller.gd"
 
 const LIME:=Sim.ACID
+const MINT:=Sim.MINT
 const BLUE:=Sim.ICE
 const RED:=Sim.PINK
 const GOLD:=Sim.GOLD
@@ -81,9 +82,12 @@ func button(key: String, rect: Rect2, msg: String, primary:=false, color:=PAPER)
 		draw_rect(rect,color if active else Color("3c464d"),false,1)
 		text(msg,center.x,center.y,10,LIME if active else color,MID)
 
-func paint_enemy(m: Sim.Actor, off: Vector2) -> void:
+const SHELLS := [null,preload("res://art/prism.svg"),preload("res://art/brass.svg"),
+	preload("res://art/blade.svg"),preload("res://art/woofer.svg"),preload("res://art/organ.svg")]
+
+func paint_enemy(m: Sim.Actor, off: Vector2, position_on_deck:=m.old.lerp(m.pos,alpha)) -> void:
 	if m.kind=="boss": return
-	var at:=m.old.lerp(m.pos,alpha)+off
+	var at:=position_on_deck+off
 	var t:=game.seconds+alpha*Sim.DT
 	var a:=at.angle_to_point(game.pos+off)
 	var idx:=0
@@ -113,6 +117,18 @@ func paint_enemy(m: Sim.Actor, off: Vector2) -> void:
 			ring(Vector2.ZERO,7,tint,1.5)
 			image("halo",Vector2.ZERO,15.,Color(tint,.8))
 			dot(Vector2.ZERO,3.1,PAPER)
+	if game.level!=Sim.SYNTH:
+		var pulse:=0. if rig.simple else exp(-fmod(t,.5)*11.)
+		var radius:=m.radius*(1.15+.085*pulse)
+		var size:=Vector2.ONE*radius
+		match m.kind:
+			"bug": size*=1.19
+			"dart": size*=Vector2(1.64,.72)
+			"gun","tank": size*=.79
+		if game.level==Sim.METAL:
+			draw_set_transform(at,a+t*3.1 if not rig.simple else a)
+		image("halo",Vector2.ZERO,radius*1.82,Color(game.accent(),.37+.26*pulse))
+		draw_texture_rect(SHELLS[game.level-1],Rect2(-size,size*2.),false)
 	if m.flash>0: dot(Vector2.ZERO,m.radius,Color(PAPER,m.flash*6*rig.FLASH_GAIN))
 	draw_set_transform(Vector2.ZERO)
 	if m.kind=="gun": ring(at,20,GOLD,1.7,clampf(1-m.clock/2.35,0,1))
@@ -235,7 +251,7 @@ func deck(off: Vector2) -> void:
 	for i in 90:
 		var h:=fposmod(i*.731+now*.16,1.)
 		var pos:=Vector2(fposmod(i*347.14+sin(i+now*.85)*9.,800.),fposmod(i*37.59-now*(6.+i%16),425.))
-		var tint:=GOLD if i%4==0 else BLUE
+		var tint:=GOLD if i%4==0 else game.accent()
 		box(pos.x+off.x,pos.y+off.y,1.15,1.15,Color(tint,.55*sin(h*PI)))
 	for f in fx:
 		var age: float=now-f.start
@@ -318,6 +334,41 @@ func collapse(at: Vector2, t: float) -> void:
 		box(-6,2,12,1.,Color(RED,fade))
 		draw_set_transform(Vector2.ZERO)
 
+func xp_note(at: Vector2) -> void:
+	dot(at,7.,MINT)
+	dot(at+Vector2(-1.6,2.3),2.25,INK)
+	draw_line(at+Vector2(0,2.4),at+Vector2(0,-4.3),INK,1.65,true)
+	draw_line(at+Vector2(-.65,-4.1),at+Vector2(3.8,-2.7),INK,2.,true)
+
+func paint_orb(orb: Sim.XPOrb, off: Vector2) -> void:
+	var at:=orb.pos+off
+	var left:=clampf((orb.expires_at-game.frame-alpha)/Sim.ORB_LIFETIME,0.,1.)
+	var pulse:=0. if rig.simple else exp(-fmod(game.seconds,.5)*10.)
+	var rim:=MINT if left>.25 else GOLD
+	image("halo",at,22.+3.*pulse,Color(MINT,.58+.21*pulse))
+	dot(at,11.,Color("061211e0"))
+	ring(at,10.,Color(MINT,.24),1.)
+	ring(at,10.,rim,1.7,left)
+	xp_note(at)
+
+func xp_meter() -> void:
+	var g:=game
+	var goal:=g.xp_goal()
+	xp_note(Vector2(331,17))
+	text("XP  %d / %d"%[g.xp,goal],344,17,11,MINT)
+	var label:="BOSS"
+	match g.set_reward():
+		"reward": label="+1 SHOT"
+		"draft": label="UPGRADE"
+	if g.level==1 and g.wave==0 and g.xp==0: label="COLLECT ORBS"
+	text(label,516,17,10,GREY,RIGHT)
+	var width:=194./goal
+	var flash:=not rig.simple and g.frame-g.last_pickup<Sim.STEP
+	for i in goal:
+		var tint:=MINT if i<g.xp else Color("23393a")
+		if flash and i==g.xp-1: tint=PAPER
+		box(324+i*width,30,width-2,6,tint)
+
 func arena() -> void:
 	var g:=game
 	var off:=OFFSET+(Vector2.ZERO if rig.simple else last_shake)
@@ -343,6 +394,7 @@ func arena() -> void:
 		draw_set_transform(off)
 		paint_trail(l)
 		draw_set_transform(Vector2.ZERO)
+	for orb in g.orbs: paint_orb(orb,off)
 	for m in g.mobs: paint_enemy(m,off)
 	for shot in g.bullets:
 		var q:=shot.old.lerp(shot.pos,alpha)+off
@@ -376,16 +428,17 @@ func arena() -> void:
 func hud() -> void:
 	var g:=game
 	text("SIXTRACK",20,19,20,PAPER,LEFT,true)
-	for i in g.max_hp: box(21+i*12,33,10,5,LIME if i<g.hp else Color("313a3f"))
-	text(g.stage_label(),144,17,10,GREY)
+	var pip_width:=minf(12.,110./g.max_hp)
+	for i in g.max_hp: box(21+i*pip_width,33,pip_width-2,5,LIME if i<g.hp else Color("313a3f"))
+	text("%02d  /  %s  /  %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],144,17,10,g.accent())
 	text(g.room_name(),144,34,14,PAPER,LEFT,true)
 	if g.boss:
-		var percent:=maxf(0,g.boss.hp/56.0)
+		var percent:=maxf(0,float(g.boss.hp)/g.boss_health())
 		text("CORE   %d%%"%ceili(percent*100),420,17,11,RED,MID)
 		box(324,30,192,5,Color("3e2530"))
 		box(324,30,192*percent,5,RED)
-	else: text("00:%02d"%maxi(0,ceili(30-g.seconds)),420,26,28,LIME,MID,true)
-	text("SCORE",606,16,9,GREY)
+	else: xp_meter()
+	text("GOD MODE" if g.god_mode else ("TEST RUN" if g.test_run else "SCORE"),606,16,9,GOLD if g.test_run else GREY)
 	text("%06d"%g.score,606,33,16)
 	if g.chain>0 and g.streak>1: text("x%d"%g.streak,676,32,14,GOLD)
 	# Six chambers stay in slot order, with one timing arc per spent round.
@@ -446,7 +499,8 @@ func hud() -> void:
 	text("AUTO" if "auto" in g.build else "SEMI",649,509,10,LIME if "auto" in g.build else GREY)
 	if g.build.is_empty() and g.available()>1: text("Q / CYCLE AMMO",818,502,10,PAPER,RIGHT)
 	var compact:=g.build.size()>4
+	var columns:=maxi(4,ceili(g.build.size()*.5))
 	for i in g.build.size():
 		var key:=g.build[i]
-		var icon_pos:=Vector2(723+(i%4)*28,490+22*floori(i/4.)) if compact else Vector2(723+i*28,501)
-		image("mod_"+key,icon_pos,10 if compact else 11,Color(g.catalog.mods[key].color))
+		var icon_pos:=Vector2(720+(i%columns)*(112./columns),490+22*floori(float(i)/columns)) if compact else Vector2(723+i*28,501)
+		image("mod_"+key,icon_pos,9 if columns==6 else (10 if compact else 11),Color(g.catalog.mods[key].color))

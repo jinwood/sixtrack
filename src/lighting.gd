@@ -109,8 +109,12 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	stream.set_shader_parameter("clock",t)
 	stream.set_shader_parameter("intensity",peak)
 	var room:=g.room_index()
-	surface.set_shader_parameter("lamp",Vector3(LAMPS[room].r,LAMPS[room].g,LAMPS[room].b))
-	surface.set_shader_parameter("side",Vector3(VENTS[room].r,VENTS[room].g,VENTS[room].b))
+	var lamp: Color=LAMPS[room] if g.level==Sim.SYNTH else g.accent()
+	var side: Color=VENTS[room] if g.level==Sim.SYNTH else Sim.VENTS[g.level-1]
+	surface.set_shader_parameter("lamp",Vector3(lamp.r,lamp.g,lamp.b))
+	surface.set_shader_parameter("side",Vector3(side.r,side.g,side.b))
+	surface.set_shader_parameter("genre",g.level)
+	surface.set_shader_parameter("density",g.arrangement*.25)
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
 	surface.set_shader_parameter("facing",g.pos.direction_to(g.aim))
 	var core:=Vector3.ZERO
@@ -119,11 +123,13 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 		var b:=g.boss
 		turbine.position=b.old.lerp(b.pos,fraction)
 		reactor.set_shader_parameter("clock",timeline)
-		reactor.set_shader_parameter("rage",1. if b.hp<28 else 0.)
+		reactor.set_shader_parameter("genre",g.level)
+		reactor.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
+		reactor.set_shader_parameter("rage",1. if g.raging() else 0.)
 		reactor.set_shader_parameter("strength",peak)
 		reactor.set_shader_parameter("look",b.pos.direction_to(g.pos))
 		reactor.set_shader_parameter("flash",clampf(b.flash*9.,0.,1.)*peak)
-		core=Vector3(turbine.position.x,turbine.position.y,1. if b.hp<28 else .15)
+		core=Vector3(turbine.position.x,turbine.position.y,1. if g.raging() else .15)
 	surface.set_shader_parameter("core",core)
 	surface.set_shader_parameter("danger",g.warning)
 	var ray_count:=0

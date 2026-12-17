@@ -6,6 +6,8 @@ render_mode unshaded, blend_disabled;
 uniform sampler2D flow_tex : repeat_enable, filter_linear;
 uniform float clock;
 uniform float kick;
+uniform int genre;
+uniform float density;
 uniform float intensity;
 uniform vec3 lamp;
 uniform vec3 side;
@@ -97,6 +99,48 @@ void fragment(){
 	emit+=lamp*(.02+.13*peak(cursor*40.)+.052*drum)*peak(dial*.18);
 	emit+=lamp*.34*step(abs(r-46.),.57)*step(cell(sector*6.),.37);
 	air+=lamp*.036*intensity*peak((r-35.-fract(clock*2.)*140.)*.14)*(1.-fract(clock*2.));
+	// Inlays cut into the platter. Motion follows the same two-second bar
+	// as the shot grid. Only the light spill expands with the arrangement.
+	float groove=0.;
+	float tick=fract(clock*2.);
+	float energy=.36+intensity*(.26+.38*density);
+	if(genre==2){
+		// Three nested prisms lock on the offbeat.
+		float th=cell((angle+.25+.125*clock)*3.)*2.094395;
+		float tri=r*cos(th);
+		float offbeat=exp(-fract(tick+.5)*5.)*intensity;
+		groove=(peak((tri-66.)*1.4)+peak((tri-59.)*1.5)*.42+peak((tri-72.)*2.)*.65)*(.43+offbeat);
+		air+=side*.072*peak((tri-64.)*.09);
+	} else if(genre==3){
+		// Piano keys around the turntable, in groups of seven.
+		float key=sector*56.;
+		float accidental=mod(floor(key+.5),7.);
+		float black=step(.5,accidental)*step(.5,abs(accidental-3.))*step(cell(key),.26);
+		float ivory=step(125.,r)*step(r,151.)*step(.036,cell(key));
+		groove=ivory*(1.-black*step(134.,r))*(.32+peak(cursor*32.)*.72);
+		groove+=step(abs(r-119.),.56)*.4;
+	} else if(genre==4){
+		// Saw teeth edged in hot iron.
+		float tooth=r-128.-fract(sector*24.-clock*2.)*18.;
+		groove=peak(tooth*.97)*(.6+kick)+peak((r-123.)*1.8)*.51;
+		air+=lamp*peak(tooth*.13)*.054;
+	} else if(genre==5){
+		// Mirrored spectrum on both sides of the record.
+		float bin=floor(abs(angle)*80.);
+		float amp=.5+.5*sin(bin*.93+floor(clock*8.)*.87);
+		float length_bar=6.+(amp*amp*30.+kick*13.)*energy;
+		groove=step(cell(angle*80.+.5),.39)*step(abs(r-131.),length_bar*.5);
+		groove*=step(cell(r*.24),.36)*(.47+amp*.5);
+		air+=side*peak((r-131.)*.06)*.083;
+	} else if(genre==6){
+		// Engraved sunburst with long and short organ pipes.
+		float pipe=cell(angle*96.);
+		float ray=abs(cos(floor(angle*96.+.5)*.19635));
+		groove=step(pipe,.12)*step(abs(r-115.),11.+ray*27.)*(.32+ray*.31);
+		groove+=peak((r-69.)*1.7)*.65+peak((r-74.)*1.7)*.45;
+		air+=lamp*mist*peak((r-102.)*.024)*.07;
+	}
+	emit+=lamp*groove*energy*.37;
 	// Player light, including a forward throw from the barrel.
 	vec2 from=pos-pilot;
 	float d=length(from);
@@ -107,6 +151,7 @@ void fragment(){
 	if(core.z>0.){
 		float dc=length(pos-core.xy);
 		vec3 hot=mix(vec3(1.,.41,.1),vec3(1.,.035,.14),core.z);
+		if(genre>1) hot=mix(lamp,hot,core.z*.64);
 		light+=hot*peak(dc/85.)*(.8+drum);
 		air+=hot*mist*.17*peak(dc*.007);
 	}

@@ -2,11 +2,28 @@
 
 Sixtrack Vol. 04 for Godot 4.8. Import project.godot and press F5. The desktop version has its own local settings and saves independent of the browser playtest.
 
+## Soundcheck
+
+Choose **Soundcheck** from the main menu to audition the six tracks. Click a track or use 1–6 or the arrow keys. Click the five bars on the right to hear the pulse through the full mix. Escape returns to the menu.
+
+| Level | Style | Boss | Musical cue |
+| --- | --- | --- | --- |
+| 01 | Synth | The Conductor | The original rotating volley on the downbeat |
+| 02 | Trance | Prism | Offbeat spirals over distorted reverse bass and a gated acid line |
+| 03 | Jazz | Blue Note | Aimed fans with the swung brass stabs |
+| 04 | Metal | Shredder | Bursts on the guitar riff |
+| 05 | Dubstep | Aftershock | A ring on the half-time snare and an aimed reply |
+| 06 | Orchestra | The Maestro | Alternating rings and fans over the opening harmony |
+
+Each genre has matching enemy shells, a movement rhythm, a boss housing and a turntable lighting pattern. The red warning band and enemy projectile colors stay consistent.
+
 ## Play
 
-Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six rounds and skips the sets that would award ammo.
+Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six rounds and plays two sets per level.
 
-Each timed set lasts 30 seconds. The first two levels follow the same sequence.
+**Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash through it within six seconds. The ring around the note shows its remaining time and turns gold for the final 1.5 seconds. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
+
+The first level of a standard run follows this sequence.
 
 | Clear | Reward | Next |
 | --- | --- | --- |
@@ -18,9 +35,22 @@ Each timed set lasts 30 seconds. The first two levels follow the same sequence.
 
 The silent +1 SHOT display lasts 1.5 seconds and advances automatically. Scatter opens with round two and Slug with round three. Full Auto is always offered in the first upgrade draft. Cards accept input half a second after they appear.
 
-Ammo capacity, upgrades, relics, health and score carry over. Level 2 reuses the arena with denser enemy waves. Level 3 starts at Feedback for the sixth and final round, then Redline offers the two remaining upgrades. Defeat the Conductor a third time to win. The same boss is used throughout this prototype.
+From level 2 on, each level offers **one upgrade halfway through its sets**. You get to use the upgrade before the boss arrives. Defeat a boss to choose a relic for the next level. Defeat The Maestro to win.
 
-The music checks the number of living enemies on each kick. An empty room has just the pulse, one enemy brings in sparse bass, and 2, 4 and 6 enemies bring progressively denser patterns. A clear drops the mix one level per beat. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts 14 seconds into the first set.
+| Level | XP goals by set | Standard run | Quick Start |
+| --- | --- | --- | --- |
+| 1 · Synth | 4, 5, 6, 7 | Ammo, upgrade, ammo, upgrade, boss | Upgrade, upgrade, boss |
+| 2 · Trance | 8, 9, 10, 11 | Ammo, upgrade, ammo, fourth set, boss | Upgrade, second set, boss |
+| 3 · Jazz | 14, 15 | Upgrade, final round, boss | Upgrade, second set, boss |
+| 4 · Metal | 16, 17 | Upgrade, second set, boss | Upgrade, second set, boss |
+| 5 · Dubstep | 18, 19 | Upgrade, second set, boss | Upgrade, second set, boss |
+| 6 · Orchestra | 20, 21 | Upgrade, second set, boss | Upgrade, second set, boss |
+
+Quick Start uses the first two XP goals in each row.
+
+Ammo capacity, upgrades, relics, health and score carry over. With seven basic picks and six distinct cards, Reinforced can return when fewer than two unowned upgrades remain. Each copy adds two max HP and repairs up to three HP. Other upgrades and relics stay unique.
+
+The opening mix follows the initial crowd. One living enemy calls for bass, then 2, 4 and 6 call for increasingly dense patterns. The game samples the crowd on every kick and adjusts the mix by at most one layer per bar. Three or more busier beats add a layer. All four beats must be quieter to remove one. In levels 2–6, parts fade in over one beat and out over two. Boss entrances and rage cues bypass the wait. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
 
 | Input | Action |
 | --- | --- |
@@ -36,7 +66,10 @@ The music checks the number of living enemies on each kick. An empty room has ju
 | F5 | Toggle VSync |
 | F6 | Toggle full or reduced visual effects |
 | F7 | Toggle Dash to cursor |
+| F8 | Toggle God Mode for testing |
 | [ and ] | Adjust beat timing by 5 ms |
+
+God Mode is available from Controls, Pause or F8. It blocks damage from collisions, projectiles and boss attacks. It stays on across levels and retries until turned off or the game closes. Runs that used God Mode keep their score but cannot update the personal best, even if you turn it off mid-run.
 
 Dash to cursor is off by default. Enable it in Controls or Pause to land at the cursor anywhere in the playable arena. The target is fixed at the start of the dash. In this mode Light Feet increases dash speed instead of range.
 
@@ -48,12 +81,16 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 - src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
 - src/catalog.json stores upgrade and relic metadata and ammo tuning.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. The sequencer triggers individual samples rendered from the browser synth. Timing is driven by game ticks and is not sample accurate.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. The first level sequences individual samples rendered from the browser synth. src/score.gd mixes four looping stereo parts per later level. They run together for eight bars, including when a part is silent, and resynchronize after a stall. The scoring kick stays on the simulation clock. Playback is not sample accurate.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - src/lighting.gd manages up to 18 beam lights across six shots, six most recent flashes, up to 65 scorch marks, and a circular pool of 3,072 GPU sparks. shaders/foundry.gdshader shades the steel surface, moves the smoke and synchronizes the turntable lights to the kick. shaders/sparks.gdshader animates flying debris against a clock that freezes during pause.
 - F6 cuts spark density and peak brightness, disables shake, shock distortion, smoke puffs and loose fragments, and preserves warning bands, enemy shots and reload markers.
 - src/preview.gd draws 13 upgrade demonstrations. F6 freezes the diagrams. shaders/motor.gdshader drives the boss ports and tracking eye. src/turntable.gd drives the menu cylinder and pointer lighting.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
+
+## Music sources
+
+The original compositions for levels 2–6 ship as Ogg Vorbis files in audio/score/. Trance uses a separate saturated kick at audio/trance_kick.wav. The bass swells into each offbeat, with percussion, a moving acid filter and a distorted stereo texture above it. Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate them and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the isolated second track in build/Prism.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 
@@ -74,6 +111,7 @@ Run from this directory with the Godot 4.8 executable on PATH. The Steam install
 ```sh
 godot --headless --import
 godot --headless --script tests/run.gd
+XDG_DATA_HOME="$(mktemp -d)" godot --headless --script tests/score.gd
 mkdir -p build
 godot --headless --export-release Linux build/Sixtrack.x86_64
 ./build/Sixtrack.x86_64 --resolution 1920x1080 -- --benchmark
@@ -81,6 +119,6 @@ godot --headless --export-release Linux build/Sixtrack.x86_64
 
 To test persistent video settings on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
 
-The tests check chamber timing, spawn limits and 10 seeded runs and compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six trails, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+The tests check XP expiry, dash pickups, set rewards, chamber timing, spawn limits and 10 seeded runs and compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six trails, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
 This build targets mouse and keyboard on Linux. Steamworks, Steam Input, controller navigation, and a Windows export preset are future milestones.
