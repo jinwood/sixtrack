@@ -3,8 +3,8 @@ extends Node2D
 const Sim = preload("res://src/simulation.gd")
 const CAPACITY := 3072
 const FLASH_GAIN := .84
-const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ff753e")]
-const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("ed2047")]
+const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ffbd50"),Color("ff753e")]
+const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("9d55ff"),Color("ed2047")]
 var turbine:=Sprite2D.new()
 var reactor:=ShaderMaterial.new()
 var floor_plane:=Sprite2D.new()
@@ -108,8 +108,9 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	surface.set_shader_parameter("intensity",power)
 	stream.set_shader_parameter("clock",t)
 	stream.set_shader_parameter("intensity",peak)
-	surface.set_shader_parameter("lamp",Vector3(LAMPS[g.wave].r,LAMPS[g.wave].g,LAMPS[g.wave].b))
-	surface.set_shader_parameter("side",Vector3(VENTS[g.wave].r,VENTS[g.wave].g,VENTS[g.wave].b))
+	var room:=g.room_index()
+	surface.set_shader_parameter("lamp",Vector3(LAMPS[room].r,LAMPS[room].g,LAMPS[room].b))
+	surface.set_shader_parameter("side",Vector3(VENTS[room].r,VENTS[room].g,VENTS[room].b))
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
 	surface.set_shader_parameter("facing",g.pos.direction_to(g.aim))
 	var core:=Vector3.ZERO

@@ -10,8 +10,6 @@ var voice_index := 0
 var fx: Array[Dictionary]=[]
 var cylinder:=preload("res://src/turntable.gd").new()
 var rig:=preload("res://src/lighting.gd").new()
-var new_slot:=-1
-var chamber_at:=-2.
 var loaded_at:=PackedFloat64Array([-1.,-1.,-1.,-1.,-1.,-1.])
 var camera_kick:=Vector2.ZERO
 var last_shake:=Vector2.ZERO
@@ -67,7 +65,7 @@ func _ready() -> void:
 	if benchmark or screen_dir!="":
 		cap=0
 		game.start("classic",45)
-		game.wave=2
+		game.wave=1
 		game.build.assign(["heavy","stride","double"])
 		game.start_room()
 		for i in 23: game.spawn_random()
@@ -134,12 +132,6 @@ func consume() -> void:
 			var many:=int(event.data)
 			rig.shower(now,event.pos,event.color,many*2,Vector2.ZERO,530 if many>50 else 280)
 			if many>=8: rig.light(now,event.pos,event.color,1.35 if many<50 else 2.7,46 if many<50 else 126)
-			continue
-		if event.kind=="chamber":
-			new_slot=event.data
-			chamber_at=now
-			loaded_at[new_slot]=now
-			rig.light(now,event.pos,Sim.ACID,1.25,42.)
 			continue
 		if event.kind=="recover":
 			loaded_at[event.data.slot]=now
@@ -209,8 +201,6 @@ func destroy(at: Vector2, radius: float) -> void:
 			visual("chunk",at,Sim.PINK,view_rng.randf_range(.42,.95),v)
 
 func reset_effects() -> void:
-	new_slot=-1
-	chamber_at=-2.
 	loaded_at.fill(-1.)
 	rig.reset()
 	camera_kick=Vector2.ZERO
@@ -363,10 +353,15 @@ func _notification(what: int) -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
-	if g.state not in ["play","burst","draft"]: return
-	if g.state=="draft":
+	if g.state in ["reward","draft"]:
 		g.tick()
+		if g.state=="play":
+			reset_effects()
+			g.aim=pointer-OFFSET
+			consume()
+			if not get_window().has_focus(): action("pause")
 		return
+	if g.state not in ["play","burst"]: return
 	if benchmark:
 		g.invulnerable=5
 		g.moving=Vector2.from_angle(g.seconds*2)
@@ -477,7 +472,10 @@ func capture_screens() -> void:
 		now+=Sim.DT
 	await capture_moment("scatter")
 	reset_effects()
-	game.wave=3
+	game.start("standard",7)
+	game.build.assign(["heavy","stride"])
+	game.capacity=3
+	game.wave=game.set_count()
 	game.start_room()
 	for i in 410:
 		game.tick()
@@ -494,39 +492,54 @@ func capture_screens() -> void:
 	for i in 28: game.tick()
 	now+=28.*Sim.DT
 	await capture_moment("collapse")
+	while game.state=="burst": game.tick()
+	consume()
+	for i in Sim.PICK_DELAY: game.tick()
+	await capture_moment("relic")
+	action("pick0")
+	await capture_moment("next_level")
 	reset_effects()
 	game.start("standard",9)
 	await capture_moment("opening")
 	game.frame=30*Sim.HZ-1
 	game.tick()
 	consume()
+	for i in Sim.QUARTER: game.tick()
+	await capture_moment("reward")
+	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
+	reset_effects()
+	consume()
+	await capture_moment("chamber")
+	game.frame=30*Sim.HZ-1
+	game.tick()
+	consume()
 	await capture_moment("locked")
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("draft")
-	action("pick0")
-	game.aim=game.mobs[0].pos
-	game.fire()
-	for i in Sim.CHAMBER_BARS[1][0]*Sim.BAR+Sim.QUARTER:
-		game.moving=Vector2.from_angle(i*Sim.DT*1.6)
-		game.tick()
-		consume()
-		now+=Sim.DT
-	await capture_moment("chamber")
+	reset_effects()
+	game.level=Sim.STANDARD_ROUTES.size()
+	game.wave=1
+	game.capacity=Sim.MAX_ROUNDS
+	game.build.assign(["auto","armor","arc","heavy","magnet","double"])
+	game.start_room()
+	game.finish_set()
+	for i in Sim.PICK_DELAY: game.tick()
+	await capture_moment("final_draft")
 	reset_effects()
 	game.start("classic",7)
 	game.trails[0].flash=.125
 	for screen in ["play","home","paused","guide"]:
 		if screen=="paused":
 			game.start("classic",7)
-			game.build.assign(["heavy","stride","double","auto"])
+			game.build.assign(["heavy","stride","double","auto","drop","armor","cut"])
 			game.state="paused"
 		else: game.state=screen
 		await capture_moment(screen)
 	game.state="draft"
-	game.wave=1
 	for cards in [["stride","cut","armor"],["drop","arc","nova"],["cross","gravity","double"],["spread","arc","gravity"]]:
 		game.offers.assign(cards)
 		game.relic=game.catalog.mods[cards[0]].relic
+		game.wave=game.set_count() if game.relic else 0
 		pointer=Vector2(430,260)
 		now+=.18
 		await capture_moment("draft_"+cards[0])

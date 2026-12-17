@@ -8,6 +8,7 @@ func _draw() -> void:
 		box(0,0,840,525,Color("04070bf2"))
 		buttons.clear()
 		match game.state:
+			"reward": chamber_reward()
 			"draft": selection()
 			"paused": pause_menu()
 			"guide": guide()
@@ -54,6 +55,32 @@ func wrap_line(msg: String, x: float, y: float, width: float, size:=11, color:=G
 		else: part=next
 	text(part,x,y,size,color)
 
+func chamber_reward() -> void:
+	var g:=game
+	var elapsed:=1.-float(g.reward_left)/Sim.REWARD_TICKS
+	var charge:=1. if rig.simple else smoothstep(.05,.26,elapsed)
+	var pulse:=0. if rig.simple else sin(PI*smoothstep(.12,.64,elapsed))
+	text(g.stage_label()+" COMPLETE",420,150,13,LIME,MID)
+	text("+1 SHOT",420,209,68,PAPER,MID,true)
+	for i in 6:
+		var at:=Vector2(420+(i-2.5)*49,281)
+		var added:=i==g.capacity-1
+		var filled:=i<g.capacity
+		var tint:=LIME if filled else Color("37434b")
+		if added:
+			image("halo",at,37.+16.*pulse,Color(LIME,.56*charge))
+			ring(at,19.+pulse*4.,Color(LIME,.8*charge),1.5)
+		dot(at,15,INK)
+		ring(at,15,tint,1.6)
+		if filled:
+			dot(at,10.*charge if added else 10.,tint)
+			dot(at,4.5,INK)
+			dot(at,2.5,PAPER)
+	text("%d ROUNDS LOADED"%g.capacity,420,331,13,LIME,MID)
+	text("NEXT  /  "+g.next_name(),420,404,11,GREY,MID)
+	box(276,370,288,1.5,Color("303a41"))
+	box(276,370,288*elapsed,1.5,LIME)
+
 func upgrade_description(key: String) -> String:
 	if key=="stride" and game.dash_to_cursor: return "Move 22% faster and dash 20% faster."
 	return game.catalog.mods[key].description
@@ -61,12 +88,13 @@ func upgrade_description(key: String) -> String:
 func selection() -> void:
 	var g:=game
 	var ready:=g.pick_delay==0
-	heading("SET 0%d COMPLETE   /   %d OF %d HP"%[g.wave+1,g.hp,g.max_hp],"CHOOSE A RELIC" if g.relic else "CHOOSE AN UPGRADE",61)
-	for i in 3:
+	var cleared:="LEVEL %02d  /  BOSS DEFEATED"%g.level if g.relic else g.stage_label()+" COMPLETE"
+	heading(cleared+"   /   %d OF %d HP"%[g.hp,g.max_hp],"CHOOSE A RELIC" if g.relic else "CHOOSE AN UPGRADE",61)
+	for i in g.offers.size():
 		var key:=g.offers[i]
 		var entry: Dictionary=g.catalog.mods[key]
 		var col:=Color(entry.color)
-		var x:=95+220*i
+		var x:=425-110*g.offers.size()+220*i
 		var y:=160
 		var r:=Rect2(x,y,210,242)
 		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
@@ -90,7 +118,7 @@ func selection() -> void:
 		if not ready:
 			draw_rect(r,Color(INK,.24))
 			box(x+13,y+226,184.*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
-	text("NEXT  /  "+("RELIC SELECTION" if g.wave==1 and not g.relic else Sim.ROOMS[g.wave+1]),420,441,11,GREY,MID)
+	text("NEXT  /  "+g.next_name(),420,441,11,GREY,MID)
 
 func guide() -> void:
 	heading("SIXTRACK   /   120 BPM","CONTROLS",48)
@@ -119,13 +147,13 @@ func dash_option(x: int, y: int) -> void:
 
 func pause_menu() -> void:
 	var g:=game
-	heading("SET 0%d   /   %s"%[g.wave+1,Sim.ROOMS[g.wave]],"PAUSED",54)
-	text("WASD  move   /   Click  shoot   /   Space  dash   /   Q  cycle ammo",420,148,11,PAPER,MID)
-	text("ON BEAT   %d / %d"%[g.perfects,g.attempts],420,173,10,LIME,MID)
+	heading(g.stage_label()+"   /   "+g.room_name(),"PAUSED",32)
+	text("WASD  move   /   Click  shoot   /   Space  dash   /   Q  cycle ammo",420,118,11,PAPER,MID)
+	text("ON BEAT   %d / %d"%[g.perfects,g.attempts],420,138,10,LIME,MID)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
-		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,197+i*19,10,Color(m.color))
-		text(upgrade_description(g.build[i]),245,197+i*19,10,GREY)
+		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,156+i*16,10,Color(m.color))
+		text(upgrade_description(g.build[i]),245,156+i*16,10,GREY)
 	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
 	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
 	button("vsync",Rect2(416,273,141,29),"F5  VSYNC "+("ON" if vsync else "OFF"),false,LIME if vsync else PAPER)
@@ -141,7 +169,7 @@ func pause_menu() -> void:
 func results() -> void:
 	var g:=game
 	var won:=g.state=="win"
-	heading("ALL FOUR SETS CLEARED" if won else "SET 0%d   /   %s"%[g.wave+1,Sim.ROOMS[g.wave]],"CORE DESTROYED" if won else "SIGNAL LOST",92)
+	heading("ALL LEVELS CLEARED" if won else g.stage_label()+"   /   "+g.room_name(),"CORE DESTROYED" if won else "SIGNAL LOST",92)
 	text("RUN SCORE    /    %06d"%g.score,420,192,14,PAPER,MID)
 	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),"%d / %d"%[g.perfects,g.attempts]]
 	for i in 4:

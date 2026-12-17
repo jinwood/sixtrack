@@ -4,20 +4,24 @@ const HZ := 120
 const DT := 1.0 / HZ
 const SIZE := Vector2(800,425)
 const CENTER := SIZE * 0.5
-const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","THE CONDUCTOR"]
+const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","REDLINE","THE CONDUCTOR"]
+const BOSS := 4
+# Even room indices award ammo, odd indices award upgrades.
+# Quick Start begins fully loaded and skips the ammo sets.
+const STANDARD_ROUTES := [[0,1,2,3,BOSS],[0,1,2,3,BOSS],[2,3,BOSS]]
+const QUICK_ROUTES := [[1,3,BOSS],[1,3,BOSS],[3,BOSS]]
+const MAX_ROUNDS := 6
 const STATS := {"bug":[12,1,36],"dart":[9,1,83],"tank":[18,3,31],"gun":[14,2,35],"boss":[41,56,0]}
 const QUARTER := 60
 const STEP := 15
 const BEAT_WINDOW := 0.085
-# Each bar is two seconds. Keep a short gap on either side of a new chamber.
 const BAR := 4*QUARTER
-# Standard runs carry earned chambers forward. The first boss has no unlock.
-const CHAMBER_BARS := [[],[5],[5],[]]
+const REWARD_TICKS := 3*QUARTER
 const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
 # Spawn spacing in eighth notes for the first, middle and last ten seconds.
-const SPACING := [[8,7,5],[5,4,3],[4,3,2]]
-const CROWD_LIMIT := [[3,4,5],[6,9,12],[9,14,19]]
+const SPACING := [[8,7,5],[6,5,4],[5,4,3],[4,3,2]]
+const CROWD_LIMIT := [[3,4,5],[5,7,9],[6,9,12],[9,14,19]]
 const ICE := Color("58efff")
 const ACID := Color("dcff43")
 const GOLD := Color("ffb347")
@@ -88,7 +92,9 @@ var pick_delay := 0
 var arrangement := 0
 var state := "home"
 var classic := false
+var level := 1
 var wave := 0
+var reward_left := 0
 var score := 0
 var kills := 0
 var loops := 0
@@ -136,10 +142,30 @@ func effect(kind: String, at: Vector2, color: Color, value: Variant = null) -> v
 	events.append({"kind":kind,"pos":at,"color":color,"data":value})
 
 func available() -> int:
-	return mini(3,wave+2 if classic else capacity)
+	if classic and level==1 and wave==0: return 2
+	return mini(3,capacity)
+
+func route() -> Array:
+	return (QUICK_ROUTES if classic else STANDARD_ROUTES)[level-1]
+
+func set_count() -> int:
+	return route().size()-1
+
+func room_index() -> int:
+	return route()[wave]
+
+func room_name() -> String:
+	return ROOMS[room_index()]
+
+func stage_label() -> String:
+	return "LEVEL %02d  /  "%level+("BOSS" if room_index()==BOSS else "SET %02d"%(wave+1))
+
+func next_name() -> String:
+	if relic: return "LEVEL %02d"%(level+1)
+	return ROOMS[route()[wave+1]]
 
 func timed() -> bool:
-	return classic or wave>0 or frame>=BEAT_START
+	return classic or level>1 or wave>0 or frame>=BEAT_START
 
 func period() -> int:
 	return 8 if "double" in build else 16
@@ -159,7 +185,9 @@ func start(opening: String, seed_value: int) -> void:
 	reclaims=0
 	perfects=0
 	attempts=0
+	level=1
 	wave=0
+	capacity=MAX_ROUNDS if classic else 1
 	selected=0
 	max_hp=5
 	hp=5
@@ -168,6 +196,9 @@ func start(opening: String, seed_value: int) -> void:
 
 func start_room() -> void:
 	state="play"
+	offers.clear()
+	relic=false
+	reward_left=0
 	pick_delay=0
 	arrangement=0
 	frame=0
@@ -194,31 +225,31 @@ func start_room() -> void:
 	bullets.clear()
 	boss=null
 	pos=Vector2(397,268)
-	capacity=6 if classic else 1
-	if not classic:
-		for prior in wave: capacity+=CHAMBER_BARS[prior].size()
-	if wave==0 and classic:
+	if room_index()==BOSS:
+		pos.y=340
+		boss=spawn(Vector2(400,119),"boss")
+		spawn_in=2.9 if classic else 4.5
+	elif level==1 and wave==0 and classic:
 		trails.append(Trail.new(Vector2(117,307),Vector2(1,-.37),0,2))
 		trails.append(Trail.new(Vector2(295,77),Vector2(.97,1),1,10,1))
 		for at in [Vector2(145,110),Vector2(574,213),Vector2(678,309),Vector2(220,346),Vector2(489,53),Vector2(733,94)]:
 			spawn(at,"bug")
-	elif wave==0:
+	elif level==1 and wave==0:
 		spawn_in=2.5
 		spawn(Vector2(717,166),"bug")
-	elif wave==3:
-		pos.y=340
-		boss=spawn(Vector2(400,119),"boss")
-		spawn_in=2.9 if classic else 4.5
 	else:
 		if not classic: spawn_in=2.
-		for i in (5+wave if classic else 2+wave):
+		for i in (5+wave if classic else 2+pressure()):
 			spawn_random()
 	old=pos
 
+func pressure() -> int:
+	return mini(3,room_index()+level-1)
+
 func spawn(at: Vector2, kind: String) -> Actor:
 	var m:=Actor.new(at,kind,STATS[kind])
-	if kind=="bug": m.speed+=wave*7
-	if kind=="dart": m.speed+=wave*6
+	if kind=="bug": m.speed+=pressure()*7
+	if kind=="dart": m.speed+=pressure()*6
 	mobs.append(m)
 	return m
 
@@ -229,17 +260,13 @@ func spawn_random() -> void:
 	var at:=Vector2(8 if side==0 else 792,425*k) if side<2 else Vector2(800*k,8 if side==2 else 417)
 	if at.distance_to(pos)<168: at=SIZE-at
 	var kind:="bug"
-	var advanced:=classic or wave>=2
-	if wave>0 and serial%6==0 and (advanced or seconds>=16.): kind="gun"
-	elif wave>0 and serial%5==0 and (advanced or seconds>=6.): kind="tank"
-	elif serial%4==0 and (advanced or wave==1 or seconds>=23.): kind="dart"
+	var tier:=pressure()
+	var advanced:=classic or tier>=2
+	if tier>0 and serial%6==0 and (advanced or seconds>=16.): kind="gun"
+	elif tier>0 and serial%5==0 and (advanced or seconds>=6.): kind="tank"
+	elif serial%4==0 and (advanced or tier==1 or seconds>=23.): kind="dart"
 	spawn(at,kind)
 	effect("ring",at,PINK,29)
-
-func unlock_chamber() -> void:
-	capacity+=1
-	dry=0.
-	effect("chamber",pos,ACID,capacity-1)
 
 func music_step() -> void:
 	# Sample the room on each kick. Step down gradually after a big clear.
@@ -267,25 +294,19 @@ func music_step() -> void:
 	sound("beat%d_%d_%d"%[arrangement-2,phrase,subdivision])
 
 func pace_room() -> void:
-	if not classic and wave<3:
-		if frame%BAR==0 and int(frame/BAR) in CHAMBER_BARS[wave]:
-			unlock_chamber()
-		# Hold spawns for a beat before and after a chamber comes online.
-		for bar in CHAMBER_BARS[wave]:
-			var delta: int=frame-bar*BAR
-			if delta>=-QUARTER and delta<QUARTER: return
-		if frame>=14*BAR: return
+	if not classic and not boss and frame>=14*BAR: return
 	spawn_in-=DT
 	if spawn_in>0.00001: return
 	var limit:=44
-	if wave==3:
+	if boss:
 		spawn_in=2.5 if classic else 3.
 	elif classic:
 		spawn_in=maxf(.29,1.04-.18*wave-seconds*.019)
 	else:
 		var section:=mini(2,int(frame/(10*HZ)))
-		limit=CROWD_LIMIT[wave][section]
-		spawn_in=SPACING[wave][section]*.25
+		var tier:=pressure()
+		limit=CROWD_LIMIT[tier][section]
+		spawn_in=SPACING[tier][section]*.25
 	# A full room drops its next arrival. Never bank a backlog of enemies.
 	if mobs.size()<limit: spawn_random()
 
@@ -293,7 +314,12 @@ func finish_set() -> void:
 	score+=1000
 	hp=mini(hp+1,max_hp)
 	held=false
-	draft()
+	if room_index()%2==0 and capacity<MAX_ROUNDS:
+		capacity+=1
+		state="reward"
+		reward_left=REWARD_TICKS
+	else:
+		draft()
 
 func draft(is_relic := false) -> void:
 	state="draft"
@@ -305,10 +331,10 @@ func draft(is_relic := false) -> void:
 	for key in catalog.mods:
 		if catalog.mods[key].relic==relic and not key in build:
 			pool.append(key)
-	if wave==0 and not relic:
+	if not relic and build.is_empty():
 		offers.append("auto")
 		pool.erase("auto")
-	while offers.size()<3:
+	while offers.size()<3 and not pool.is_empty():
 		offers.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 
 func choose(index: int) -> void:
@@ -318,11 +344,12 @@ func choose(index: int) -> void:
 	if key=="armor":
 		max_hp+=2
 		hp=mini(hp+3,max_hp)
-	if wave==1 and not relic:
-		draft(true)
+	if relic:
+		level+=1
+		wave=0
 	else:
 		wave+=1
-		start_room()
+	start_room()
 
 func hit(m: Actor, amount: int, echo: bool) -> void:
 	if m.hp<=0: return
@@ -549,6 +576,12 @@ func enemies(new_step: bool) -> void:
 			bullets.remove_at(i)
 
 func tick() -> void:
+	if state=="reward":
+		reward_left-=1
+		if reward_left==0:
+			wave+=1
+			start_room()
+		return
 	if state=="draft":
 		pick_delay=maxi(0,pick_delay-1)
 		return
@@ -556,7 +589,10 @@ func tick() -> void:
 		finale-=DT
 		shake=maxf(0,shake-18*DT)
 		if finale<=0:
-			state="win"
+			if level==STANDARD_ROUTES.size():
+				state="win"
+			else:
+				draft(true)
 			sound("end1")
 		return
 	if state!="play": return

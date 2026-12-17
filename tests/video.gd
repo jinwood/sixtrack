@@ -43,8 +43,12 @@ func verify() -> void:
 	scene.key_press(KEY_SPACE)
 	for i in 26: scene._physics_process(scene.Sim.DT)
 	check(scene.game.pos.distance_to(Vector2(740,210))<.01,"Space uses the cursor after auto-aim")
-	scene.game.wave=1
-	scene.game.start_room()
+	scene.game.finish_set()
+	scene.consume()
+	scene.key_press(KEY_1)
+	check(scene.game.state=="reward" and scene.game.build.is_empty(),"ammo only on first clear")
+	for i in scene.Sim.REWARD_TICKS: scene._physics_process(scene.Sim.DT)
+	check(scene.game.wave==1 and scene.game.capacity==2,"second set starts without a pick")
 	scene.game.finish_set()
 	scene.consume()
 	var click:=InputEventMouseButton.new()
@@ -59,10 +63,19 @@ func verify() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)
-	check(scene.game.relic and scene.game.build.size()==1,"mouse pick after lock")
+	check(scene.game.wave==2 and scene.game.state=="play" and scene.game.build.size()==1,"pick begins third set")
+	scene.game.wave=scene.game.set_count()
+	scene.game.start_room()
+	scene.game.hit(scene.game.boss,100,true)
+	for i in 130: scene._physics_process(scene.Sim.DT)
+	await process_frame
+	await RenderingServer.frame_post_draw
 	scene._input(click)
 	scene.key_press(KEY_1)
-	check(scene.game.state=="draft" and scene.game.build.size()==1,"double-click cannot take a relic")
+	check(scene.game.state=="draft" and scene.game.relic and scene.game.build.size()==1,"boss clicks cannot select a relic")
+	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
+	scene.key_press(KEY_1)
+	check(scene.game.level==2 and scene.game.state=="play" and scene.game.build.size()==2,"relic advances level")
 	scene.free()
 	print("Video settings failures: ",failures)
 	quit(failures)

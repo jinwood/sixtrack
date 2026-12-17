@@ -150,15 +150,6 @@ func paint_player(at: Vector2, off: Vector2) -> void:
 
 	paint_chambers(at)
 
-func chamber_glow(at: Vector2, slot: int) -> void:
-	if slot!=new_slot: return
-	var t:=clampf((now-chamber_at)/1.6,0.,1.)
-	if t>=1.: return
-	var power:=1.-smoothstep(.28,1.,t)
-	image("halo",at,16.,Color(LIME,.89*power))
-	if not rig.simple:
-		ring(at,4.+10.*t,Color(LIME,.9*power),1.25)
-
 func paint_chambers(at: Vector2) -> void:
 	# A lit pip holds a round. A hollow pip means that round is looping.
 	var used:=0
@@ -166,7 +157,6 @@ func paint_chambers(at: Vector2) -> void:
 	for i in game.capacity:
 		var dir:=Vector2.UP.rotated((i-(game.capacity-1)*.5)*.285)
 		var seat:=at+dir*26.
-		chamber_glow(seat,i)
 		dot(seat,3.35,INK)
 		if used & (1<<i):
 			var tint:=GOLD if game.dry>.64 else BLUE
@@ -387,17 +377,14 @@ func hud() -> void:
 	var g:=game
 	text("SIXTRACK",20,19,20,PAPER,LEFT,true)
 	for i in g.max_hp: box(21+i*12,33,10,5,LIME if i<g.hp else Color("313a3f"))
-	text("0%d / 04"%(g.wave+1),144,17,10,GREY)
-	text(Sim.ROOMS[g.wave],144,34,14,PAPER,LEFT,true)
+	text(g.stage_label(),144,17,10,GREY)
+	text(g.room_name(),144,34,14,PAPER,LEFT,true)
 	if g.boss:
 		var percent:=maxf(0,g.boss.hp/56.0)
 		text("CORE   %d%%"%ceili(percent*100),420,17,11,RED,MID)
 		box(324,30,192,5,Color("3e2530"))
 		box(324,30,192*percent,5,RED)
 	else: text("00:%02d"%maxi(0,ceili(30-g.seconds)),420,26,28,LIME,MID,true)
-	if new_slot>=0 and now-chamber_at<1.6:
-		var opacity:=1.-smoothstep(1.1,1.6,now-chamber_at)
-		text("+1 SHOT",302,26,18,Color(LIME,opacity),MID,true)
 	text("SCORE",606,16,9,GREY)
 	text("%06d"%g.score,606,33,16)
 	if g.chain>0 and g.streak>1: text("x%d"%g.streak,676,32,14,GOLD)
@@ -410,7 +397,6 @@ func hud() -> void:
 	draw_line(hub-Vector2(2,-2),hub+Vector2(2,-2),GREY,1.2)
 	for i in 6:
 		var seat:=hub+Vector2.UP.rotated(i*TAU/6.)*14.
-		chamber_glow(seat,i)
 		dot(seat,6.,INK)
 		if i>=g.capacity:
 			ring(seat,4.,Color("313941"),1.)
@@ -459,6 +445,8 @@ func hud() -> void:
 	text("120 BPM",649,496,10,PAPER)
 	text("AUTO" if "auto" in g.build else "SEMI",649,509,10,LIME if "auto" in g.build else GREY)
 	if g.build.is_empty() and g.available()>1: text("Q / CYCLE AMMO",818,502,10,PAPER,RIGHT)
+	var compact:=g.build.size()>4
 	for i in g.build.size():
 		var key:=g.build[i]
-		image("mod_"+key,Vector2(723+i*28,501),11,Color(g.catalog.mods[key].color))
+		var icon_pos:=Vector2(723+(i%4)*28,490+22*floori(i/4.)) if compact else Vector2(723+i*28,501)
+		image("mod_"+key,icon_pos,10 if compact else 11,Color(g.catalog.mods[key].color))

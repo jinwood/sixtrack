@@ -4,9 +4,21 @@ Sixtrack Vol. 04 for Godot 4.8. Import project.godot and press F5. The desktop v
 
 ## Play
 
-Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start keeps the faster six-round opening and the original spawn curve.
+Start Run drops straight into the arena. You have one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six rounds and skips the sets that would award ammo.
 
-In a standard run, set one lasts 30 seconds with one round. Ten seconds into set two the second round and Scatter come online. Ten seconds into set three the third round and Slug unlock. A brief +1 SHOT on the HUD and a glowing chamber mark each unlock without pausing play. The Conductor fight uses three rounds. Upgrades happen only between sets, with a relic pick after the second upgrade. Cards accept input after half a second on each draft.
+Each timed set lasts 30 seconds. The first two levels follow the same sequence.
+
+| Clear | Reward | Next |
+| --- | --- | --- |
+| Intake | +1 round | Override |
+| Override | Choose an upgrade | Feedback |
+| Feedback | +1 round | Redline |
+| Redline | Choose an upgrade | The Conductor |
+| The Conductor | Choose a relic | Next level |
+
+The silent +1 SHOT display lasts 1.5 seconds and advances automatically. Scatter opens with round two and Slug with round three. Full Auto is always offered in the first upgrade draft. Cards accept input half a second after they appear.
+
+Ammo capacity, upgrades, relics, health and score carry over. Level 2 reuses the arena with denser enemy waves. Level 3 starts at Feedback for the sixth and final round, then Redline offers the two remaining upgrades. Defeat the Conductor a third time to win. The same boss is used throughout this prototype.
 
 The music checks the number of living enemies on each kick. An empty room has just the pulse, one enemy brings in sparse bass, and 2, 4 and 6 enemies bring progressively denser patterns. A clear drops the mix one level per beat. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts 14 seconds into the first set.
 
