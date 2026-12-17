@@ -8,7 +8,9 @@ var music: Dictionary = {}
 var voices: Array[AudioStreamPlayer] = []
 var voice_index := 0
 var fx: Array[Dictionary]=[]
-var marks: Array[Vector2]=[]
+var rig:=preload("res://src/lighting.gd").new()
+var camera_kick:=Vector2.ZERO
+var last_shake:=Vector2.ZERO
 var view_rng:=RandomNumberGenerator.new()
 var progress:=ConfigFile.new()
 var record:=0
@@ -16,6 +18,7 @@ var completed:=false
 var muted:=false
 var show_fps:=false
 var cap:=0
+var vsync:=false
 var buttons: Array[Dictionary]=[]
 var pointer:=Vector2.ZERO
 var previous_state:=""
@@ -35,11 +38,14 @@ var exiting:=false
 
 func _ready() -> void:
 	scale=Vector2(2,2)
+	add_child(rig)
 	get_tree().auto_accept_quit=false
 	Input.use_accumulated_input=false
 	Input.emulate_mouse_from_touch=false
+	images.skiff=preload("res://art/skiff.svg")
+	images.shell=preload("res://art/shell.svg")
 	for file in ResourceLoader.list_directory("res://art"):
-		if file.ends_with(".png"):
+		if file.ends_with(".png") and file not in ["plate.png","machined.png","vapour.png","scorch.png"]:
 			images[file.get_basename()]=load("res://art/"+file)
 	for file in ResourceLoader.list_directory("res://audio"):
 		if file.ends_with(".wav"):
@@ -76,9 +82,15 @@ func _ready() -> void:
 		muted=progress.get_value("audio","muted",false)
 		game.offset_ms=progress.get_value("audio","offset",0)
 		cap=progress.get_value("video","limit",0)
+		vsync=progress.get_value("video","vsync",false)
+		rig.simple=progress.get_value("video","reduced",false)
 		show_fps=progress.get_value("video","counter",false)
-	Engine.max_fps=cap
+	apply_frame_settings()
 	previous_state=game.state
+
+func apply_frame_settings() -> void:
+	Engine.max_fps=cap
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 
 func save() -> void:
 	if benchmark or screen_dir!="": return
@@ -87,7 +99,9 @@ func save() -> void:
 	progress.set_value("audio","muted",muted)
 	progress.set_value("audio","offset",game.offset_ms)
 	progress.set_value("video","counter",show_fps)
+	progress.set_value("video","reduced",rig.simple)
 	progress.set_value("video","limit",cap)
+	progress.set_value("video","vsync",vsync)
 	progress.save("user://sixtrack.cfg")
 
 func play_voice(key: String) -> void:
@@ -107,14 +121,28 @@ func consume() -> void:
 			play_voice(event.audio)
 			continue
 		if event.kind=="mark":
-			marks.append(event.pos)
-			if marks.size()>85: marks.pop_front()
+			destroy(event.pos,event.data)
+			continue
+		if event.kind=="muzzle":
+			discharge(event.pos,event.color,event.data)
 			continue
 		if event.kind=="spark":
-			for j in int(event.data):
-				var v:=Vector2.from_angle(view_rng.randf()*TAU)*view_rng.randf_range(40,190)
-				fx.append({"kind":"chip","pos":event.pos,"color":event.color,"velocity":v,"start":now,"ttl":view_rng.randf_range(.14,.43)})
+			var many:=int(event.data)
+			rig.shower(now,event.pos,event.color,many*2,Vector2.ZERO,530 if many>50 else 280)
+			if many>=8: rig.light(now,event.pos,event.color,1.35 if many<50 else 2.7,46 if many<50 else 126)
 			continue
+		if event.kind=="recover":
+			rig.light(now,event.pos,event.color,1.6,32)
+			rig.shower(now,event.pos,event.color,28,-game.dash_dir,280)
+			visual("flare",event.pos,event.color,.22,27)
+			continue
+		if event.kind=="launch":
+			rig.shower(now,event.pos,Sim.ACID,31,-event.data,245)
+			rig.light(now,event.pos,Sim.ACID,1.4,42)
+			visual("jet",event.pos,Sim.ACID,.34,event.data)
+			continue
+		if event.kind=="pulse":
+			for j in 14: rig.shower(now,Vector2(25+58*j,event.pos.y),Sim.PINK,9)
 		event.start=now
 		event.ttl=.55 if event.kind=="text" else (.16 if event.kind=="ghost" else .28)
 		fx.append(event)
@@ -130,9 +158,46 @@ func consume() -> void:
 		previous_state=game.state
 		buttons.clear()
 
+func visual(kind: String, at: Vector2, color: Color, life: float, data: Variant=null) -> void:
+	fx.append({"kind":kind,"pos":at,"color":color,"ttl":life,"start":now,"data":data})
+
+func discharge(at: Vector2, col: Color, payload: Dictionary) -> void:
+	var dir:=at.direction_to(payload.tips[0])
+	var tip:=at if payload.echo else at+dir*25
+	var scale_factor:=1.4 if payload.kind==2 else 1.
+	if payload.perfect: scale_factor*=1.22
+	if not payload.echo:
+		camera_kick=-dir*scale_factor*2.4
+		visual("brass",at+dir*13,Sim.GOLD,.72,dir.orthogonal()*view_rng.randf_range(48,105)-dir*36.)
+	rig.light(now,tip,col,1.6*scale_factor,41)
+	rig.shower(now,tip,col,16,dir,400)
+	visual("flare",tip,col,.17,32*scale_factor)
+	for end in payload.tips:
+		var axis:=at.direction_to(end)
+		rig.light(now,end,col,.98,27)
+		rig.shower(now,end,col,22,-axis if payload.kind!=1 else axis,310)
+		visual("flare",end,col,.2,24)
+		visual("smoke",end,col,1.05,view_rng.randf_range(-1.,1.))
+
+func destroy(at: Vector2, radius: float) -> void:
+	var size:=clampf(radius,11.,35.)
+	var twist:=view_rng.randf()*TAU
+	rig.marks.append({"pos":at,"radius":size,"angle":twist,"start":now})
+	if rig.marks.size()>65: rig.marks.pop_front()
+	rig.light(now,at,Color("ff7147"),1.9,43.)
+	rig.shower(now,at,Color("ff872b"),21,Vector2.ZERO,460)
+	visual("flare",at,Color("ff7550"),.19,size*2.8)
+	visual("smoke",at,Sim.PINK,1.3,view_rng.randf_range(-1.,1.))
+	rig.shock=Vector3(at.x,at.y,now)
+	if not rig.simple:
+		for i in 7:
+			var v:=Vector2.from_angle(twist+i*.89)*view_rng.randf_range(43.,162.)
+			visual("chunk",at,Sim.PINK,view_rng.randf_range(.42,.95),v)
+
 func reset_effects() -> void:
+	rig.reset()
+	camera_kick=Vector2.ZERO
 	fx.clear()
-	marks.clear()
 	finger=-1
 
 func action(key: String) -> void:
@@ -161,8 +226,15 @@ func action(key: String) -> void:
 		"screen":
 			var win:=get_window()
 			win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		"effects":
+			rig.simple=not rig.simple
+			save()
 		"fps":
 			show_fps=not show_fps
+			save()
+		"vsync":
+			vsync=not vsync
+			apply_frame_settings()
 			save()
 		"limit":
 			cap=FPS_OPTIONS[(FPS_OPTIONS.find(cap)+1)%FPS_OPTIONS.size()]
@@ -187,6 +259,8 @@ func key_press(k: Key) -> void:
 		KEY_G, KEY_F11: action("screen")
 		KEY_F3: action("fps")
 		KEY_F4: action("limit")
+		KEY_F5: action("vsync")
+		KEY_F6: action("effects")
 		KEY_BRACKETLEFT: action("earlier")
 		KEY_BRACKETRIGHT: action("later")
 		KEY_P,KEY_ESCAPE:
@@ -288,10 +362,16 @@ func _physics_process(_delta: float) -> void:
 func _process(dt: float) -> void:
 	if exiting: return
 	if game.state!="paused":
-		now+=dt
-		alpha=Engine.get_physics_interpolation_fraction()
+		if screen_dir=="": now+=dt
+		camera_kick*=exp(-26.*dt) if screen_dir=="" else 0.
+		last_shake=Vector2(sin(now*181.),cos(now*136.))*.44*game.shake+camera_kick
+		alpha=Engine.get_physics_interpolation_fraction() if screen_dir=="" else 1.
 		for i in range(fx.size()-1,-1,-1):
 			if now-fx[i].start>fx[i].ttl: fx.remove_at(i)
+	rig.visible=game.state not in ["home","guide"]
+	rig.sparks.visible=game.state in ["play","burst"]
+	if rig.visible:
+		rig.illuminate(game,now,alpha,OFFSET+(Vector2.ZERO if rig.simple else last_shake))
 	var wanted:=Input.MOUSE_MODE_HIDDEN if game.state=="play" and hovered()=="" else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode!=wanted: Input.mouse_mode=wanted
 	queue_redraw()
@@ -309,14 +389,73 @@ func _process(dt: float) -> void:
 			print("BENCH %s %s %.1f FPS, median %.3f ms, p99 %.3f ms, %d trails, %d enemies" % [RenderingServer.get_video_adapter_name(),get_window().size,bench_frames*1e6/(us-bench_start),bench_times[bench_frames/2]/1000.0,bench_times[int(bench_frames*.99)]/1000.0,game.trails.size(),game.mobs.size()])
 			shutdown()
 
+func capture_moment(key: String) -> void:
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(screen_dir+"/"+key+".png")
+
 func capture_screens() -> void:
+	muted=true
+	await capture_moment("reference")
+	view_rng.seed=67
+	rig.rand.seed=79
+	game.mobs.clear()
+	game.events.clear()
+	for pair in [[110,115],[213,185],[275,320],[671,318],[690,100],[537,204],[585,330],[57,298],[245,82],[445,87],[303,183]]:
+		game.spawn(Vector2(pair[0],pair[1]),"bug")
+	game.spawn(Vector2(181,271),"gun")
+	game.spawn(Vector2(634,187),"tank")
+	game.spawn(Vector2(476,289),"dart")
+	game.trails.clear()
+	game.trails.append(Sim.Trail.new(Vector2(99,317),Vector2(1,-.38),0,2,0,true))
+	game.trails.append(Sim.Trail.new(Vector2(362,86),Vector2(.32,1),1,5,1))
+	game.trails.append(Sim.Trail.new(Vector2(701,303),Vector2(-.62,-1),2,10,2))
+	game.trails.append(Sim.Trail.new(Vector2(117,92),Vector2(1,.44),3,11,0))
+	game.aim=Vector2(575,200)
+	game.selected=0
+	game.frame=1198
+	game.step=79
+	game.strike(game.trails[0],true)
+	game.fire()
+	consume()
+	for i in 8: game.tick()
+	consume()
+	now+=.092
+	await capture_moment("impact")
+	rig.simple=true
+	await capture_moment("reduced")
+	rig.simple=false
+	for i in 16: game.tick()
+	consume()
+	now+=.118
+	await capture_moment("after")
+	game.dash()
+	for i in 13:
+		game.tick()
+		consume()
+		now+=Sim.DT
+	await capture_moment("rush")
+	reset_effects()
+	game.wave=3
+	game.start_room()
+	game.cue_time=0
+	for i in 410:
+		game.tick()
+		game.events.clear()
+	await capture_moment("boss")
+	reset_effects()
+	game.start("classic",7)
+	game.cue_time=0
+	game.trails[0].flash=.125
 	for screen in ["play","home","draft","guided","paused","guide"]:
 		if screen=="draft": game.draft()
 		elif screen=="guided": game.start("guided",7)
+		elif screen=="paused":
+			game.start("classic",7)
+			game.build.assign(["heavy","stride","double","auto"])
+			game.state="paused"
 		else: game.state=screen
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(screen_dir+"/"+screen+".png")
+		await capture_moment(screen)
 	shutdown()
 
 func shutdown() -> void:

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="-14 -14 28 28">
+<defs>
+ <linearGradient id="red" x1="10%" y1="0%" x2="50%" y2="100%"><stop stop-color="#ffb99d"/><stop offset=".16" stop-color="#ff4b61"/><stop offset=".52" stop-color="#ff144b"/><stop offset=".81" stop-color="#b10440"/><stop offset="1" stop-color="#540a26"/></linearGradient>
+ <linearGradient id="face" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#080e18"/><stop offset=".58" stop-color="#441332"/><stop offset="1" stop-color="#ff4931"/></linearGradient>
+</defs>
+<path d="M-12 0L-7 -9L4 -11L11 -5L10 5L4 11L-7 9Z" fill="url(#red)" stroke="#210b19" stroke-width="1.1"/>
+<path d="M-10 0L-5 -6L5 -7L9 0L5 7L-5 6Z" fill="url(#face)"/>
+<path d="M-10 0L-5 -4L-1 0L-5 4Z" fill="url(#red)"/>
+<path d="M-6 -8L1 -10L4 -10L-3 -6ZM-6 8L1 10L4 10L-3 6Z" fill="#ff8793"/>
+<path d="M-2 -6L4 -7L8 0L4 7L-2 6L2 0Z" fill="#ec153d"/>
+<path d="M2 -4L6 -2V2L2 4L3 0Z" fill="#fff5cf"/>
+<path d="M-10 -3L-8 0L-10 3" stroke="#ffb167" stroke-width="1.25" fill="none"/>
+</svg>

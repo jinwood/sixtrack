@@ -49,7 +49,7 @@ func title() -> void:
 	if completed: button("classic",Rect2(54,387,193,29),"QUICK START  /  SIX ROUNDS")
 	text("PERSONAL BEST",43,490,10,GREY)
 	text("%06d"%record,145,490,13)
-	text("ST–06   /   VOL. 03     NATIVE",799,490,10,GREY,RIGHT)
+	text("ST–06   /   VOL. 04     NATIVE",799,490,10,GREY,RIGHT)
 
 func heading(top: String, big: String, y: float) -> void:
 	text(top,420,y,11,LIME,MID)
@@ -104,7 +104,7 @@ func guide() -> void:
 		text(keys[i],x+13,171,10,LIME)
 		text(titles[i],x+13,194,17,PAPER,LEFT,true)
 		wrap_line(help_text[i],x+13,218,186,10)
-	text("F  nearest target    P  pause    M  sound    G  fullscreen    F3  FPS    F4  limit",420,323,10,GREY,MID)
+	text("F  nearest target    P  pause    M  sound    G  fullscreen    F3  FPS    F4  limit    F5  VSync    F6  FX",420,323,10,GREY,MID)
 	button("guided",Rect2(323,356,194,40),"SOUNDCHECK",true,LIME)
 	button("home",Rect2(323,404,194,32),"MAIN MENU")
 
@@ -115,13 +115,15 @@ func pause_menu() -> void:
 	text("ON BEAT   %d / %d      +1 DAMAGE ON THE SHOT AND ITS REPEATS"%[g.perfects,g.attempts],420,173,10,LIME,MID)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
-		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,202+i*24,10,Color(m.color))
-		text(m.description,245,202+i*24,10,GREY)
-	button("limit",Rect2(132,313,159,29),"F4  "+("UNCAPPED" if not cap else "%d FPS"%cap))
-	button("fps",Rect2(300,313,141,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
-	button("earlier",Rect2(461,313,30,29),"-")
-	text("BEAT OFFSET  %+d ms"%g.offset_ms,583,328,11,PAPER,MID)
-	button("later",Rect2(674,313,30,29),"+")
+		text(("RELIC / " if m.relic else "")+m.title.to_upper(),88,197+i*19,10,Color(m.color))
+		text(m.description,245,197+i*19,10,GREY)
+	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
+	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
+	button("vsync",Rect2(416,273,141,29),"F5  VSYNC "+("ON" if vsync else "OFF"),false,LIME if vsync else PAPER)
+	button("effects",Rect2(564,273,166,29),"F6  EFFECTS "+("REDUCED" if rig.simple else "FULL"))
+	button("earlier",Rect2(298,313,30,29),"-")
+	text("BEAT OFFSET  %+d ms"%g.offset_ms,420,328,11,PAPER,MID)
+	button("later",Rect2(512,313,30,29),"+")
 	text("Increase beat offset if your audio arrives late.",420,359,10,GREY,MID)
 	button("pause",Rect2(323,384,194,40),"RESUME",true,LIME)
 	button("home",Rect2(323,432,194,32),"MAIN MENU")

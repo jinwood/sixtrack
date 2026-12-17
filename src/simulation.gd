@@ -322,7 +322,7 @@ func hit(m: Actor, amount: int, echo: bool) -> void:
 	score+=points
 	shake=maxf(shake,1.5)
 	effect("text",m.pos+Vector2.UP*12,ICE if echo else Color.WHITE,"+%d"%points)
-	effect("mark",m.pos,PINK)
+	effect("mark",m.pos,PINK,m.radius)
 
 func blast(at: Vector2, radius: float, echo: bool) -> void:
 	effect("ring",at,GOLD,radius)
@@ -362,7 +362,7 @@ func ray(l: Trail, echo: bool, extra := false) -> void:
 func strike(l: Trail, echo: bool) -> void:
 	l.flash=.18
 	sound("shot%d%d%d"%[l.slot,l.ammo,int(echo)])
-	effect("spark",l.ends[0],COLORS[l.ammo],6)
+	effect("muzzle",l.origin,COLORS[l.ammo],{"tips":l.ends,"echo":echo,"kind":l.ammo,"perfect":l.synced})
 	ray(l,echo)
 	if not echo: return
 	if lesson=="loop":
@@ -429,6 +429,7 @@ func dash() -> void:
 	cooldown=.31 if "cut" in build else .52
 	invulnerable=maxf(invulnerable,.27)
 	dash_id+=1
+	effect("launch",pos,ACID,dash_dir)
 	sound("dash")
 
 func move() -> void:
@@ -444,7 +445,7 @@ func move() -> void:
 			trails.remove_at(i)
 			reclaims+=1
 			dry=0
-			effect("spark",pos,COLORS[l.ammo],9)
+			effect("recover",pos,COLORS[l.ammo],l.origin)
 			sound("collect%d"%l.slot)
 			if "nova" in build: blast(pos,70,false)
 		if "cut" in build:
