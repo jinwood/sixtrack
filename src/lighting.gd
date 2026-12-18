@@ -6,10 +6,13 @@ const FLASH_GAIN := .84
 const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ffbd50"),Color("ff753e")]
 const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("9d55ff"),Color("ed2047")]
 var turbine:=Sprite2D.new()
+var reflections: Array[Sprite2D]=[]
 var reactor:=ShaderMaterial.new()
 var floor_plane:=Sprite2D.new()
 var sparks:=MultiMeshInstance2D.new()
 var surface:=ShaderMaterial.new()
+var lane_material:=ShaderMaterial.new()
+var strips: Array[ColorRect]=[]
 var stream:=ShaderMaterial.new()
 var slots:=MultiMesh.new()
 var index:=0
@@ -35,6 +38,7 @@ func _ready() -> void:
 	z_index=-2
 	floor_plane.z_index=-1
 	add_child(floor_plane)
+	lane_material.shader=preload("res://shaders/lanes.gdshader")
 	reactor.shader=preload("res://shaders/motor.gdshader")
 	reactor.set_shader_parameter("flow_tex",preload("res://art/vapour.png"))
 	turbine.texture=preload("res://art/halo.png")
@@ -44,8 +48,14 @@ func _ready() -> void:
 	turbine.z_index=1
 	turbine.show_behind_parent=false
 	add_child(turbine)
-	paths.resize(18)
-	rays.resize(18)
+	for i in 2:
+		var copy:=turbine.duplicate() as Sprite2D
+		copy.material=reactor
+		add_child(copy)
+		reflections.append(copy)
+	move_child(turbine,-1)
+	paths.resize(Sim.MAX_ROUNDS*Sim.Pulse.MAX_PATHS)
+	rays.resize(Sim.MAX_ROUNDS*Sim.Pulse.MAX_PATHS)
 	pops.resize(6)
 	tints.resize(6)
 	var chip:=QuadMesh.new()
@@ -93,13 +103,35 @@ func light(t: float, at: Vector2, color: Color, energy: float, radius: float) ->
 	lights.push_front({"pos":at,"start":t,"col":color,"power":energy,"width":1./(radius*radius)})
 	if lights.size()>6: lights.pop_back()
 
+func update_lanes(g: Sim) -> void:
+	var lanes:=g.encounter.lanes
+	var count:=lanes.size() if turbine.visible else 0
+	while strips.size()<count:
+		var strip:=ColorRect.new()
+		strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		strip.material=lane_material
+		add_child(strip)
+		strips.append(strip)
+	for i in strips.size():
+		strips[i].visible=i<count
+		if i<count:
+			strips[i].position=lanes[i].position
+			strips[i].size=lanes[i].size
+	if count==0: return
+	# The whole bank fires together. Freeze the countdown with the simulation.
+	var left:=g.encounter.lane_hit-g.frame
+	lane_material.set_shader_parameter("lane_size",lanes[0].size)
+	lane_material.set_shader_parameter("charge",1.-clampf(float(left)/Sim.WARNING_TICKS,0.,1.))
+	lane_material.set_shader_parameter("impact",1.+float(left)/Sim.STEP if left<=0 else 0.)
+	lane_material.set_shader_parameter("reduced",simple)
+
 func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	if not visible: return
 	position=origin
 	age_clock=t
 	if marks.size() and t-marks.back().start<1.7: queue_redraw()
 	var power:=.36 if simple else 1.
-	var timeline:=g.seconds+fraction*Sim.DT
+	var timeline:=g.song_seconds+fraction*Sim.DT
 	var peak:=power*FLASH_GAIN
 	var percussion:=exp(-fposmod(timeline,.5)*10.)*peak
 	surface.set_shader_parameter("clock",timeline)
@@ -119,25 +151,35 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	surface.set_shader_parameter("facing",g.pos.direction_to(g.aim))
 	var core:=Vector3.ZERO
 	turbine.visible=g.boss!=null and g.boss.hp>0
+	update_lanes(g)
+	var prism:=g.encounter
+	for i in reflections.size():
+		var copy:=reflections[i]
+		copy.visible=turbine.visible and not prism.reflections.is_empty()
+		if copy.visible:
+			copy.position=prism.reflections[i]
+			copy.modulate.a=.85*smoothstep(0.,.5,prism.separation)
 	if turbine.visible:
 		var b:=g.boss
 		turbine.position=b.old.lerp(b.pos,fraction)
 		reactor.set_shader_parameter("clock",timeline)
+		reactor.set_shader_parameter("volley_phase",g.volley_phase())
 		reactor.set_shader_parameter("genre",g.level)
 		reactor.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
 		reactor.set_shader_parameter("rage",1. if g.raging() else 0.)
 		reactor.set_shader_parameter("strength",peak)
 		reactor.set_shader_parameter("look",b.pos.direction_to(g.pos))
-		reactor.set_shader_parameter("flash",clampf(b.flash*9.,0.,1.)*peak)
+		var hit:=b.flash/Sim.PRISM_HIT_TIME if g.level==Sim.TRANCE else b.flash*9.
+		reactor.set_shader_parameter("flash",clampf(hit,0.,1.))
 		core=Vector3(turbine.position.x,turbine.position.y,1. if g.raging() else .15)
 	surface.set_shader_parameter("core",core)
 	surface.set_shader_parameter("danger",g.warning)
 	var ray_count:=0
 	for l in g.trails:
-		var col: Color=Sim.COLORS[l.ammo]
-		var flash:=l.flash/.18
-		var gain:=.59 if l.ammo==1 else 1.
-		for tip in l.ends:
+		var col: Color=l.pattern.tint
+		var flash:=0. if l.pattern.discs else l.flash/.18
+		var gain:=1./sqrt(l.ends.size())
+		for tip in (l.impacts if flash>0 and not l.impacts.is_empty() else l.ends):
 			paths[ray_count]=Vector4(l.origin.x,l.origin.y,tip.x,tip.y)
 			rays[ray_count]=Vector4(col.r*gain,col.g*gain,col.b*gain,flash*flash*peak)
 			ray_count+=1

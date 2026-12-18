@@ -1,102 +1,174 @@
 {
   "mods": {
     "auto": {
-      "title": "Full auto",
-      "description": "Hold to keep firing. Only the first shot in each burst can earn the beat bonus.",
+      "title": "Latch",
+      "description": "The needle sticks.",
       "color": "#58efff",
       "relic": false
     },
     "stride": {
-      "title": "Light feet",
-      "description": "Move 22% faster and dash 20% farther.",
+      "title": "Glide",
+      "description": "Barely a footprint.",
       "color": "#dcff43",
       "relic": false
     },
     "magnet": {
-      "title": "Wide catch",
-      "description": "Double the distance at which dashing picks up a trail.",
+      "title": "Hook",
+      "description": "Even a near miss bites.",
       "color": "#b296ff",
       "relic": false
     },
     "drop": {
-      "title": "Bass drop",
-      "description": "On-beat shots damage nearby enemies and clear incoming bullets around you.",
+      "title": "Bass Drop",
+      "description": "The floor gives way.",
       "color": "#ffb347",
       "relic": true
     },
     "double": {
-      "title": "Double time",
-      "description": "Every trail fires twice per bar, one second apart.",
+      "title": "Double Time",
+      "description": "A ghost in the offbeat.",
       "color": "#58efff",
       "relic": true
     },
     "gravity": {
       "title": "Gravity",
-      "description": "Trails pull nearby enemies into the firing line before each repeat.",
+      "description": "The groove runs deep.",
       "color": "#b296ff",
       "relic": true
     },
     "nova": {
       "title": "Backlash",
-      "description": "Reclaim a round to blast nearby enemies and erase incoming shots.",
+      "description": "It hates coming home.",
       "color": "#ffb347",
       "relic": true
     },
     "spread": {
       "title": "Fracture",
-      "description": "Repeats add two piercing side beams that deal one damage each.",
+      "description": "The echo has teeth.",
       "color": "#58efff",
       "relic": true
     },
     "cut": {
-      "title": "Razor dash",
-      "description": "Dash through enemies to damage them. Dash cooldown drops by 40%.",
+      "title": "Razor",
+      "description": "Mind the passing edge.",
       "color": "#dcff43",
       "relic": false
     },
     "arc": {
-      "title": "Chain signal",
-      "description": "Each hit arcs to another nearby target for one damage.",
+      "title": "Relay",
+      "description": "Bad news travels.",
       "color": "#b296ff",
       "relic": true
     },
     "heavy": {
       "title": "Overdrive",
-      "description": "Repeats gain a wider beam and deal one extra damage.",
+      "description": "Louder the second time.",
       "color": "#ffb347",
       "relic": false
     },
     "armor": {
-      "title": "Reinforced",
-      "description": "Gain two max HP and repair three extra HP immediately.",
+      "title": "Shell",
+      "description": "A coat of borrowed steel.",
       "color": "#dcff43",
       "relic": false
     },
     "cross": {
       "title": "Crossfire",
-      "description": "At each crossing, repeating trails trigger a damaging explosion.",
+      "description": "Where the wires touch.",
       "color": "#ff4766",
       "relic": true
+    },
+    "reach": {
+      "title": "Stretch",
+      "description": "The gap looks smaller.",
+      "color": "#dcff43",
+      "relic": false
+    },
+    "reset": {
+      "title": "Rewind",
+      "description": "Ready for another take?",
+      "color": "#58efff",
+      "relic": false
+    },
+    "pickup": {
+      "title": "Antenna",
+      "description": "Faint notes come through.",
+      "color": "#60ffb1",
+      "relic": false
+    },
+    "sustain": {
+      "title": "Sustain",
+      "description": "The last note lingers.",
+      "color": "#60ffb1",
+      "relic": false
+    },
+    "slow": {
+      "title": "Drag",
+      "description": "The crowd wades in tar.",
+      "color": "#b296ff",
+      "relic": false
+    },
+    "tap": {
+      "title": "Tap",
+      "description": "A little of theirs.",
+      "color": "#60ffb1",
+      "relic": false
+    },
+    "stable": {
+      "title": "Anchor",
+      "description": "The deck holds firm.",
+      "color": "#58efff",
+      "relic": false
+    },
+    "battery": {
+      "title": "Capacitor",
+      "description": "A storm in a jar.",
+      "color": "#ffb347",
+      "relic": false
+    },
+    "bore": {
+      "title": "Aperture",
+      "description": "Let more light in.",
+      "color": "#b296ff",
+      "relic": false
+    },
+    "lead": {
+      "title": "Lead In",
+      "description": "A full house. A big hello.",
+      "color": "#ffb347",
+      "relic": false
     }
   },
-  "ammo": [
-    {
-      "name": "Pulse",
-      "color": "#58efff",
-      "delay": 0.112,
-      "info": "Pierces every target"
+  "modules": {
+    "fork": {
+      "title": "Fork",
+      "description": "The road disagrees.",
+      "color": "#58efff"
     },
-    {
-      "name": "Scatter",
-      "color": "#b296ff",
-      "delay": 0.225,
-      "info": "Three short beams"
+    "press": {
+      "title": "Press",
+      "description": "All that heat, so close.",
+      "color": "#ffb347"
     },
-    {
-      "name": "Slug",
-      "color": "#ffb347",
-      "delay": 0.36,
-      "info": "Hits the first target for 3"
+    "rail": {
+      "title": "Rail",
+      "description": "No stops on this line.",
+      "color": "#8fb8ff"
+    },
+    "rattle": {
+      "title": "Rattle",
+      "description": "A loose screw in the drum.",
+      "color": "#dcff43"
+    },
+    "vinyl": {
+      "title": "Vinyl",
+      "description": "Watch the rim.",
+      "color": "#60ffb1"
+    },
+    "buckshot": {
+      "title": "Buckshot",
+      "description": "A fistful of thunder.",
+      "color": "#b296ff"
     }
-  ]
+  }
 }

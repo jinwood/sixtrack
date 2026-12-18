@@ -37,9 +37,9 @@ func follow(g: Sim, muted: bool) -> void:
 			var stream: AudioStreamOggVorbis=load("res://audio/score/%d_%d.ogg"%[level,i])
 			stream.loop=true
 			parts[i].stream=stream
-	var cursor:=fmod(g.seconds,LOOP_SECONDS)
+	var cursor:=fmod(g.song_seconds,LOOP_SECONDS)
 	# Recover together after a stall. Ordinary audio buffer jitter needs no seek.
-	if not restart and g.frame%Sim.BAR==0 and g.frame!=last_frame:
+	if not restart and g.song_frame%Sim.BAR==0 and g.frame!=last_frame:
 		var elapsed:=parts[0].get_playback_position()+AudioServer.get_time_since_last_mix()
 		restart=absf(wrapf(elapsed-cursor,-LOOP_SECONDS*.5,LOOP_SECONDS*.5))>.07
 	for i in parts.size():

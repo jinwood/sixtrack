@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 // Conductor. The outer ports align with the next volley as the ring locks.
 uniform float clock;
+uniform float volley_phase;
 uniform int genre;
 uniform vec3 accent;
 uniform float strength;
@@ -9,6 +10,11 @@ uniform float rage;
 uniform float flash;
 uniform vec2 look;
 uniform sampler2D flow_tex : repeat_enable, filter_linear;
+varying float opacity;
+
+void vertex(){
+	opacity=COLOR.a;
+}
 
 float band(float d,float w) { return 1.-smoothstep(w-.32,w+.32,abs(d)); }
 float bloom(float v){return 1./(1.+v*v);}
@@ -24,13 +30,10 @@ void fragment(){
 	vec2 n=p/max(.01,d);
 	float a=atan(p.y,p.x+.0001)/6.283185307;
 	float tick=mod(clock,.5);
-	float phase=mod(clock,2.);
+	float phase=volley_phase*2.;
 	float kick=exp(-tick*12.)*strength;
-	if(genre==2) phase=mod(clock+.25,.5)*4.;
-	if(genre==3) phase=mod(clock,.5)*4.;
-	if(genre==4) phase=mod(clock,.5)*4.;
-	if(genre==5) phase=mod(clock+1.,2.);
-	if(genre==6) phase=mod(clock,1.)*2.;
+	// Reflections share the clock and material, but never react to damage.
+	float hit=opacity<1. ? 0. : flash;
 	float lock=smoothstep(1.24,1.96,phase);
 	float throb=.5+.5*sin(clock*8.);
 	float recoil=exp(-phase*14.)*strength;
@@ -106,7 +109,7 @@ void fragment(){
 		float prism=cell(key,6.)*1.0472;
 		float x=d*cos(prism);
 		float y=d*sin(prism);
-		float tip=58.+5.*recoil;
+		float tip=58.+5.*recoil-6.*hit*hit*strength;
 		float edge=max(max(x-39.-(tip-39.)+y*1.87,31.-x+y*.62),y-10.);
 		if(edge<.4){
 			alpha=1.;
@@ -114,7 +117,15 @@ void fragment(){
 			glow=amber*(band(edge,.92)+.44*band(y,.55)+.23);
 			glow+=vec3(.42,.08,.93)*step(y,6.)*step(x,48.);
 		}
-		if(eye<8.) glow=amber*band(eye*cos(cell((atan(w.y,w.x+.001)/6.28318+.25),3.)*2.0944)-3.4,.81);
+		if(eye<8.){
+			float facet=eye*cos(cell((atan(w.y,w.x+.001)/6.28318+.25),3.)*2.0944);
+			glow=amber*band(facet-3.4,.81);
+			// Only the real crystal catches the light inside its triangular face.
+			if(opacity>=1.){
+				float glint=(.42+.16*kick)*(1.-smoothstep(1.6,3.6,facet));
+				glow+=vec3(1.,.84,.63)*glint;
+			}
+		}
 	} else if(genre==3){
 		float note=mod(floor(key*21.+.5),7.);
 		float black=step(.5,note)*step(.5,abs(note-3.))*step(cell(key,21.),.29);
@@ -189,5 +200,14 @@ void fragment(){
 	if(genre>1) ember=0.;
 	tint+=amber*(.42+lock)*ember;
 	alpha=max(alpha,max(outer,ember*.76));
-	COLOR=vec4(mix(tint,vec3(1.,.98,.8),flash),alpha);
+	if(genre==2 && hit>0.){
+		// Sweep from the eye to the crystal tips, confined to the boss surface.
+		float wave=1.-smoothstep(3.,18.,abs(d-74.*(1.-hit)));
+		float heat=min(1.,.48*hit+.85*wave)*strength*alpha;
+		tint=mix(tint,vec3(1.,.66,.24),heat);
+		tint+=vec3(.4,.42,.48)*wave*heat;
+	} else {
+		tint=mix(tint,vec3(1.,.98,.8),hit*strength);
+	}
+	COLOR=vec4(tint,alpha*opacity);
 }
