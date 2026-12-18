@@ -116,6 +116,15 @@ func play_voice(key: String) -> void:
 	if not music.has(key): return
 	var a:=voices[voice_index]
 	voice_index=(voice_index+1)%voices.size()
+	a.volume_db=-3.
+	if game.level==Sim.DUBSTEP and key.begins_with("beat"):
+		# Keep all four scoring kicks, but leave the backbeat to the half-time snare.
+		var step:=int(key.get_slice("_",2))
+		if step in [4,12]:
+			key="kick"
+			a.volume_db-=6.
+		elif step%4!=0:
+			a.volume_db-=12.
 	a.stream=music[key]
 	a.play()
 

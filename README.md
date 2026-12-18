@@ -92,9 +92,9 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 **Before launch**, revise the placeholder soundtrack across all six levels.
 
-All six tracks use the opening synth samples, kick, bass pattern and eight-bar harmony. Levels 2–6 add quieter variations stored in audio/score/. Prism has reverse bass and a filtered pulse. Blue Note uses clocked triangles and steel hits. Shredder doubles the bass with short muted fifths. Aftershock adds a half-time snare and moving bass tone. The Maestro adds bowed octaves, strings and plucked echoes.
+All six tracks use the opening synth samples, kick and eight-bar harmony. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Blue Note uses clocked triangles and steel hits. Shredder doubles the bass with short muted fifths. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
 
-Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the accents and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3 and build/Blue-Note.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
+Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3, build/Blue-Note.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 

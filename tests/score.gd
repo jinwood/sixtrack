@@ -51,6 +51,15 @@ func verify() -> void:
 		for frame in samples: peak=maxf(peak,absf(frame.x))
 		print("Track %d  mixer peak %.3f"%[level,peak])
 		check(peak>.01 and peak<1.,"audible track %d"%level)
+		if level==scene.Sim.DUBSTEP:
+			for step in [0,4,8,12]:
+				var voice=scene.voices[scene.voice_index]
+				var key:="beat2_0_%d"%step
+				scene.play_voice(key)
+				var light: bool=step in [4,12]
+				check(voice.stream==scene.music["kick" if light else key],"Aftershock kick selection")
+				check(is_equal_approx(voice.volume_db,-9. if light else -3.),"half-time kick balance")
+				voice.stop()
 		scene.action("mix1")
 		await create_timer(.09).timeout
 		check(scene.game.arrangement==1,"preview density")
