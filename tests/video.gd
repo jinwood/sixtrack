@@ -29,6 +29,40 @@ func prism_pixels(scene: Main) -> Array:
 		samples.append(image.get_region(Rect2i(center-Vector2i(24,24),Vector2i(48,48))).get_data())
 	return samples
 
+func combat_pixels(scene: Main) -> Array:
+	scene.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var image:=root.get_texture().get_image()
+	var samples: Array=[]
+	var player:=scene.game.pos+scene.OFFSET
+	# Sample the meter, arena edge, damage label and ship on the same frame.
+	for region: Rect2 in [Rect2(20,8,110,36),Rect2(300,50,60,3),
+			Rect2(player-Vector2(24,54),Vector2(48,16)),Rect2(player-Vector2.ONE*24,Vector2.ONE*48)]:
+		var rect:=scene.get_viewport_transform()*scene.global_transform*region
+		samples.append(image.get_region(Rect2i(rect)).get_data())
+	return samples
+
+func check_damage(scene: Main) -> void:
+	scene.set_process(false)
+	scene.set_physics_process(false)
+	scene.reset_effects()
+	var g:=scene.game
+	for reduced in [false,true]:
+		scene.rig.simple=reduced
+		g.start("classic",123)
+		scene._process(0.)
+		var before:=await combat_pixels(scene)
+		g.cooldown=g.dash_cooldown()*.5
+		check(before==await combat_pixels(scene),"dash recharge leaves the ship and HUD unchanged")
+		g.injure()
+		var after:=await combat_pixels(scene)
+		check(before[0]!=after[0],"health meter reacts to damage")
+		check(before[1]!=after[1] and before[2]!=after[2],"hit is visible at the edge and beside the ship")
+		g.hurt=0.
+		g.invulnerable=0.
+		var settled:=await combat_pixels(scene)
+		check(before[0]!=settled[0] and before.slice(1)==settled.slice(1),"only the missing HP persists")
+
 func check_lanes(scene: Main) -> void:
 	scene.set_physics_process(false)
 	scene.action("boss3")
@@ -306,6 +340,7 @@ func verify() -> void:
 	check_lanes(scene)
 	await check_maestro(scene)
 	await check_cards(scene)
+	await check_damage(scene)
 	scene.free()
 	# Allow the dummy mixer to release the looping streams before shutdown.
 	await create_timer(.2).timeout

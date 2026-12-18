@@ -98,6 +98,11 @@ func paint_arrival(m: Sim.Actor, off: Vector2, progress: float) -> void:
 	if m.kind!="boss":
 		dot(at,r,Color(INK,.72))
 		ring(at,r,Color(tint,.44),1.)
+		if game.frame>=m.arrives_at:
+			# A closed but occupied marker is still harmless and untargetable.
+			for side in [-1,1]:
+				box(at.x+side*3-1.5,at.y-5,3,10,tint)
+			return
 		ring(at,r,tint,2.,progress)
 		if not rig.simple:
 			image("halo",at,r*2.,Color(tint,.35+.3*lock))
@@ -339,9 +344,7 @@ func paint_player(at: Vector2, off: Vector2) -> void:
 	image("halo",at+Vector2.DOWN*5.,34,Color.BLACK)
 	image("halo",at,40,Color(LIME,.19))
 	if not rig.simple: paint_wake(at,off)
-	ring(at,21,INK,2.6)
-	ring(at,21,LIME,1.5,1-maxf(0,g.cooldown)/g.dash_cooldown())
-	if g.invulnerable>0 and not benchmark: ring(at,24,BLUE if g.dash_left>0 else RED,1.6)
+	if g.invulnerable>0 and not benchmark: ring(at,24,RED if g.hurt>0 else BLUE,1.6)
 	if "pickup" in g.build:
 		for orb in g.orbs:
 			if at.distance_to(orb.pos+off)<g.pickup_radius()+38:
@@ -686,6 +689,39 @@ func boss_cues(off: Vector2) -> void:
 				ring(at,radius,RED,4.)
 				ring(at,radius,PAPER,1.)
 
+func damage_flash(player: Vector2, age: float) -> void:
+	var impact:=1.-smoothstep(.06,.54,age)
+	if impact<=0.: return
+	var field:=Rect2(OFFSET,Sim.SIZE)
+	var width:=3. if rig.simple else 6.
+	draw_rect(field.grow(-width*.5),Color(RED,impact),false,width)
+	if rig.simple: return
+	# Fade each edge inwards, behind bullets and offscreen warnings.
+	var corners:=[field.position,Vector2(field.end.x,field.position.y),field.end,Vector2(field.position.x,field.end.y)]
+	var hot:=Color(RED,.55*impact)
+	var clear:=Color(RED,0.)
+	for i in 4:
+		var a: Vector2=corners[i-1]
+		var b: Vector2=corners[i]
+		draw_polygon([a,b,b.lerp(field.get_center(),.31),a.lerp(field.get_center(),.31)],[hot,hot,clear,clear])
+	for i in 4:
+		var ray:=Vector2.from_angle(PI*.25+i*PI*.5)
+		var start:=player+ray*(31.+24.*(1.-impact))
+		draw_line(start,start+ray*18.,Color(RED,impact),5.,true)
+		draw_line(start,start+ray*12.,Color(PAPER,impact),2.,true)
+
+func damage_label(player: Vector2, age: float) -> void:
+	var fade:=1.-smoothstep(.46,.85,age)
+	if fade<=0.: return
+	# Keep the loss readable even at a wall, clear of the chamber lights.
+	var field:=Rect2(OFFSET,Sim.SIZE)
+	var dy:=48. if rig.simple else 46.+14.*smoothstep(0.,.58,age)
+	var x:=clampf(player.x,field.position.x+35.,field.end.x-35.)
+	var y:=player.y+(dy if player.y<field.position.y+80. else -dy)
+	box(x-28,y-12,56,24,Color(INK,fade))
+	box(x-26,y-10,52,20,Color(RED,fade))
+	text("-1 HP",x,y,16,Color(INK,fade),MID,true)
+
 func arena() -> void:
 	var g:=game
 	var off:=OFFSET+(Vector2.ZERO if rig.simple else last_shake)
@@ -721,6 +757,9 @@ func arena() -> void:
 		paint_arrival(g.boss,off,(g.frame+alpha)/Sim.ARRIVAL_TICKS)
 	for m in g.mobs: paint_enemy(m,off)
 	particles(off)
+	var player:=g.old.lerp(g.pos,alpha)+off
+	var hurt_age:=Sim.HURT_TIME-g.hurt if g.state!="burst" else Sim.HURT_TIME
+	if hurt_age<Sim.HURT_TIME: damage_flash(player,hurt_age)
 	for shot in g.bullets:
 		var q:=shot.old.lerp(shot.pos,alpha)+off
 		var tail:=q-shot.vel.normalized()*15.
@@ -730,14 +769,13 @@ func arena() -> void:
 		dot(q,3,Color("fff6c1"))
 	box(0,50,20,425,INK)
 	box(820,50,20,425,INK)
-	var player:=g.old.lerp(g.pos,alpha)+off
 	paint_player(player,off)
-	if g.hurt>0: draw_rect(Rect2(OFFSET+Vector2(4,4),Sim.SIZE-Vector2(8,8)),Color(RED,g.hurt*1.8*rig.FLASH_GAIN),false,8)
+	if hurt_age<Sim.HURT_TIME: damage_label(player,hurt_age)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
 	box(0,0,840,50,INK)
 	box(0,475,840,50,INK)
-	hud()
+	hud(hurt_age)
 	if g.state=="play" and hovered()=="":
 		var q:=g.aim+OFFSET
 		var ready:=g.on_beat(g.nearest_beat())
@@ -788,11 +826,26 @@ func module_icon(key: String, at: Vector2, size: float, tint: Color) -> void:
 				for j in i+1: dot(Vector2(i*12-12,(j-.5*i)*11),3.5,tint)
 	draw_set_transform(Vector2.ZERO)
 
-func hud() -> void:
+func health_meter(hurt_age: float) -> void:
 	var g:=game
-	text("SIXTRACK",20,19,20,PAPER,LEFT,true)
-	var pip_width:=minf(12.,110./g.max_hp)
-	for i in g.max_hp: box(21+i*pip_width,33,pip_width-2,5,LIME if i<g.hp else Color("313a3f"))
+	var low:=g.hp<=2
+	var tint: Color=RED if g.hp<=1 else (GOLD if low else LIME)
+	var hit:=1.-smoothstep(.12,.68,hurt_age)
+	var accent:=tint.lerp(RED,hit)
+	draw_colored_polygon([Vector2(20,13),Vector2(23,10),Vector2(26,10),Vector2(29,13),
+		Vector2(32,10),Vector2(35,10),Vector2(38,13),Vector2(38,17),Vector2(29,25),Vector2(20,17)],accent)
+	text("LOW HP" if low else "HEALTH",43,17,15,accent if low else PAPER,LEFT,true)
+	text("%d/%d"%[g.hp,g.max_hp],130,17,16,PAPER,RIGHT)
+	var step:=113./g.max_hp
+	for i in g.max_hp:
+		var x:=20.+i*step
+		box(x,29,step-3.,12,accent if i<g.hp else Color("313a3f"))
+		if i==g.hp and hit>0.:
+			box(x,29,(step-3.)*hit,12,RED.lerp(PAPER,hit))
+
+func hud(hurt_age: float) -> void:
+	var g:=game
+	health_meter(hurt_age)
 	text("%02d  /  %s  /  %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],144,17,10,g.accent())
 	text(g.room_name(),144,34,14,PAPER,LEFT,true)
 	if g.boss:

@@ -108,6 +108,8 @@ func arrivals() -> void:
 	check(positions[0]==g.incoming[0].pos and positions[0]!=positions[1],"seeded placement")
 	g.start("standard",120)
 	var first:=g.incoming[0]
+	var marker:=first.pos
+	var start:=g.pos
 	g.strike(Sim.Trail.new(g.pos,first.pos-g.pos,0,0),false)
 	advance(g,Sim.ARRIVAL_TICKS-1)
 	check(g.mobs.is_empty() and g.kills==0 and g.orbs.is_empty(),"warning is intangible")
@@ -116,12 +118,19 @@ func arrivals() -> void:
 	check(g.frame==Sim.ARRIVAL_TICKS-1 and g.incoming[0]==first,"pause freezes marker")
 	g.state="play"
 	g.pos=first.pos
+	var rng_state:=g.rng.state
 	g.tick()
 	check(g.mobs.is_empty() and g.hp==g.max_hp and g.incoming.size()==1,"dash into marker stays safe")
-	var replacement:=g.incoming[0]
-	check(replacement.pos.distance_to(g.pos)>=Sim.SPAWN_CLEARANCE and replacement.kind==first.kind,"re-mark same role at safe distance")
+	check(g.incoming==[first] and first.pos==marker and g.rng.state==rng_state,"blocked arrival holds its original marker")
+	check(not g.events.any(func(e): return e.get("arrival",false)),"blocked arrival does not replay its chime")
+	g.announce("gun")
+	var other:=g.incoming.back() as Sim.Actor
 	advance(g,Sim.ARRIVAL_TICKS)
-	check(g.mobs==[replacement] and g.incoming.is_empty(),"activate only after full warning")
+	check(g.mobs==[other] and g.incoming==[first],"blocked marker lets later enemies land on time")
+	g.pos=start
+	g.tick()
+	check(g.mobs==[other,first] and g.incoming.is_empty(),"held enemy activates once the ship moves clear")
+	check(first.pos==marker and first.old==marker,"first active frame stays at the announced position")
 	g.start_rush(Sim.SYNTH,[],3,32)
 	check(g.events.has({"voice":"boss","arrival":true,"pos":g.boss.pos}),"boss arrival cue")
 	g.spawn_in=0.

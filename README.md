@@ -40,6 +40,8 @@ Full Rush starts with three Pulse rounds. After each of the first five wins you 
 
 Start Run drops straight into the arena with Pulse and one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six Pulse rounds and plays two sets per track.
 
+The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
+
 **Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. Antenna extends the radius to 54 units and Sustain gives you nine seconds. The ring around the note shows its remaining time and turns gold for the final 1.5 seconds. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
 Each full XP bar triggers a one-second **Set Complete** splash showing the set name and XP total. The reward or boss introduction follows automatically. The first track of a standard run follows this sequence.
@@ -176,7 +178,7 @@ Both bonuses use the same ±85 ms timing window once beat scoring begins. Increa
 
 ### Enemy rhythm
 
-Watch for a closing ring and listen for a rising chime. Enemies form at random points on the deck over half a beat (0.25 seconds). The ring is harmless and shots pass through it. If you’re within 168 units when the ring closes, a new ring appears elsewhere and the countdown restarts. Reinforcements start on sixteenth notes. At peak density, new rings appear every three sixteenths (0.375 seconds) in both modes.
+Watch for a closing ring and listen for a rising chime. Enemies form at random points on the deck over half a beat (0.25 seconds). The ring is harmless and shots pass through it. If you’re within 168 units when the ring closes, it shows a pause symbol. The enemy appears at that same spot when you move clear. Reinforcements start on sixteenth notes. At peak density, new rings appear every three sixteenths (0.375 seconds) in both modes.
 
 Each enemy has a quiet sound that pans with its position and gets louder near the ship. Bugs and gunners tick on every beat. Tanks, shields and flankers accent beats 1 and 3, darts answer on 2 and 4, and amplifiers pulse on 1 and 2. Bosses keep their own entrance paths and sound on each volley.
 

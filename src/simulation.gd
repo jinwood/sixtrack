@@ -26,6 +26,7 @@ const SHIELD_DEPTH := 34.
 const SHIELD_SPAN := 56.
 const BOOST_RANGE := 155.
 const PRISM_HIT_TIME := .2
+const HURT_TIME := 1.14
 const HEALTH := {"bug":[1,1,2,2,2,3],"dart":[1,1,1,1,2,2],"tank":[3,3,4,4,5,6],"gun":[2,2,2,3,3,4]}
 const QUARTER := 60
 const STEP := 15
@@ -512,13 +513,16 @@ func announce(kind: String) -> void:
 	enemy_sound(m,true)
 
 func land_arrivals() -> void:
-	# Pending markers count towards the cap but cannot collide, shield or absorb shots.
-	while not incoming.is_empty() and incoming[0].arrives_at<=frame:
-		var m:=incoming.pop_front() as Actor
+	# A blocked marker keeps its spot and crowd slot. Let other due arrivals
+	# land in announcement order without rerolling or replaying the chime.
+	var i:=0
+	while i<incoming.size() and incoming[i].arrives_at<=frame:
+		var m:=incoming[i]
 		if m.pos.distance_to(pos)<SPAWN_CLEARANCE:
-			announce(m.kind)
-		else:
-			activate(m)
+			i+=1
+			continue
+		incoming.remove_at(i)
+		activate(m)
 
 func spawn_random() -> void:
 	serial+=1
@@ -1004,9 +1008,9 @@ func dash_contact() -> void:
 func injure() -> void:
 	if god_mode or invulnerable>0: return
 	hp-=1
-	invulnerable=1.14
+	invulnerable=HURT_TIME
 	shake=6
-	hurt=.32
+	hurt=HURT_TIME
 	chain=0
 	streak=0
 	sound("hurt")
