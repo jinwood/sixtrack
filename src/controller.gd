@@ -43,6 +43,7 @@ var touch_at:=Vector2.ZERO
 var finger:=-1
 var hold_time:=0.0
 var exiting:=false
+var practice_weapon:="pulse"
 var practice_modules: Array[String]=[]
 var practice_rounds:=Sim.MAX_ROUNDS
 const PRACTICE_KEYS:=[KEY_Q,KEY_W,KEY_E,KEY_A,KEY_S,KEY_D]
@@ -66,6 +67,7 @@ func _ready() -> void:
 	for file in ResourceLoader.list_directory("res://audio"):
 		if file.ends_with(".wav"):
 			music[file.get_basename()]=load("res://audio/"+file)
+	score.prepare_synth(music)
 	timbre.prepare_xp(music.xp)
 	music.xp=timbre.xp_sounds.xp[0]
 	for i in 32:
@@ -175,7 +177,13 @@ func play_voice(key: String) -> void:
 				a.volume_db-=6.
 			elif step%4!=0:
 				a.volume_db-=12.
-	a.stream=timbre.xp_sounds.xp[xp_index] if key=="xp" else music[key]
+	var layered:=game.level==Sim.SYNTH and key in score.synth_hits
+	# Web sample playback cannot mix the synchronized note and hat.
+	a.playback_type=AudioServer.PLAYBACK_TYPE_STREAM if layered else AudioServer.PLAYBACK_TYPE_DEFAULT
+	if layered:
+		a.stream=score.synth_hits[key]
+	elif key=="xp": a.stream=timbre.xp_sounds.xp[xp_index]
+	else: a.stream=music[key]
 	a.play()
 
 func consume() -> void:
@@ -204,10 +212,12 @@ func consume() -> void:
 			blast_effect(event.pos,event.data)
 			continue
 		if event.kind=="sound_module":
-			if not muted: timbre.play(timbre.cache["install%d"%event.data.slot],-7.,1.,timbre.sound_bus(event.data))
+			if not muted: timbre.install(event.data)
 			continue
 		if event.kind=="rattle":
-			if not muted: timbre.play(music["shot%d01"%event.data.slot],-10.,1.,timbre.sound_bus(event.data))
+			if not muted:
+				var sample: AudioStream=music["shot%d01"%event.data.slot] if event.data.blade=="" else timbre.cache[event.data.blade+str(event.data.slot)]
+				timbre.play(sample,-10.,1.,timbre.sound_bus(event.data))
 			visual("flare",event.pos,event.color,.085,12)
 			continue
 		if event.kind=="muzzle":
@@ -262,6 +272,11 @@ func visual(kind: String, at: Vector2, color: Color, life: float, data: Variant=
 
 func discharge(at: Vector2, col: Color, payload: Dictionary) -> void:
 	var dir: Vector2=payload.axis
+	if payload.blade!="":
+		var edge: Vector2=payload.tips[payload.tips.size()/2]
+		rig.light(now,edge,col,1.15,38.)
+		rig.shower(now,edge,col,12,dir if payload.blade=="lance" else dir.orthogonal(),235)
+		return
 	var tip:=at if payload.echo else at+dir*minf(30.,at.distance_to(payload.tips[0]))
 	var scale_factor:=1.4 if payload.kind==2 else 1.
 	if payload.perfect: scale_factor*=1.22
@@ -336,7 +351,7 @@ func action(key: String) -> void:
 			score.stop()
 			for a in voices: a.stop()
 			if key=="retry": g.retry_boss()
-			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,randi())
+			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,randi(),practice_weapon)
 		"pass_module":
 			if g.state!="module" or g.pick_delay>0: return
 			reset_effects()
@@ -413,7 +428,12 @@ func action(key: String) -> void:
 			g.offset_ms=clampi(g.offset_ms+(5 if key=="later" else -5),-100,100)
 			save()
 		_:
-			if key.begins_with("chamber_"):
+			if key.begins_with("weapon_") and g.state=="rush_menu":
+				var id:=key.trim_prefix("weapon_")
+				if id in Sim.Pulse.WEAPONS and id!=practice_weapon:
+					practice_weapon=id
+					g.sound("switch%d"%Sim.Pulse.WEAPONS.find(id))
+			elif key.begins_with("chamber_"):
 				g.select_chamber(int(key.right(1)))
 			elif key.begins_with("socket_") and g.state=="rush_menu":
 				var id:=key.trim_prefix("socket_")
@@ -478,6 +498,10 @@ func key_press(k: Key) -> void:
 		action("socket_"+g.catalog.modules.keys()[PRACTICE_KEYS.find(k)])
 		return
 	match k:
+		KEY_TAB:
+			if g.state=="rush_menu":
+				var weapons:=Sim.Pulse.WEAPONS
+				action("weapon_"+weapons[(weapons.find(practice_weapon)+1)%weapons.size()])
 		KEY_C: action("colour")
 		KEY_M: action("mute")
 		KEY_G, KEY_F11: action("screen")
@@ -646,7 +670,7 @@ func _process(dt: float) -> void:
 		for i in range(fx.size()-1,-1,-1):
 			if now-fx[i].start>fx[i].ttl: fx.remove_at(i)
 	if game.state=="play": update_view(dt)
-	rig.visible=game.state in ["play","burst","soundcheck","paused"]
+	rig.visible=game.state in ["play","burst","soundcheck"]
 	portrait.visible=game.state=="intro"
 	if portrait.visible: rig.tune_rotor(game,0. if rig.simple else game.song_seconds,true)
 	cylinder.visible=game.state=="home"
@@ -760,19 +784,18 @@ func capture_screens() -> void:
 	reset_effects()
 	game.start("standard",7)
 	game.build.assign(["heavy","stride"])
-	game.capacity=3
 	game.wave=game.set_count()
 	game.start_room()
 	for i in 410:
 		game.tick()
 		game.events.clear()
 	await capture_moment("boss")
-	game.boss.hp=18
+	game.boss.hp=game.boss_health()/2-1
 	for i in 61:
 		game.tick()
 		game.events.clear()
 	await capture_moment("rage")
-	game.hit(game.boss,18,true)
+	game.hit(game.boss,game.boss.hp,true)
 	game.tick()
 	consume()
 	for i in 28: game.tick()
@@ -790,12 +813,13 @@ func capture_screens() -> void:
 	await capture_moment("module_1")
 	action("pick1")
 	await capture_moment("next_level")
+	for i in Sim.QUARTER: game.tick()
+	await capture_moment("chamber")
 	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
 		reset_effects()
 		game.level=level
 		game.modules.assign(["fork","rail","vinyl"].slice(0,level/2))
 		game.wave=game.set_count()
-		game.capacity=Sim.MAX_ROUNDS
 		game.start_room()
 		game.invulnerable=5.
 		for i in 328:
@@ -825,12 +849,8 @@ func capture_screens() -> void:
 	for i in Sim.ARRIVAL_TICKS: game.tick()
 	await capture_moment("opening")
 	await capture_set_clear("xp_complete")
-	for i in Sim.QUARTER: game.tick()
-	await capture_moment("reward")
-	for i in Sim.REWARD_TICKS-Sim.QUARTER: game.tick()
 	reset_effects()
 	consume()
-	await capture_moment("chamber")
 	await capture_set_clear("xp_complete_upgrade")
 	await capture_moment("locked")
 	for i in Sim.PICK_DELAY: game.tick()

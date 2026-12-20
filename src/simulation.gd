@@ -20,7 +20,7 @@ const ACCENTS := [Color("58efff"),Color("82adff"),Color("ffc467"),Color("ff532e"
 const VENTS := [Color("ffb347"),Color("7032dd"),Color("279a9e"),Color("ff133f"),Color("267aff"),Color("bd3168")]
 const BOSS := 4
 # After the tutorial, split the XP sets evenly around one upgrade draft.
-# Quick Start skips ammo sets but still has both halves of each track.
+# Quick Start skips the longer opening but still has both halves of each track.
 const STANDARD_ROUTES := [[0,1,2,3,BOSS],[0,1,2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS]]
 const QUICK_ROUTES := [[1,3,BOSS],[1,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS]]
 const MAX_ROUNDS := 6
@@ -68,7 +68,7 @@ const SET_CLEAR_TICKS := 2*QUARTER
 const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
 # XP per set, in route order. Bosses use health instead.
-const STANDARD_XP := [[8,28,36,46],[30,32,34,36],[100,101],[118,119],[138,139],[158,159]]
+const STANDARD_XP := [[8,20,24,28],[24,26,28,30],[100,101],[118,119],[138,139],[158,159]]
 const QUICK_XP := [[6,24],[96,97],[116,117],[136,137],[156,157],[176,177]]
 const ORB_LIFETIME := 3*BAR
 const PICKUP_RADIUS := 36.
@@ -86,7 +86,8 @@ const SIDE_ANGLE := .45
 const MINT := Color("60ffb1")
 # Sixteenths between arrivals at each pressure tier for 0–10s, 10–20s and beyond.
 const SPACING := [[13,11,8],[10,8,6],[8,6,5],[6,5,3]]
-const SYNTH_SPACING := [[16,12,10],[14,10,8],[9,7,6],[7,6,5]]
+const SYNTH_SPACING := [[16,12,10],[14,10,8],[10,8,7],[9,7,6]]
+const MID_TRACK_SPACING := [7,6,4]
 const QUICK_REDLINE_SPACING := [5,4,3]
 const SYNTH_SPEED := [.85,.9,.95,1.]
 const ODD_SPACING := [13,10,8]
@@ -152,11 +153,11 @@ class Trail:
 	var offbeat:=false
 	var radius := BASE_RADIUS
 	var flash := 0.0
-	func _init(start: Vector2, direction: Vector2, index: int, pulse: int, modules: Array=[], boost:=false, focus:=false, bounds:=SIZE) -> void:
+	func _init(start: Vector2, direction: Vector2, index: int, pulse: int, modules: Array=[], boost:=false, focus:=false, bounds:=SIZE, weapon:="pulse") -> void:
 		origin=start
 		slot=index
 		beat=pulse
-		pattern=Pulse.new(modules,focus)
+		pattern=Pulse.new(modules,focus,weapon)
 		axis=direction.normalized()
 		synced=boost
 		if pattern.groove>0.:
@@ -242,6 +243,7 @@ var hp := 5
 var max_hp := 5
 var capacity := 1
 # A single weapon is shared by every pitch, including rounds unlocked later.
+var weapon := "pulse"
 var modules: Array[String]=[]
 var chamber_cursor:=0
 # Sound processing belongs to the pitch, even while its trail is looping.
@@ -316,9 +318,13 @@ func xp_goal() -> int:
 func set_reward() -> String:
 	var upgrade:=room_index()%2==1 if level==SYNTH else (wave+1)*2==set_count()
 	if upgrade: return "draft"
-	# Track three closes with the sixth round. Trance ends with the boss intro.
-	if capacity<MAX_ROUNDS and (wave+1<set_count() or level==DARK_BREAKBEAT): return "reward"
-	return "intro"
+	return "intro" if wave+1==set_count() else "next"
+
+func standard() -> bool:
+	return not (classic or rush or odd_time)
+
+func track_chamber() -> bool:
+	return standard() and level>SYNTH and wave==0
 
 func genre() -> String:
 	return GENRES[level-1]
@@ -330,8 +336,10 @@ func headliner() -> String:
 	return HEADLINERS[level-1]
 
 func boss_health() -> int:
-	# Standard reaches the first guard with only three plain chambers.
-	if level==SYNTH and not classic and not rush: return 55
+	# Standard faces these bosses with just one and two chambers.
+	if standard():
+		if level==SYNTH: return 24
+		if level==TRANCE: return 60
 	return HEALTH.boss[level-1]
 
 func raging() -> bool:
@@ -364,7 +372,8 @@ func track_complete() -> bool:
 	return state=="complete" and boss!=null
 
 func has_module_reward() -> bool:
-	return level in MODULE_STOPS and modules.size()<Pulse.LIMIT
+	# Even a full rack can trade its weapon at these stops in Full Rush.
+	return level in MODULE_STOPS
 
 func chamber_modules(_slot: int) -> Array:
 	return modules
@@ -393,7 +402,7 @@ func select_chamber(slot: int) -> void:
 func next_name() -> String:
 	if state=="module": return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
 	if rush and not relic: return "RELIC CHOICE"
-	if state=="draft" and relic and has_module_reward(): return "PULSE MODULE"
+	if state=="draft" and relic and has_module_reward(): return "WEAPON CHOICE"
 	if relic: return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
 	return set_title(route()[wave+1])
 
@@ -489,7 +498,7 @@ func period() -> int:
 
 func toggle_god_mode() -> void:
 	god_mode=not god_mode
-	if god_mode and state in ["play","paused","draft","module","reward","intro","burst","complete"]:
+	if god_mode and state in ["play","paused","draft","module","intro","burst","complete"]:
 		test_run=true
 
 func reset_run(opening: String, seed_value: int) -> void:
@@ -516,6 +525,7 @@ func reset_run(opening: String, seed_value: int) -> void:
 	level=1
 	wave=0
 	capacity=MAX_ROUNDS if classic or odd_time else 1
+	weapon="pulse"
 	modules.clear()
 	sound_modules.clear()
 	max_hp=5
@@ -526,8 +536,9 @@ func start(opening: String, seed_value: int) -> void:
 	reset_run(opening,seed_value)
 	start_room()
 
-func start_rush(track: int, loadout: Array, rounds: int, seed_value: int) -> void:
+func start_rush(track: int, loadout: Array, rounds: int, seed_value: int, starting_weapon:="pulse") -> void:
 	reset_run("practice" if track else "rush",seed_value)
+	if starting_weapon in Pulse.WEAPONS: weapon=starting_weapon
 	level=maxi(1,track)
 	capacity=rounds if practice else 3
 	for key in loadout:
@@ -555,6 +566,7 @@ func retry_boss() -> void:
 	enter_boss(boss_attempt+1)
 
 func start_room(continue_song:=false) -> void:
+	if standard(): capacity=level
 	encounter=Encounter.new()
 	shifter=null
 	bar_start=0
@@ -913,6 +925,9 @@ func pace_room() -> void:
 			spacing=QUICK_REDLINE_SPACING if classic else SYNTH_SPACING[tier]
 			# In Intake and Override the third and fourth arrivals come together.
 			if tier<2 and serial%4==2: batch=2
+		elif tier==3 and level in [TRANCE,DARK_BREAKBEAT]:
+			# Save the fastest waves for four or more rounds.
+			spacing=MID_TRACK_SPACING
 		limit=CROWD_LIMIT[tier][section]
 		spawn_in=spacing[section]*STEP*DT
 	# A full room drops its next arrival. Never bank a backlog of enemies.
@@ -937,6 +952,7 @@ func drop_sound(at: Vector2) -> void:
 func collect_sounds() -> void:
 	var slot:=sound_slot()
 	var collected: SoundDrop
+	var pickups: Array[Dictionary]=[]
 	for i in range(sound_drops.size()-1,-1,-1):
 		var drop:=sound_drops[i]
 		if frame>=drop.expires_at:
@@ -949,11 +965,12 @@ func collect_sounds() -> void:
 		var stack:=sound_modules[slot]
 		stack[drop.module]=stack.get(drop.module,0)+1
 		collected=drop
+		pickups.append({"key":drop.module,"copies":stack[drop.module]})
 		effect("ring",drop.pos,SOUND_MODULES[drop.module],34)
 	if collected:
 		sound_pickup_slot=slot
 		sound_pickup_at=frame
-		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"stack":sound_modules[slot]})
+		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"stack":sound_modules[slot],"pickups":pickups})
 
 func collect_xp() -> void:
 	var radius:=pickup_radius()
@@ -989,10 +1006,12 @@ func award_set() -> void:
 	score+=1000
 	hp=mini(hp+1,max_hp)
 	state=set_reward()
+	if state=="next":
+		advance_room()
+		return
 	if state=="draft":
 		draft()
 		return
-	if state=="reward": capacity+=1
 	reward_left=REWARD_TICKS
 
 func draft(is_relic := false) -> void:
@@ -1006,9 +1025,6 @@ func draft(is_relic := false) -> void:
 		if rush and key in ["pickup","sustain"]: continue
 		if catalog.mods[key].relic==relic and not key in build:
 			pool.append(key)
-	if not relic and build.is_empty():
-		offers.append("auto")
-		pool.erase("auto")
 	while offers.size()<3 and not pool.is_empty():
 		offers.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
 
@@ -1022,7 +1038,10 @@ func draft_modules() -> void:
 	# A module deal must not advance the spawn and relic random stream.
 	var deal:=RandomNumberGenerator.new()
 	deal.seed=rng.seed ^ (level<<16)
-	for i in 3: offers.append(pool.pop_at(deal.randi_range(0,pool.size()-1)))
+	if modules.size()<Pulse.LIMIT:
+		for i in 3: offers.append(pool.pop_at(deal.randi_range(0,pool.size()-1)))
+	for option in Pulse.WEAPONS:
+		if option!=weapon: offers.append(option)
 
 func pass_module() -> void:
 	if state=="module" and pick_delay==0: next_level()
@@ -1031,10 +1050,13 @@ func choose(index: int) -> void:
 	if pick_delay>0 or index<0 or index>=choice_count(): return
 	var key:=offers[index]
 	if state=="module":
-		if modules.size()>=Pulse.LIMIT or key in modules: return
-		modules.append(key)
+		if key in Pulse.WEAPONS:
+			weapon=key
+		else:
+			if modules.size()>=Pulse.LIMIT or key in modules: return
+			modules.append(key)
 		next_level()
-		sound("switch0")
+		sound("switch%d"%Pulse.WEAPONS.find(weapon))
 		return
 	build.append(key)
 	if key=="armor":
@@ -1058,6 +1080,8 @@ func next_level() -> void:
 		return
 	wave=0
 	start_room(true)
+	if track_chamber():
+		sound("collect%d"%(capacity-1))
 
 func hit(m: Actor, amount: float, echo: bool, impulse:=Vector2.ZERO) -> void:
 	if m.hp<=0 or amount<=0: return
@@ -1169,13 +1193,23 @@ func sweep(l: Trail, shot: Pulse.Strike, opening: bool, side:=false) -> void:
 			if l.pattern.damage>1: effect("impact",impact,GOLD,l.radius)
 		elif blocked: effect("spark",b,ICE,5)
 		l.impacts[i]=impact
+		# Only a manual, on-beat cut can parry, and only along the actual
+		# stroke. A shield or the first target can shorten that stroke.
+		if opening and not shot.echo and l.synced and l.pattern.blade!="":
+			for j in range(bullets.size()-1,-1,-1):
+				var at:=bullets[j].pos
+				var closest:=Geometry2D.get_closest_point_to_segment(at,a,impact)
+				if closest.distance_to(at)>l.radius+8.: continue
+				bullets.remove_at(j)
+				effect("spark",at,l.pattern.tint,5)
 		if crossed: crossfire(l,shot,a,impact)
 	# Fracture is independent of Rattle's two lighter follow-ups.
 	var amount:=shot.damage if opening else (1. if side else Pulse.RATTLE_FOLLOWUP)
 	for m: Actor in hits:
 		if m.hp<=0: continue
 		var lane: int=hits[m]
-		hit_target(m,amount,shot,l.origin.direction_to(l.ends[lane]))
+		var close:=opening and l.pattern.point_blank and l.origin.distance_to(m.pos)<=Pulse.CLOSE_RANGE
+		hit_target(m,amount+int(close),shot,l.origin.direction_to(l.ends[lane]))
 
 func advance_orbit(l: Trail) -> void:
 	var o:=l.orbit
@@ -1217,13 +1251,12 @@ func advance_strike(l: Trail) -> void:
 	if l.active.age%STEP==0:
 		l.flash=.18
 		sweep(l,l.active,false)
-		effect("rattle",l.origin,l.pattern.tint,{"slot":l.slot,"stack":sound_modules.get(l.slot,{})})
+		effect("rattle",l.origin,l.pattern.tint,{"slot":l.slot,"stack":sound_modules.get(l.slot,{}),"blade":l.pattern.blade})
 	if l.active.age>=(l.pattern.waves-1)*STEP: l.active=null
 
 func shot_radius(pattern: Pulse, radius:=BASE_RADIUS) -> float:
 	if pattern.groove>0.: radius+=pattern.disc_radius-BASE_RADIUS
-	if pattern.piercing: radius+=Pulse.RAIL_RADIUS_BONUS
-	return radius
+	return radius+pattern.width_bonus
 
 func strike(l: Trail, echo: bool) -> void:
 	var lead:=not echo and "lead" in build and trails.size()==1
@@ -1236,6 +1269,7 @@ func strike(l: Trail, echo: bool) -> void:
 	if l.orbit: l.orbit.refresh()
 	l.last_strike=frame
 	l.active=Pulse.Strike.new(echo,l.pattern.damage+int(l.synced)+int(heavy)+int(lead)+int(boost))
+	if echo: l.active.damage+=l.pattern.loop_bonus
 	l.impacts=l.ends.duplicate()
 	l.flash=.18
 	var source:=l.origin
@@ -1245,7 +1279,7 @@ func strike(l: Trail, echo: bool) -> void:
 	else:
 		sweep(l,l.active,true)
 	effect("muzzle",source,l.pattern.tint,{"tips":l.impacts,"echo":echo,"kind":l.pattern.sample_index,
-		"stack":sound_modules.get(l.slot,{}),
+		"stack":sound_modules.get(l.slot,{}),"blade":l.pattern.blade,
 		"perfect":l.synced,"slot":l.slot,"voices":l.pattern.voices,"lead":lead,"extra":extra,"charged":boost,"disc":l.orbit!=null,"axis":l.axis})
 	if echo and "spread" in build:
 		for a in [-SIDE_ANGLE,SIDE_ANGLE]:
@@ -1255,7 +1289,7 @@ func strike(l: Trail, echo: bool) -> void:
 			effect("beam",source,l.pattern.tint,side.impacts[0])
 	if not l.orbit and l.pattern.waves==1: l.active=null
 
-func fire(manual := true) -> void:
+func fire(manual:=true) -> void:
 	if state!="play" or dash_left>0 or recoil>0: return
 	var slot:=next_slot()
 	if slot<0:
@@ -1267,12 +1301,13 @@ func fire(manual := true) -> void:
 	var synced:=manual and on_beat(beat) and last_perfect!=beat
 	var between:=offbeat_tick() if manual and not synced else -1
 	var placement:=beat if synced else (between if between>=0 else song_frame)
-	var l:=Trail.new(pos,aim-pos,slot,placement/STEP%16,chamber_modules(slot),synced,focused,world_size)
+	var l:=Trail.new(pos,aim-pos,slot,placement/STEP%16,chamber_modules(slot),synced,focused,world_size,weapon)
 	l.offbeat=between>=0
 	trails.append(l)
 	chamber_cursor=(slot+1)%capacity
 	loop_cursor=slot
 	recoil=l.pattern.delay
+	if weapon!="pulse" and "stable" in build: recoil*=.8
 	var kick:=l.pattern.kick
 	velocity=(velocity-pos.direction_to(aim)*kick*(.4 if focused else 1.)*(.6 if "stable" in build else 1.)).limit_length(MAX_SPEED)
 	strike(l,false)
@@ -1673,14 +1708,14 @@ func skip_stage() -> void:
 		xp=xp_goal()
 		orbs.clear()
 	resolve_completion()
-	if state in ["reward","intro"]: advance_room()
+	if state=="intro": advance_room()
 
 func in_intermission() -> bool:
-	return state in ["burst","complete","draft","module","reward","intro"] or (state=="win" and boss!=null)
+	return state in ["burst","complete","draft","module","intro"] or (state=="win" and boss!=null)
 
 func intermission() -> void:
 	if track_complete(): return
-	if state in ["reward","intro","complete"]:
+	if state in ["intro","complete"]:
 		reward_left-=1
 		if reward_left>0: return
 		if state=="complete": resolve_completion()

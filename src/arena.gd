@@ -214,7 +214,7 @@ func loadout(mods: Array, pattern: Sim.Pulse, recoil: float, charge: float, load
 			draw_line(axis*9.,axis*(nose+4),INK,7.,true)
 			draw_line(axis*12.,axis*(nose+3),GREY,4.,true)
 			draw_line(axis*nose,axis*(nose+4),BLUE,3.,true)
-		if pattern.angles.size()>1:
+		if pattern.blade=="" and pattern.angles.size()>1:
 			var axis:=Vector2.from_angle(side*pattern.angles.back())
 			draw_line(axis*10.,axis*(nose+2),INK,6.,true)
 			draw_line(axis*11.,axis*(nose+1),PURPLE,3.,true)
@@ -241,6 +241,13 @@ func loadout(mods: Array, pattern: Sim.Pulse, recoil: float, charge: float, load
 			var hot:=GOLD.lerp(PAPER,charge)
 			box(15+i*3,-width-1,2,width*2+2,palette.night.lerp(GOLD,.32).lerp(hot,.45+charge*.55))
 		if charge>0.: image("halo",Vector2(18,0),15,Color(GOLD,charge*.6))
+	if pattern.blade=="saber":
+		draw_arc(Vector2.ZERO,nose,-.91,.91,20,INK,8.,true)
+		draw_arc(Vector2.ZERO,nose,-.91,.91,20,col,5.,true)
+		draw_arc(Vector2.ZERO,nose+1.,-.76,.76,20,PAPER,1.5,true)
+	elif pattern.blade=="lance":
+		facet([Vector2(nose-7,-7),Vector2(nose+18,0),Vector2(nose-7,7),Vector2(nose-3,0)],col,1.5)
+		draw_line(Vector2(nose,0),Vector2(nose+12,0),PAPER,2.,true)
 	skiff()
 	for s in [-1.,1.]:
 		if "armor" in mods:
@@ -310,7 +317,7 @@ func mod_icon(key: String, at: Vector2, radius: float, col: Color) -> void:
 
 func paint_player(at: Vector2, off: Vector2) -> void:
 	var g:=game
-	var pattern:=Sim.Pulse.new(g.modules,g.focused)
+	var pattern:=Sim.Pulse.new(g.modules,g.focused,g.weapon)
 	var col:=pattern.tint
 	var angle:=at.angle_to_point(g.aim+off)
 	var speed:=g.velocity.length()/g.run_speed()
@@ -330,9 +337,15 @@ func paint_player(at: Vector2, off: Vector2) -> void:
 		ring(off+endpoint.clamp(Sim.EDGE,g.world_size-Sim.EDGE),5.,Color(LIME,.7),1.1)
 	draw_set_transform(at,angle)
 	var sight:=142. if g.focused else 79.
-	for offset in ([0.] if pattern.groove>0. else pattern.angles):
-		var axis:=Vector2.from_angle(offset)
-		draw_line(axis*27.,axis*sight,Color(col,.8),1.,true)
+	if pattern.blade=="saber":
+		draw_arc(Vector2.ZERO,pattern.reach,-pattern.angles.back(),pattern.angles.back(),32,Color(col,.65),1.3,true)
+	elif pattern.blade=="lance":
+		draw_line(Vector2(45,0),Vector2(pattern.reach,0),Color(col,.72),1.,true)
+		draw_line(Vector2(pattern.reach,-4),Vector2(pattern.reach,4),col,1.,true)
+	else:
+		for offset in ([0.] if pattern.groove>0. else pattern.angles):
+			var axis:=Vector2.from_angle(offset)
+			draw_line(axis*27.,axis*sight,Color(col,.8),1.,true)
 	var thrust:=11.+sin(now*50.)*2.+speed*5.+(19. if g.dash_left>0 else 0.)
 	image("halo",Vector2(-18,0),thrust+4.,Color(LIME,.65))
 	for side in [-1,1]:
@@ -415,15 +428,76 @@ func paint_orbit(l: Sim.Trail) -> void:
 		var spin:=0. if rig.simple else (o.elapsed+alpha)*.12*signum
 		spin_disc(at,size,col if game.frame>=o.ready[i] else col.darkened(.4),spin)
 
+func paint_blade(l: Sim.Trail, returning: float) -> void:
+	var col:=l.pattern.tint
+	var power:=l.flash/.18
+	var flash:=power*(.45 if rig.simple else 1.)
+	var start:=l.origin
+	var edge: Vector2
+	if l.pattern.blade=="saber":
+		# Join the actual clipped spokes so the arc also fits at a wall.
+		var rim:=PackedVector2Array([l.ends[0]])
+		for i in range(1,l.ends.size()):
+			var a:=l.ends[i-1]-start
+			var b:=l.ends[i]-start
+			if is_equal_approx(a.length(),l.pattern.reach) and is_equal_approx(b.length(),l.pattern.reach):
+				for j in range(1,5): rim.append(start+a.slerp(b,j*.2))
+			rim.append(l.ends[i])
+		var fan:=rim.duplicate()
+		fan.append(start)
+		draw_colored_polygon(fan,Color(col,.055+.20*flash))
+		for tip in [rim[0],rim[-1]]:
+			draw_line(start,tip,Color(col,.58),1.2,true)
+		draw_polyline(rim,Color(col,.72),1.6+flash*4.,true)
+		var u:=(.5 if rig.simple else 1.-power*power)*(rim.size()-1)
+		var segment:=mini(int(u),rim.size()-2)
+		edge=rim[segment].lerp(rim[segment+1],u-segment)
+		if flash>0.:
+			draw_line(start,edge,Color(col,.46*flash),l.radius*2.,true)
+			draw_line(start,edge,Color(PAPER,flash),2.6,true)
+		if returning>=0.:
+			for i in rim.size(): rim[i]=rim[i].lerp(start,returning)
+			draw_polyline(rim,Color(PAPER,.7),1.2,true)
+	else:
+		var end:=l.ends[0]
+		var arm:=l.axis.orthogonal()*(4.+flash*l.radius)
+		var base:=start.lerp(end,.74)
+		var spear:=PackedVector2Array([start,base+arm,end,base-arm,start])
+		draw_colored_polygon(spear,Color(col,.12+.32*flash))
+		draw_polyline(spear,Color(col,.8),1.3,true)
+		edge=l.impacts[0] if flash>0. else end
+		if flash>0.:
+			draw_line(start,edge,Color(PAPER,flash),2.8,true)
+		if returning>=0.:
+			var at:=end.lerp(start,returning)
+			draw_line(at-arm,at+arm,PAPER,1.5,true)
+	if flash>0.:
+		image("halo",edge,25.,Color(col,flash))
+		dot(edge,2.6,Color(PAPER,flash))
+
 func paint_trail(l: Sim.Trail) -> void:
 	if l.orbit:
 		paint_orbit(l)
 		return
-	var col: Color=l.pattern.tint
-	var f:=l.flash/.18*rig.FLASH_GAIN*(.47 if rig.simple else 1.)/sqrt(l.ends.size())
 	var phase:=fposmod((game.song_seconds+alpha*Sim.DT)*8-l.beat,game.period())/game.period()
 	# The ring counts the full cycle. Send the marker home in its final half.
 	var returning:=phase*2.-1.
+	if l.pattern.blade!="": paint_blade(l,returning)
+	else: paint_beams(l,phase,returning)
+	var col:=l.pattern.tint
+	image("halo",l.origin,25,Color(col,.52))
+	dot(l.origin,9,INK)
+	ring(l.origin,7,col)
+	ring(l.origin,11,col,1.6,phase)
+	if l.synced:
+		draw_colored_polygon(PackedVector2Array([l.origin+Vector2.UP*5,l.origin+Vector2.RIGHT*5,l.origin+Vector2.DOWN*5,l.origin+Vector2.LEFT*5]),LIME)
+	elif l.offbeat:
+		for side in [-1,1]: box(l.origin.x+side*3-1,l.origin.y-3,2,6,MINT)
+	else: dot(l.origin,3,col)
+
+func paint_beams(l: Sim.Trail, phase: float, returning: float) -> void:
+	var col: Color=l.pattern.tint
+	var f:=l.flash/.18*rig.FLASH_GAIN*(.47 if rig.simple else 1.)/sqrt(l.ends.size())
 	var width:=1.16+f*l.radius*.5
 	for branch in l.ends.size():
 		var tip:=l.ends[branch]
@@ -455,16 +529,6 @@ func paint_trail(l: Sim.Trail) -> void:
 			draw_line(pulse-axis*3,pulse+axis*3,PAPER,1.5,true)
 		image("halo",tip,17+f*16,Color(col,.77))
 		dot(tip,2.5+f*2,PAPER)
-	image("halo",l.origin,25,Color(col,.52))
-	dot(l.origin,9,INK)
-	ring(l.origin,7,col)
-	ring(l.origin,11,col,1.6,phase)
-	if l.synced:
-		draw_colored_polygon(PackedVector2Array([l.origin+Vector2.UP*5,l.origin+Vector2.RIGHT*5,l.origin+Vector2.DOWN*5,l.origin+Vector2.LEFT*5]),LIME)
-	elif l.offbeat:
-		for side in [-1,1]: box(l.origin.x+side*3-1,l.origin.y-3,2,6,MINT)
-	else: dot(l.origin,3,col)
-
 	if rig.simple or l.ends.size()>2 or returning<0.: return
 	# A short packet moves back towards the emitter in time with its reload arc.
 	# Keep the straight centre line visible, even as a string is struck.
@@ -709,8 +773,8 @@ func xp_meter() -> void:
 	text("XP  %d / %d"%[g.xp,goal],344,17,11,MINT)
 	var label:="BOSS"
 	match g.set_reward():
-		"reward": label="CHAMBER"
 		"draft": label="UPGRADE"
+		"next": label="NEXT SET"
 	if g.odd_time: label="FINISH"
 	text(label,516,17,10,GREY,RIGHT)
 	var flash:=not rig.simple and g.frame-g.last_pickup<Sim.STEP
@@ -930,7 +994,7 @@ func arena() -> void:
 			var x:=OFFSET.x+(3. if i==0 else Sim.SIZE.x-4.)
 			star(Vector2(x,y),18+charge*29,RED,.68+charge*.31)
 	if g.boss and g.boss.hp>0: boss_cues(off)
-	if g.state=="play" and "vinyl" in g.modules and g.trails.size()<g.capacity and g.dash_left<=0:
+	if g.state=="play" and g.weapon=="pulse" and "vinyl" in g.modules and g.trails.size()<g.capacity and g.dash_left<=0:
 		var pattern:=Sim.Pulse.new(g.modules,g.focused)
 		var center:=pattern.orbit_center(g.pos,g.aim-g.pos,g.world_size)+off
 		for i in 12:
@@ -1072,7 +1136,7 @@ func hud(hurt_age: float) -> void:
 	if g.boss:
 		var health:=maxf(0.,float(g.boss.hp)/g.boss_health())
 		var guarded:=g.core_guarded()
-		var label:="GUARD  /  %d%% PULSE"%(100*Sim.Encounter.GUARDED_SCALE) if guarded else "CORE"
+		var label:="GUARD  /  %d%% DAMAGE"%(100*Sim.Encounter.GUARDED_SCALE) if guarded else "CORE"
 		text(label,324,16,11,GOLD if guarded else palette.enemy)
 		text("%d%%"%ceili(100*health),518,16,11,PAPER,RIGHT)
 		box(324,30,194,6,DIM)
@@ -1088,6 +1152,9 @@ func hud(hurt_age: float) -> void:
 		box(260,448,320,21,Color(palette.night,.92))
 		var hint:="GOLD HOURGLASS   /   5/8 NEXT BAR" if g.bar_number==0 else "DESTROY THE GOLD HOURGLASS TO RESTORE 7/8"
 		text(hint,420,459,11,GOLD,MID)
+	if g.track_chamber() and g.frame<Sim.BAR:
+		box(300,448,240,21,Color(palette.night,.94))
+		text("CHAMBER %d UNLOCKED   /   %s"%[g.capacity,PITCHES[g.capacity-1]],420,459,11,LIME,MID)
 	text("GOD MODE" if g.god_mode else ("TEST RUN" if g.test_run else "SCORE"),606,16,10,GOLD if g.test_run else GREY)
 	text("%06d"%g.score,606,33,17,PAPER)
 	if g.chain>0 and g.streak>1: text("x%d"%g.streak,674,32,14,GOLD)
@@ -1103,6 +1170,21 @@ func hud(hurt_age: float) -> void:
 		var key:=g.build[i]
 		var at:=Vector2(723+(i%columns)*(112./columns),501 if g.build.size()<=4 else 490+22*floori(float(i)/columns))
 		mod_icon(key,at,minf(11.,54./columns),upgrade_ink(key))
+
+func weapon_color(key: String) -> Color:
+	match key:
+		"saber": return Sim.Pulse.SABER_TINT
+		"lance": return Sim.Pulse.LANCE_TINT
+	return BLUE
+
+func weapon_summary(key: String) -> String:
+	match key:
+		"saber": return "Sweep a crowd at close range"
+		"lance": return "Drive a narrow thrust forward"
+	return "Fire a ranged shot"
+
+func item_description(entry: Dictionary, weapon: String) -> String:
+	return entry.description if weapon=="pulse" else entry.get("melee",entry.description)
 
 func chamber_strip() -> void:
 	var g:=game
@@ -1155,7 +1237,7 @@ func chamber_strip() -> void:
 		var hint:="  /  1–%d PICK"%g.capacity if g.capacity>1 else ""
 		text("SOUND FX > %d %s"%[target+1,PITCHES[target]]+hint,115,459,10,BLUE,MID)
 	box(215,486,1,30,DIM)
-	text("PULSE",228,493,16,BLUE,LEFT,true)
+	text(g.weapon.to_upper(),228,493,16,weapon_color(g.weapon),LEFT,true)
 	for i in g.modules.size():
 		var key:=g.modules[i]
 		var x:=295+i*33

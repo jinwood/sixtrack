@@ -251,7 +251,7 @@ func spawn_rates() -> void:
 	# Count scheduled arrivals on a fresh downbeat without hitting the crowd cap.
 	# Each row follows the track's set order and ends with boss reinforcements.
 	var expected:={
-		"standard":[[26,33,38,47,11],[31,42,59,59,11],[55,59,11],[55,59,11],[59,59,11],[59,59,11]],
+		"standard":[[26,33,34,40,11],[31,42,49,49,11],[44,49,11],[55,59,11],[59,59,11],[59,59,11]],
 		"classic":[[53,69,14],[46,65,14],[46,65,14],[46,65,14],[52,65,14],[52,65,14]]
 	}
 	var g:=Sim.new()
@@ -294,7 +294,7 @@ func synth_ramp() -> void:
 			g.xp=ceili(g.xp_goal()*section/3.)
 			g.spawn_in=0.
 			g.pace_room()
-			var steps: int=([5,4,3] if g.classic else [7,6,5])[section]
+			var steps: int=([5,4,3] if g.classic else [9,7,6])[section]
 			check(is_equal_approx(g.spawn_in,steps*Sim.STEP*Sim.DT),"fast pickups advance Redline "+mode)
 
 func pacing() -> void:
@@ -324,21 +324,20 @@ func pacing() -> void:
 			g.events.clear()
 		if room==0: check(first.get("dart")==8,"dart before the first bar of XP fills")
 		if room==1: check(first.get("tank")==5 and first.get("gun")==12,"tank before gunner in Override")
-		check(arrivals==[26,33,38,46][room],"opening arrivals on the continuing song")
+		check(arrivals==[26,33,34,40][room],"opening arrivals on the continuing song")
 		print("Set ",room+1," arrivals: ",arrivals)
 		check(g.state=="play" and g.xp==0,"time alone cannot clear a set")
 		advance(g,2*Sim.HZ)
 		check(g.serial>last,"spawns continue after 30 seconds")
 		clear_with_orbs(g)
 		if room%2==0:
-			check(g.state=="reward" and g.capacity==rounds+1 and g.offers.is_empty(),"only ammo")
-			advance(g,Sim.REWARD_TICKS)
+			check(g.state=="play" and g.wave==room+1 and g.capacity==1 and g.offers.is_empty(),"straight to the next one-round set")
 		else:
 			check(g.state=="draft" and not g.relic and g.capacity==rounds,"only upgrade")
 			check(g.pick_delay==Sim.PICK_DELAY,"draft input guard")
 			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
-	check(g.boss!=null and g.capacity==3 and g.build.size()==2,"first boss loadout")
+	check(g.boss!=null and g.capacity==1 and g.build.size()==2,"first boss loadout")
 	g.start("standard",49)
 	g.invulnerable=60.
 	advance(g,9*Sim.HZ)
@@ -856,8 +855,7 @@ func skip_stage() -> void:
 					else: sets+=1
 					g.skip_stage()
 					check(g.test_run and g.song_frame==before,"skip disables records without advancing music")
-					if mode=="standard" and i==0:
-						check(g.wave==1 and g.capacity==2 and g.state=="play","skip grants ammo immediately")
+					if mode=="standard": check(g.capacity==g.level,"skips keep the track’s ammo")
 				"draft","module":
 					var choices:=g.offers.duplicate()
 					var stage:=g.state
@@ -1107,6 +1105,176 @@ func pulse_hits() -> void:
 	g.strike(Sim.Trail.new(g.pos,Vector2.RIGHT,0,0),true)
 	check(front.hp==0 and back.hp==0,"Fracture side beams still pierce")
 
+func melee() -> void:
+	var g:=clean("standard")
+	g.weapon="saber"
+	var tank:=g.spawn(g.pos+Vector2(35,0),"tank")
+	for angle in [-50,0,50]:
+		g.spawn(g.pos+Vector2.RIGHT.rotated(deg_to_rad(angle))*80.,"dart")
+	var behind:=g.spawn(g.pos-Vector2(48,0),"bug")
+	var beyond:=g.spawn(g.pos+Vector2(130,0),"bug")
+	g.projectile_at(g.pos+Vector2(42,0),Vector2.LEFT)
+	g.fire()
+	var l:=g.trails[0]
+	check(g.kills==3 and tank.hp==1 and behind.hp==1 and beyond.hp==1,"saber cuts its whole arc once, including behind a tank")
+	check(g.orbs.size()==3 and g.bullets.size()==1 and g.invulnerable==0.,"normal XP, no bullet clear or free dodge")
+	check(l.pattern.blade=="saber" and not l.orbit and g.velocity==Vector2.ZERO,"melee has its own shape and no recoil impulse")
+	check(g.recoil==.25 and g.next_slot()==-1,"saber spends the only chamber")
+	g.mobs.clear()
+	g.bullets.clear()
+	advance(g,Sim.QUARTER/2)
+	g.fire()
+	check(g.trails.size()==1 and g.dry>0,"swing blocked while the whole rack loops")
+	g.pos+=Vector2(180,50)
+	g.focused=true
+	g.aim=Vector2.ZERO
+	advance(g,Sim.BAR-g.frame-1)
+	var target:=g.spawn(l.origin+Vector2(72,0),"bug")
+	advance(g,1)
+	check(target.hp<=0 and g.loops==1 and l.flash>0.,"saber repeats from the original position and aim")
+	g.pos=l.origin+Vector2(75,40)
+	g.dash(l.origin+Vector2(75,-50))
+	advance(g,12)
+	check(g.trails.is_empty() and g.reclaims==1,"dash through the rim recovers one whole sweep")
+	g=clean()
+	g.weapon="lance"
+	g.select_chamber(4)
+	g.focused=true
+	var first:=g.spawn(g.pos+Vector2(120,0),"tank")
+	first.hp=4
+	g.projectile_at(g.pos+Vector2(60,0),Vector2.LEFT)
+	g.projectile_at(g.pos+Vector2(60,45),Vector2.LEFT)
+	var second:=g.spawn(g.pos+Vector2(128,0),"bug")
+	var flank:=g.spawn(g.pos+Vector2(70,-30),"bug")
+	g.fire()
+	check(first.hp==0 and second.hp==1 and flank.hp==1,"on-beat lance deals four to just the nearest target")
+	check(g.bullets.size()==1 and g.bullets[0].pos.y==g.pos.y+45,"an on-beat thrust cuts only bullets in its path")
+	check(g.trails[0].slot==4 and g.next_slot()==5 and g.perfects==1,"focused melee uses pitch selection and beat scoring")
+	advance(g,44)
+	g.fire()
+	check(g.trails.size()==1,"lance has longer recovery")
+	advance(g,1)
+	g.fire()
+	check(g.trails.size()==2 and g.trails[1].pattern.blade=="lance","Lance resumes on tick 45")
+	g=clean()
+	g.weapon="saber"
+	g.frame=Sim.QUARTER/2
+	g.fire()
+	l=g.trails[0]
+	g.strike(l,true)
+	check(l.offbeat and l.radius==g.shot_radius(l.pattern)+Sim.OFFBEAT_WIDTH,"manual offbeat widens the melee repeat")
+	g=clean()
+	g.start_rush(Sim.SYNTH,[],6,24,"lance")
+	g.encounter.full_damage_left=0.
+	g.aim=g.boss.pos
+	g.pos=g.aim+Vector2.DOWN*95.
+	g.focused=true
+	g.fire()
+	check(g.boss.hp==g.boss_health()-1.,"lance respects the Conductor guard")
+	g=clean()
+	g.weapon="saber"
+	var carrier:=g.spawn(g.pos+Vector2(70,0),"shield")
+	carrier.facing=Vector2.LEFT
+	g.fire()
+	check(carrier.hp==3,"a frontal sweep cannot cut through a shield")
+	g=clean()
+	g.weapon="saber"
+	g.state="paused"
+	g.fire()
+	g.state="play"
+	g.dash()
+	g.fire()
+	check(g.trails.is_empty(),"no attacks while paused or dashing")
+	g=clean()
+	g.build.append("auto")
+	g.weapon="saber"
+	g.focused=true
+	g.held=true
+	g.fire()
+	advance(g,Sim.QUARTER/2+1)
+	check(g.trails.size()==2 and g.trails[1].pattern.blade=="saber","Latch repeats the selected Saber even while braking")
+	g.projectile_at(g.trails[0].origin+Vector2.RIGHT*40,Vector2.LEFT)
+	g.strike(g.trails[0],true)
+	check(g.bullets.size()==1,"repeats cannot parry")
+	for key in ["saber","lance"]:
+		g=clean()
+		g.weapon=key
+		g.modules.assign(["fork","rail","press"])
+		g.build.append("stable")
+		g.fire()
+		var pattern:=g.trails[0].pattern
+		var base:=Sim.Pulse.new([],false,key)
+		check(pattern.reach==base.reach+24 and pattern.damage==base.damage+1,"Fork and Press affect "+key)
+		check(pattern.piercing and pattern.width_bonus>=base.width_bonus+6,"Rail widens and pierces on "+key)
+		check(is_equal_approx(g.recoil,base.delay*.8),"Anchor speeds melee recovery")
+		g=clean()
+		g.weapon=key
+		g.modules.assign(["vinyl","buckshot","rattle"])
+		var victim:=g.spawn(g.pos+Vector2.RIGHT*55,"tank")
+		victim.hp=50.
+		g.fire()
+		var attack:=g.trails[0]
+		check(victim.hp==50.-(base.damage+2.),"Buckshot adds close damage alongside the kick")
+		advance(g,2*Sim.STEP)
+		check(victim.hp==50.-(base.damage+3.5),"two light Rattle strikes on "+key)
+		var hp:=victim.hp
+		g.strike(attack,true)
+		check(victim.hp==hp-base.damage-3.,"Vinyl boosts the repeating strike on "+key)
+
+func weapon_rewards() -> void:
+	for mode in ["standard","classic","rush"]:
+		var g:=Sim.new()
+		if mode=="rush": g.start_rush(0,["vinyl","rail","fork"],6,126,"lance")
+		else: g.start(mode,126)
+		g.sound_modules[0]={"Chorus":2}
+		for level in range(1,7):
+			if not g.rush:
+				g.wave=g.set_count()
+				g.start_room()
+			var original:=g.weapon
+			g.skip_stage()
+			if level==6: break
+			while g.state=="draft":
+				advance(g,Sim.PICK_DELAY)
+				g.choose(0)
+			if level%2==0:
+				check(g.state=="play" and g.weapon==original,"no swap after an even boss")
+				continue
+			var replacement: String={1:"saber",3:"lance",5:"pulse"}[level]
+			var chips:=g.modules.duplicate()
+			var cards:=g.build.duplicate()
+			var pick:=g.offers.find(replacement)
+			check(pick>=0 and original not in g.offers and g.offers.size()==(2 if g.rush else 5),"only alternate weapons, even when sockets are full")
+			g.choose(pick)
+			check(g.state=="module" and g.weapon==original,"weapon replacement respects input delay")
+			advance(g,Sim.PICK_DELAY)
+			g.choose(pick)
+			g.choose(0)
+			check(g.level==level+1 and g.weapon==replacement and g.state=="play","weapon replaces the old weapon and spends the deal")
+			check(g.modules==chips and g.build==cards and g.sound_modules[0]=={"Chorus":2},"swap preserves chips, relics and sounds")
+			if g.rush: g.retry_boss()
+			g.aim=g.pos+Vector2.UP*80
+			g.fire()
+			check(g.weapon==replacement and g.trails[0].pattern.blade==("" if replacement=="pulse" else replacement),"next attack and retry use the replacement")
+		check(g.state=="win","weapon route finishes "+mode)
+		g.start_rush(2,[],3,1,"saber")
+		g.start(mode if mode!="rush" else "standard",126)
+		check(g.weapon=="pulse","campaign starts fresh after melee practice")
+
+func opening_drafts() -> void:
+	var g:=Sim.new()
+	for mode in ["standard","classic","rush"]:
+		var positions: Dictionary={}
+		for seed_id in 128:
+			if mode=="rush": g.start_rush(0,[],3,seed_id)
+			else: g.start(mode,seed_id)
+			g.draft()
+			positions[g.offers.find("auto")]=true
+			check(g.offers.size()==3,"three opening upgrades in "+mode)
+			for key in g.offers:
+				check(g.offers.count(key)==1 and not g.catalog.mods[key].relic,"distinct basic upgrades in "+mode)
+		check(positions.size()==4,"Latch can be absent or in any opening slot in "+mode)
+
 func mechanics() -> void:
 	var g:=Sim.new()
 	g.start("standard",29)
@@ -1123,41 +1291,37 @@ func mechanics() -> void:
 	check(g.timed() and g.capacity==1,"beat scoring independent of music density")
 	g.hp=3
 	clear_with_orbs(g)
-	check(g.state=="reward" and g.capacity==2 and g.hp==4,"first clear awards ammo")
-	advance(g,Sim.REWARD_TICKS-1)
-	g.choose(0)
-	check(g.state=="reward" and g.build.is_empty(),"no draft on first clear")
-	advance(g,1)
-	check(g.state=="play" and g.wave==1 and g.modules.is_empty(),"second round still fires Pulse")
+	check(g.state=="play" and g.wave==1 and g.capacity==1 and g.hp==4,"first clear repairs hull and keeps one round")
+	check(g.build.is_empty() and g.modules.is_empty(),"no draft on first clear")
 	g.invulnerable=40
 	clear_with_orbs(g)
-	check(g.state=="draft" and g.offers[0]=="auto" and g.capacity==2,"guaranteed auto in first draft")
+	check(g.state=="draft" and g.offers.size()==3 and g.capacity==1,"three choices in first draft")
 	advance(g,Sim.PICK_DELAY-1)
 	g.choose(0)
 	check(g.build.is_empty(),"ignore early selection")
 	advance(g,1)
 	g.choose(0)
-	check(g.wave==2 and g.capacity==2 and g.state=="play","upgrade goes straight to set three")
+	check(g.wave==2 and g.capacity==1 and g.state=="play","upgrade goes straight to set three")
 	g.invulnerable=40
 	clear_with_orbs(g)
-	check(g.state=="reward" and g.capacity==3 and g.modules.is_empty(),"third round still fires Pulse")
-	advance(g,Sim.REWARD_TICKS)
+	check(g.state=="play" and g.capacity==1 and g.modules.is_empty(),"one chamber through Redline")
 	check(g.wave==3 and g.build.size()==1,"no second upgrade yet")
 	g.invulnerable=40
 	clear_with_orbs(g)
 	advance(g,Sim.PICK_DELAY)
 	check(g.state=="draft" and not g.relic and g.next_name()=="THE CONDUCTOR","second upgrade before boss")
 	g.choose(0)
-	check(g.boss!=null and g.boss.hp==55 and g.capacity==3 and g.build.size()==2,"three rounds at the boss")
+	check(g.boss!=null and g.boss.hp==24 and g.capacity==1 and g.build.size()==2,"one round at the boss")
 	g.invulnerable=40
 	g.aim=g.pos+Vector2.DOWN
+	g.fire()
 	g.held=true
 	advance(g,2*Sim.HZ)
 	g.held=false
-	check(g.trails.size()==3,"full auto stops at three looping shots")
+	check(g.trails.size()==1,"one loaded round sustains one loop")
 	g.dash()
 	advance(g,30*Sim.HZ)
-	check(g.capacity==3 and g.trails.is_empty() and g.state=="play","reclaim without gaining chambers during the boss")
+	check(g.capacity==1 and g.trails.is_empty() and g.state=="play","reclaim without gaining chambers during the boss")
 	# Give Pulse a clear shot past the reinforcements for the reward test.
 	g.mobs.assign([g.boss])
 	g.boss.hp=1
@@ -1174,16 +1338,16 @@ func mechanics() -> void:
 	var picked:=g.offers[1]
 	var points:=g.score
 	g.choose(1)
-	check(g.state=="module" and picked in g.build and not g.relic and g.offers.size()==3,"relic granted before separate module pick")
+	check(g.state=="module" and picked in g.build and not g.relic and g.offers.size()==5,"relic granted before separate module pick")
 	var chosen:=g.offers[1]
 	g.choose(1)
 	g.pass_module()
 	check(g.state=="module" and g.modules.is_empty(),"module input guard")
 	advance(g,Sim.PICK_DELAY)
-	g.choose(3)
+	g.choose(5)
 	check(g.state=="module" and g.modules.is_empty(),"unlisted module key ignored")
 	g.choose(1)
-	check(g.level==2 and g.wave==0 and g.capacity==3 and g.score==points,"next level carries ammo and score")
+	check(g.level==2 and g.wave==0 and g.capacity==2 and g.score==points,"Trance adds the second chamber and keeps score")
 	check(g.state=="play" and g.timed() and g.boss==null and picked in g.build,"relic active in level two")
 	g.fire()
 	check(g.modules==[chosen] and chosen not in g.build and g.trails[0].pattern.angles==Sim.Pulse.directions([chosen],false),"installed module stays separate from the relic")
@@ -1286,17 +1450,25 @@ func full_run(mode: String) -> void:
 	var installed: Array[String]=[]
 	for level in [1,2,3,4,5,6]:
 		check(g.level==level and g.wave==0,"level begins at first set")
+		var rounds: int=6 if g.classic else level
+		check(g.capacity==rounds,"opening rack for "+g.genre())
+		check(g.track_chamber()==(not g.classic and level>1),"track entry reward "+g.genre())
+		if g.track_chamber():
+			check(g.events.any(func(event): return event.get("audio")=="collect%d"%(rounds-1)),"new chamber plays its pitch")
 		for i in g.set_count():
-			check(g.modules==installed,"modules carry through sets")
+			check(g.modules==installed and g.capacity==rounds,"modules and ammo carry through sets")
 			if level==Sim.SYNTH:
-				check(g.xp_goal()==([6,24] if g.classic else [8,28,36,46])[i],"opening XP progression "+mode)
+				check(g.xp_goal()==([6,24] if g.classic else [8,20,24,28])[i],"opening XP progression "+mode)
 			if level>Sim.SYNTH or i>0:
 				for j in 19: g.hit(g.spawn(g.pos,"bug"),3,false)
 				advance(g,1)
 				check(g.state=="play" and g.xp==19,"19 defeats cannot clear a post-tutorial set "+mode)
 			clear_with_orbs(g)
-			if g.state in ["reward","intro"]:
-				sequence.append("intro" if g.state=="intro" else "ammo")
+			if g.state=="play":
+				check(g.wave==i+1 and g.capacity==rounds,"advance without adding a chamber")
+				sequence.append("next")
+			elif g.state=="intro":
+				sequence.append("intro")
 				advance(g,Sim.REWARD_TICKS)
 			else:
 				check(not g.relic and g.offers.size()==3,"available basic choices")
@@ -1306,7 +1478,7 @@ func full_run(mode: String) -> void:
 				sequence.append("upgrade")
 				advance(g,Sim.PICK_DELAY)
 				g.choose(0)
-		check(g.boss!=null and g.modules==installed and g.capacity==(6 if g.classic else [3,5,6,6,6,6][level-1]),"boss modules and rounds")
+		check(g.boss!=null and g.modules==installed and g.capacity==rounds,"boss modules and rounds")
 		sequence.append("boss")
 		g.hit(g.boss,g.boss_health(),true)
 		advance(g,1)
@@ -1327,24 +1499,23 @@ func full_run(mode: String) -> void:
 			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
 			if level in [1,3,5]:
-				check(g.state=="module" and g.choice_count()==3,"three module offers")
+				check(g.state=="module" and g.choice_count()==5 and g.capacity==rounds,"weapon deal before next chamber")
 				sequence.append("module")
 				var clock:=g.song_frame
 				advance(g,Sim.BAR)
 				check(g.song_frame==clock+Sim.BAR and g.state=="module","synth continues during module choice")
-				for key in g.offers:
+				check(g.offers.slice(3)==["saber","lance"],"both weapons offered with the chips")
+				for key in g.offers.slice(0,3):
 					check(g.offers.count(key)==1 and key in g.catalog.modules and key not in g.catalog.mods and key not in installed,"unique unowned modules only")
 				installed.append(g.offers[0])
 				g.choose(0)
 			check(g.state=="play" and g.level==level+1,"next level after rewards")
-	var expected:=["upgrade","upgrade","boss"] if g.classic else ["ammo","upgrade","ammo","upgrade","boss"]
+	var expected:=["upgrade","upgrade","boss"] if g.classic else ["next","upgrade","next","upgrade","boss"]
 	for level in range(2,7):
 		expected.append("relic")
 		if level in [2,4,6]: expected.append("module")
 		if not g.classic and level==2:
-			expected.append_array(["ammo","upgrade","ammo","intro","boss"])
-		elif not g.classic and level==3:
-			expected.append_array(["upgrade","ammo","boss"])
+			expected.append_array(["next","upgrade","next","intro","boss"])
 		else:
 			expected.append_array(["upgrade","intro","boss"])
 	check(g.build.size()==12 and g.max_hp==5+2*g.build.count("armor"),"seven upgrades and five relics")
@@ -1353,7 +1524,7 @@ func full_run(mode: String) -> void:
 	g.start(mode,199)
 	check(g.modules.is_empty() and g.level==1 and g.wave==0 and g.build.is_empty() and g.capacity==(6 if g.classic else 1),"fresh restart")
 
-func bot_runs(mode:="standard",measure:=false) -> void:
+func bot_runs(mode:="standard",measure:=false,pick:="pulse") -> void:
 	var wins:=0
 	var times: Array[Array]=[]
 	var opening: Dictionary[String,Array]={}
@@ -1370,10 +1541,18 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 			if g.track_complete():
 				g.resolve_completion()
 			elif g.state=="draft":
-				g.choose(seed_id%g.offers.size())
+				var choice:=seed_id%g.offers.size()
+				# Survival pilots favour health, dash uptime and damage. Keep
+				# the pacing pilot's fixed card positions for comparisons.
+				if not measure and not g.relic:
+					for key in ["armor","tap","reset","heavy","lead"]:
+						if key in g.offers:
+							choice=g.offers.find(key)
+							break
+				g.choose(choice)
 			elif g.state=="module":
-				# Sample all card positions, as in the upgrade and relic drafts.
-				g.choose(seed_id%g.offers.size())
+				if pick!="pulse" and g.level==Sim.SYNTH: g.choose(g.offers.find(pick))
+				else: g.choose(seed_id%3)
 			# Include the boss and all transitions, picking cards as soon as allowed.
 			if measure and (g.level!=current_level or g.state=="win"):
 				times[current_level-1].append(float(tick-entered)/Sim.HZ)
@@ -1392,6 +1571,7 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 			# Fire on eighth notes so the bot can earn beat bonuses.
 			if g.song_frame%(Sim.QUARTER/2)==0:
 				var near:=INF
+				var reach:=Sim.Pulse.SABER_REACH if g.weapon=="saber" else Sim.Pulse.LANCE_REACH
 				for m in g.mobs:
 					if g.pos.distance_to(m.pos)<near:
 						near=g.pos.distance_to(m.pos)
@@ -1406,6 +1586,8 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 							best=d
 							g.aim=q
 					g.dash()
+				elif g.weapon!="pulse":
+					if near<INF and g.aim.distance_to(g.pos)<=reach+(40. if g.boss else 12.): g.fire()
 				elif near<INF:
 					if "vinyl" in g.modules: g.aim+=g.pos.direction_to(g.aim)*20.
 					elif "fork" in g.modules:
@@ -1416,6 +1598,15 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 			if g.boss: destination=Vector2(Sim.CENTER.x+265*sin(g.seconds*1.1),320+sin(g.seconds*2.5)*65)
 			if g.boss and ("press" in g.modules or "buckshot" in g.modules):
 				destination=g.boss.pos+Vector2(145*sin(g.seconds*2.),98.)
+			if g.weapon!="pulse" and not g.mobs.is_empty():
+				if g.boss:
+					var reach:=84. if g.weapon=="saber" else 118.
+					destination=g.boss.pos+Vector2(reach*sin(g.seconds*2.),reach)
+				elif g.orbs.is_empty():
+					var nearest:=g.mobs[0].pos
+					for m in g.mobs:
+						if g.pos.distance_squared_to(m.pos)<g.pos.distance_squared_to(nearest): nearest=m.pos
+					destination=nearest+nearest.direction_to(g.pos)*66.
 			var distance:=INF
 			for orb in g.orbs:
 				var d:=g.pos.distance_squared_to(orb.pos)
@@ -1432,6 +1623,19 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 					destination=g.pos+(Vector2.RIGHT if away.x>0 else Vector2.LEFT)
 				else:
 					destination=g.pos+(Vector2.DOWN if away.y>0 else Vector2.UP)
+			# Evade the locked charge and the expanding ring in survival trials.
+			# Keep the existing pacing route unchanged for timing comparisons.
+			var e:=g.encounter
+			if not measure and e.launch>=0 and not e.tracking(g):
+				var path:=Geometry2D.get_closest_point_to_segment(g.pos,e.charge_start,e.charge_end)
+				if g.pos.distance_to(path)<68.:
+					var dodge:=e.charge_start.direction_to(e.charge_end).orthogonal()
+					if dodge.dot(g.pos-path)<0.: dodge=-dodge
+					if not Rect2(Vector2.ZERO,Sim.SIZE).grow(-18.).has_point(g.pos+dodge*72.): dodge=-dodge
+					destination=g.pos+dodge*72.
+			if not measure and e.wave_at>=0 and g.frame>=e.wave_at and g.cooldown<=0.:
+				var gap:=g.pos.distance_to(e.wave_center)-e.wave_radius
+				if absf(gap)<42.: g.dash(e.wave_center)
 			g.moving=g.pos.direction_to(destination)
 			advance(g,1)
 			# The room clock stops at the final pickup. Sample once as the splash starts.
@@ -1459,7 +1663,7 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 			samples.sort()
 			print("  %s median %.2f s"%[label,samples[runs/2]])
 		return
-	print("Seeded runs: %d won out of 10"%wins)
+	print(pick, " seeded runs: %d won out of 10"%wins)
 	check(wins>0,"bot can win")
 
 func rush_modes() -> void:
@@ -1486,11 +1690,11 @@ func rush_modes() -> void:
 			if track==6: break
 			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
-			var offer:=track in Sim.MODULE_STOPS and g.modules.size()<Sim.Pulse.LIMIT
-			check(g.relic and (g.next_name()=="PULSE MODULE")==offer,"relic preview respects remaining sockets")
+			var offer:=track in Sim.MODULE_STOPS
+			check(g.relic and (g.next_name()=="WEAPON CHOICE")==offer,"relic preview shows weapon choice")
 			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
-			check((g.state=="module")==offer,"Full Rush skips module deals when full")
+			check((g.state=="module")==offer,"Full Rush offers weapons when full")
 			if offer:
 				for key in g.offers: check(key not in g.modules,"no duplicate starting modules")
 				advance(g,Sim.PICK_DELAY)
@@ -1545,7 +1749,7 @@ func boss_variations() -> void:
 			g.level=level
 			g.wave=g.set_count()
 			g.start_room()
-			var expected: int=55 if level==1 and mode=="standard" else health[level-1]
+			var expected: int=([24,60,104,120,135,151] if mode=="standard" else health)[level-1]
 			check(g.boss.hp==expected and g.boss_health()==expected,"campaign health "+g.headliner())
 	for level in range(1,7):
 		g.start_rush(level,[],6,82)
@@ -1899,7 +2103,7 @@ func chamber_play() -> void:
 	for i in chips.size():
 		var key: String=chips[i]
 		g.level=Sim.MODULE_STOPS[i]
-		g.capacity=[3,6,6][i]
+		g.capacity=g.level
 		check(g.has_module_reward(),"weapon deal after each eligible boss")
 		g.draft_modules()
 		for chip in g.modules: check(chip not in g.offers,"no duplicate chip offered")
@@ -1916,7 +2120,8 @@ func chamber_play() -> void:
 		var trail:=g.trails[0]
 		check(trail.ends.size()==(2 if count==0 else 6) and trail.pattern.waves==(3 if count==2 else 1),"newest chamber inherits all modules")
 	g.level=Sim.DUBSTEP
-	check(not g.has_module_reward(),"no fourth chip")
+	g.draft_modules()
+	check(g.offers==["saber","lance"],"full sockets allow only replacement weapons")
 	g=clean()
 	g.modules.assign(["fork","buckshot","rattle"])
 	g.select_chamber(2)
@@ -2372,6 +2577,9 @@ func _initialize() -> void:
 	knockback()
 	beat_reclaim()
 	pulse_hits()
+	melee()
+	weapon_rewards()
+	opening_drafts()
 	mechanics()
 	var expected:=schedule(60)
 	for fps in [24,30,75,90,120,144,165,200,240,360,500,1000]:
@@ -2380,6 +2588,8 @@ func _initialize() -> void:
 	full_run("standard")
 	full_run("classic")
 	bot_runs()
+	bot_runs("standard",false,"saber")
+	bot_runs("standard",false,"lance")
 	if "--pace" in OS.get_cmdline_user_args():
 		bot_runs("standard",true)
 		bot_runs("classic",true)

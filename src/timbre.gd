@@ -3,6 +3,13 @@ extends Node2D
 ## enemies have their own positional players so a crowd can't cut off a shot.
 const RATE:=22050
 const NOTES:=[110.,164.81,196.,220.,261.63,329.63]
+# The highest partial in these 72 cached phrases is 8 × E4 (2.64 kHz).
+const PART_RATE:=12000
+const PART_LENGTH:={"Delay":.75,"Chorus":.46,"Reverb":.88}
+const ECHO_STEPS:=[[1.,2.],[1.,3.,4.],[.5,2.,3.,4.],[1.5,2.5,4.,5.]]
+const ECHO_NOTES:=[[4,2],[2,3,4],[3,4,3,2],[4,3,2,3]]
+const CHORDS:=[[2,3],[3,4],[2,4],[3,6]]
+const SHIMMER:=[4,6,3,8]
 const CUES:=["arc","cross","gravity","drop","nova","tap","battery","cut","reset","reach","magnet","pickup","sustain","armor","stride","slow","one","breakbeat","offbeat"]
 const VOICES:=36 # Six simultaneous pitches, each with a base, an upgrade and up to three modules.
 const Sim=preload("res://src/simulation.gd")
@@ -14,9 +21,16 @@ var cursor:=0
 var cache: Dictionary={}
 var last_cue: Dictionary={}
 var active_stacks: Dictionary[StringName,Dictionary]={}
+var parts: Dictionary[String,AudioStreamPlayer]={}
+var pickup_notes: Array[Dictionary]=[]
+var pickup_timer:=Timer.new()
 var xp_sounds: Dictionary={"xp":[],"pickup":[],"sustain":[]}
 
 func _ready() -> void:
+	pickup_timer.wait_time=Sim.STEP*Sim.DT
+	pickup_timer.one_shot=true
+	pickup_timer.timeout.connect(play_pickup_note)
+	add_child(pickup_timer)
 	for i in VOICES:
 		var a:=AudioStreamPlayer.new()
 		add_child(a)
@@ -32,8 +46,21 @@ func _ready() -> void:
 	for key in Sim.STATS: cache[key]=synthesize([key],0)
 	cache["arrival"]=synthesize(["arrival"],0)
 	# Buckshot and Press have dedicated samples. Rattle supplies its own tails.
-	for chip in ["fork","rail","vinyl","install"]:
+	for chip in ["fork","rail","vinyl","saber","lance"]:
 		for slot in NOTES.size(): cache[chip+str(slot)]=synthesize([chip],slot)
+	for slot in NOTES.size():
+		for i in 4:
+			cache["install%d_%d"%[slot,i]]=synthesize(["install"],slot,[2,3,4,6][i])
+		# Keep the musical parts separate from the short weapon voices. A
+		# rapid reclaim retriggers the part instead of piling up long tails.
+		for key in Sim.SOUND_MODULES:
+			var id: String=key+str(slot)
+			var part:=AudioStreamPlayer.new()
+			part.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+			add_child(part)
+			parts[id]=part
+			for variant in 4:
+				cache[id+str(variant)]=phrase(key,slot,variant)
 
 func _exit_tree() -> void:
 	clear_buses()
@@ -47,8 +74,11 @@ func clear_buses() -> void:
 	active_stacks.clear()
 
 func stop() -> void:
+	pickup_timer.stop()
+	pickup_notes.clear()
 	clear_buses()
 	for a in players: a.stop()
+	for part in parts.values(): part.stop()
 	for a in enemies: a.stop()
 	last_cue.clear()
 
@@ -68,8 +98,37 @@ func enemy(event: Dictionary, g: Sim, count: int) -> void:
 
 func stack_depth(index: int, processor: int, copies: int) -> float:
 	AudioServer.set_bus_effect_enabled(index,processor,copies>0)
-	# Keep the attack audible as copies accumulate without a stack limit.
-	return 1.-1./(1.+log(float(copies))) if copies else 0.
+	# Build intensity for five copies, then keep varying the sound at a safe level.
+	return clampf((copies-1)*.25,0.,1.)
+
+func install(data: Dictionary) -> void:
+	# Apply the entire sweep now. Space the pickup notes a sixteenth apart
+	# so a dash through several diamonds plays each answering harmonic.
+	var bus:=sound_bus(data)
+	var total:=0
+	for copies in data.stack.values(): total+=copies
+	var i: int=total-data.pickups.size()
+	for pickup in data.pickups:
+		pickup_notes.append({"stream":cache["install%d_%d"%[data.slot,i%4]],"bus":bus,
+			"slot":data.slot,"key":pickup.key,"copies":pickup.copies})
+		i+=1
+	if pickup_timer.is_stopped(): play_pickup_note()
+
+func play_pickup_note() -> void:
+	if pickup_notes.is_empty(): return
+	var note: Dictionary=pickup_notes.pop_front()
+	play(note.stream,-6.,1.,note.bus)
+	play_part(note.key,note.slot,note.copies,2.)
+	pickup_timer.start()
+
+# Play the pitched accompaniment beside the processed shot. It stays clear
+# even when several processors in series attenuate the original transient.
+func play_part(key: String, slot: int, copies: int, gain: float) -> void:
+	var id:=key+str(slot)
+	var part:=parts[id]
+	part.stream=cache[id+str((copies-1)%4)]
+	part.volume_db=gain+minf(2.,.5*(copies-1))
+	part.play()
 
 # Each pitch has its own chain. Only adjust it on pickup or after a reset.
 func sound_bus(data: Dictionary) -> StringName:
@@ -83,36 +142,42 @@ func sound_bus(data: Dictionary) -> StringName:
 		AudioServer.add_bus_effect(index,AudioEffectChorus.new())
 		AudioServer.add_bus_effect(index,AudioEffectReverb.new())
 	var echoes:=stack_depth(index,0,stack.get("Delay",0))
+	var rhythm: int=(stack.get("Delay",1)-1)%4
 	var delay: AudioEffectDelay=AudioServer.get_bus_effect(index,0)
 	delay.dry=.9-.12*echoes
-	delay.tap1_delay_ms=125.
-	delay.tap2_delay_ms=250.
-	delay.tap1_pan=-.65
-	delay.tap2_pan=.65
-	delay.tap1_level_db=-7.+3.*echoes
-	delay.tap2_level_db=-10.+4.*echoes
+	# Sixteenth, dotted eighth, double-time and a full beat at 120 BPM.
+	delay.tap1_delay_ms=[125.,125.,62.5,187.5][rhythm]
+	delay.tap2_delay_ms=[250.,375.,250.,500.][rhythm]
+	delay.tap1_pan=-.8
+	delay.tap2_pan=.8
+	delay.tap1_level_db=-5.+2.*echoes
+	delay.tap2_level_db=-7.+2.*echoes
 	delay.feedback_active=echoes>0.
-	delay.feedback_delay_ms=250.
+	delay.feedback_delay_ms=[250.,375.,125.,250.][rhythm]
 	delay.feedback_lowpass=4300.
-	delay.feedback_level_db=-14.+9.*echoes
+	delay.feedback_level_db=-12.+5.*echoes
 	var depth:=stack_depth(index,1,stack.get("Chorus",0))
+	var rate: float=[.65,1.6,2.6,3.8][(stack.get("Chorus",1)-1)%4]
 	var chorus: AudioEffectChorus=AudioServer.get_bus_effect(index,1)
 	chorus.dry=.84-.1*depth
-	chorus.wet=.52+.21*depth
+	chorus.wet=.64+.18*depth
 	chorus.set_voice_pan(0,-.9)
 	chorus.set_voice_pan(1,.9)
-	chorus.set_voice_depth_ms(0,2.+4.*depth)
-	chorus.set_voice_depth_ms(1,3.+5.*depth)
+	chorus.set_voice_rate_hz(0,rate)
+	chorus.set_voice_rate_hz(1,rate*1.33)
+	chorus.set_voice_depth_ms(0,2.+3.*depth)
+	chorus.set_voice_depth_ms(1,3.+4.*depth)
 	var space:=stack_depth(index,2,stack.get("Reverb",0))
+	var room: int=(stack.get("Reverb",1)-1)%4
 	var reverb: AudioEffectReverb=AudioServer.get_bus_effect(index,2)
 	reverb.dry=.86-.1*space
-	reverb.wet=.22+.04*space
-	reverb.room_size=.67+.24*space
-	reverb.predelay_msec=24.
+	reverb.wet=.25+.065*space
+	reverb.room_size=.64+.24*space
+	reverb.predelay_msec=[14.,48.,86.,125.][room]
 	reverb.predelay_feedback=.15
-	reverb.damping=.35
+	reverb.damping=[.55,.28,.48,.18][room]
 	# Compensate for the extra energy in longer tails.
-	AudioServer.set_bus_volume_db(index,-2.3*echoes*echoes-2.7*space*space)
+	AudioServer.set_bus_volume_db(index,-2.*echoes-3.5*space)
 	active_stacks[bus]=stack
 	AudioServer.set_bus_mute(index,false)
 	return bus
@@ -196,14 +261,64 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	if overlay: gain-=1.5
 	if "buckshot" in data.voices: gain-=2.
 	var bus:=sound_bus(data)
-	play(samples[key],gain,1.,bus)
+	if data.blade!="":
+		play(cache[data.blade+str(data.slot)],gain-(2. if data.echo else 0.),1.,bus)
+	else:
+		play(samples[key],gain,1.,bus)
 	if overlay: play(overlay,gain,1.,bus)
 	for voice in data.voices:
 		# Press takes the main sample when mixed with Buckshot.
 		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
 		play(clip,gain-2.,1.,bus)
+	for effect in data.stack:
+		play_part(effect,data.slot,data.stack[effect],-1.5*(data.stack.size()-1))
 
-func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
+# Chord tones are harmonics of the chamber. Keep a strong centre voice so
+# the rhythm and harmony survive laptop speakers and mono playback.
+func phrase(key: String, slot: int, variant: int) -> AudioStreamWAV:
+	var n:=roundi(PART_RATE*PART_LENGTH[key])
+	var pcm:=PackedByteArray()
+	pcm.resize(n*4)
+	var freq: float=NOTES[slot]
+	var step:=Sim.STEP*Sim.DT
+	var times: Array=ECHO_STEPS[variant]
+	var tap:=-1
+	for i in n:
+		var t:=float(i)/PART_RATE
+		var p:=TAU*t*freq
+		var x:=0.
+		var pan:=0.
+		match key:
+			"Delay":
+				# Answer the shot with alternating plucks on the tap rhythm.
+				if tap+1<times.size() and t>=times[tap+1]*step: tap+=1
+				if tap<0: continue
+				var age: float=t-times[tap]*step
+				var phase: float=TAU*freq*ECHO_NOTES[variant][tap]*age
+				var envelope:=smoothstep(0.,.003,age)*exp(-age*19.)
+				if tap+1<times.size(): envelope*=smoothstep(0.,.005,times[tap+1]*step-t)
+				x=.084*envelope*(sin(phase)+.26*sin(2.*phase))
+				pan=x*(.32 if tap%2==0 else -.32)
+			"Chorus":
+				# A bright detuned chord with a stable centre and moving edges.
+				var root: float=p*CHORDS[variant][0]
+				var high: float=p*CHORDS[variant][1]
+				var detune:=TAU*t*(2.5+variant)
+				var envelope:=smoothstep(0.,.018,t)*exp(-t*5.)
+				x=envelope*(.059*sin(root)+.04*sin(high)+.021*sin(root+detune))
+				pan=.022*envelope*sin(high-detune)
+			"Reverb":
+				# Let the bell swell into the space after the attack.
+				var high: float=p*SHIMMER[variant]
+				var envelope:=smoothstep(.025,.16,t)*exp(-maxf(0.,t-.16)*4.6)
+				x=envelope*(.05*sin(high+.6*sin(27.*t))+.025*sin(2.*p))
+				pan=.016*envelope*sin(high*1.005)
+		var level:=32767.*minf(1.,(n-i-1)/(.02*PART_RATE))
+		pcm.encode_s16(i*4,roundi((x+pan)*level))
+		pcm.encode_s16(i*4+2,roundi((x-pan)*level))
+	return stereo_clip(pcm,PART_RATE)
+
+func synthesize(recipe: Array, slot: int, harmonic:=2) -> AudioStreamWAV:
 	var n:=int(.22*RATE)
 	var pcm:=PackedByteArray()
 	pcm.resize(n*4)
@@ -222,8 +337,15 @@ func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
 		for key in recipe:
 			match key:
 				"install":
-					# A short octave chime auditions the new effect at the selected pitch.
-					x+=.12*tone*sin(2.*p)+.1*exp(-absf(t-.075)*32.)*sin(4.*p)
+					x+=.12*tone*sin(p)+.12*exp(-absf(t-.075)*32.)*sin(harmonic*p)
+				"saber":
+					var slice:=sin(PI*i/n)*exp(-t*9.)
+					x+=.14*tone*sin(p)+.13*slice*sin(4.*p+42.*sweep)
+					x+=.04*slice*noise.randf_range(-1.,1.)
+					pan+=x*(2.*i/n-1.)*.7
+				"lance":
+					x+=.16*tone*sin(p-16.*sweep)+.09*snap*sin(7.*p)
+					x+=.06*exp(-t*12.)*sin(3.*p)
 				"arrival":
 					# Rising pair of partials, then a soft latch at the top.
 					x+=.055*sin(PI*i/n)*(sin(p*(2.+10.*t))+.37*sin(p*(3.+15.*t)))
@@ -275,9 +397,12 @@ func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
 		var level:=32767.*gain*minf(1.,minf(i/30.,(n-i-1)/280.))
 		pcm.encode_s16(i*4,roundi((x+pan)*level))
 		pcm.encode_s16(i*4+2,roundi((x-pan)*level))
+	return stereo_clip(pcm)
+
+func stereo_clip(pcm: PackedByteArray, rate:=RATE) -> AudioStreamWAV:
 	var stream:=AudioStreamWAV.new()
 	stream.format=AudioStreamWAV.FORMAT_16_BITS
 	stream.stereo=true
-	stream.mix_rate=RATE
+	stream.mix_rate=rate
 	stream.data=pcm
 	return stream

@@ -7,12 +7,11 @@ func _draw() -> void:
 	if game.state=="lab": return
 	if game.state=="soundcheck": soundcheck()
 	elif game.state=="home": title()
-	elif game.state in ["play","burst","paused"]: arena()
+	elif game.state in ["play","burst"]: arena()
 	if game.state not in ["home","play","burst","soundcheck"]:
 		interlude()
 		buttons.clear()
 		match game.state:
-			"reward": chamber_reward()
 			"intro": headliner_intro()
 			"complete": completion_screen()
 			"draft": selection()
@@ -29,7 +28,7 @@ func _draw() -> void:
 	button("screen",Rect2(x+39,y,31,26),"[ ]")
 	if live: button("pause",Rect2(x+75,y,26,26),"II")
 	if show_fps:
-		var fps_x:=582 if game.state in ["play","burst","soundcheck","rush_menu","playtests","paused"] else 705
+		var fps_x:=582 if game.state in ["play","burst","soundcheck","rush_menu","playtests"] else 705
 		var fps_y:=26 if live else 38
 		if live and game.world_size!=Sim.SIZE:
 			fps_x=314
@@ -91,17 +90,34 @@ func loop_card(key: String, x: int, tint: Color) -> void:
 		if not rig.simple and i==int(now*8.)%32: col=PAPER
 		box(x+18+i*9+10*(i/16),257-h*.5,6,h,col)
 
+func weapon_picker(x: float, y: float) -> void:
+	text("STARTING WEAPON",x,y-13,11,PAPER)
+	text("TAB  /  CYCLE",x+223,y-13,10,GREY,RIGHT)
+	var preview:=practice_weapon
+	for i in Sim.Pulse.WEAPONS.size():
+		var key: String=Sim.Pulse.WEAPONS[i]
+		var r:=Rect2(x+i*76,y,71,27)
+		buttons.append({"key":"weapon_"+key,"rect":r})
+		var selected:=key==practice_weapon
+		var hover:=r.has_point(pointer)
+		if hover: preview=key
+		var col:=weapon_color(key)
+		draw_rect(r,col if selected else palette.night.lerp(col,.18 if hover else .06))
+		draw_rect(r,PAPER if hover else (col if selected else DIM),false,1.)
+		text(key.to_upper(),r.get_center().x,r.get_center().y,12,INK if selected else col,MID)
+	text(weapon_summary(preview),x,y+40,10,weapon_color(preview))
+
 func rush_menu() -> void:
 	text("SIXTRACK   /   PRACTICE",64,50,11,GOLD)
 	headline("BOSS RUSH",62,96,54,LEFT)
 	button("home",Rect2(593,42,120,28),"MAIN MENU")
-	text("ALL SIX BOSSES",64,166,19,LIME,LEFT,true)
-	text("3 ROUNDS",287,166,11,GREY,RIGHT)
+	text("ALL SIX BOSSES",64,130,19,LIME,LEFT,true)
+	text("3 ROUNDS",287,130,11,GREY,RIGHT)
 	var names:=PackedStringArray()
 	for key in practice_modules: names.append(game.catalog.modules[key].title)
-	text("Plain Pulse" if names.is_empty() else " + ".join(names),64,199,12,PAPER)
+	text("No chips installed" if names.is_empty() else " + ".join(names),64,155,12,PAPER)
 	for i in 6:
-		var at:=Vector2(78+39*i,241)
+		var at:=Vector2(78+39*i,187)
 		var col: Color=Sim.ACCENTS[i]
 		if i<5: draw_line(at+Vector2(14,0),at+Vector2(25,0),DIM,1.5,true)
 		ring(at,13,col,1.25)
@@ -109,7 +125,8 @@ func rush_menu() -> void:
 			var a:=j*TAU/(i+3)+(0. if rig.simple else now*.47)
 			draw_line(at+Vector2.from_angle(a)*5.,at+Vector2.from_angle(a+.3)*10.,col,1.6,true)
 		dot(at,2.1,PAPER)
-	button("rush",Rect2(64,282,223,38),"FULL RUSH",true,LIME)
+	weapon_picker(64,236)
+	button("rush",Rect2(64,300,223,38),"FULL RUSH",true,LIME)
 	text("R   /   Retry current boss",64,360,11,PAPER)
 	text("No personal bests in Boss Rush.",64,381,11,GREY)
 	god_option(64,415)
@@ -129,9 +146,9 @@ func rush_menu() -> void:
 		text(Sim.HEADLINERS[i],412,y,16,PAPER,LEFT,true)
 		text(Sim.GENRES[i]+"    >",761,y,11,col,RIGHT)
 	text("STARTING MODULES   %d / %d"%[practice_modules.size(),Sim.Pulse.LIMIT],365,382,12,BLUE)
-	text("APPLY TO EVERY ROUND",776,382,10,GREY,RIGHT)
+	text("APPLY TO "+practice_weapon.to_upper(),776,382,10,GREY,RIGHT)
 	var keys: Array=game.catalog.modules.keys()
-	var hint:="Combine up to three modules. Every shot uses the full set."
+	var hint:="Weapon and chips apply to Full Rush and Single Boss."
 	for i in keys.size():
 		var key: String=keys[i]
 		var entry: Dictionary=game.catalog.modules[key]
@@ -146,7 +163,7 @@ func rush_menu() -> void:
 		text(entry.title.to_upper(),r.position.x+34,r.position.y+15,11,INK if on else col)
 		text(OS.get_keycode_string(PRACTICE_KEYS[i]),r.end.x-10,r.position.y+15,11,INK if on else col,RIGHT)
 		if enabled and r.has_point(pointer):
-			hint=("Remove " if on else "Equip ")+entry.title+"   /   "+entry.description
+			hint=("Remove " if on else "Equip ")+entry.title+"   /   "+item_description(entry,practice_weapon)
 	text(hint,570,490,11,PAPER,MID)
 
 func soundcheck() -> void:
@@ -215,8 +232,13 @@ func completion_screen() -> void:
 		text("SET %02d   /   %s"%[g.wave+1,g.room_name()],420,284,13,GREY,MID)
 		text("%d / %d XP"%[g.xp,g.xp_goal()],420,333,14,MINT,MID)
 		xp_bar(300,352,240,7)
+		if g.standard() and g.level==Sim.SYNTH:
+			var tips:=["DASH THROUGH YOUR LOOP TO RELOAD","BEAT THE CONDUCTOR TO CHOOSE A WEAPON OR CHIP","FIRE ON THE KICK FOR +1 DAMAGE","RECLAIM ON THE KICK TO CHARGE YOUR NEXT HIT"]
+			text(tips[g.wave],420,391,11,PAPER,MID)
 		return
 	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
+	if g.standard() and g.level<Sim.ORCHESTRA:
+		text("NEXT   /   %s   •   %d ROUNDS"%[Sim.GENRES[g.level],g.level+1],420,311,12,LIME,MID)
 	text("CLICK OR PRESS ANY KEY TO CONTINUE",420,395,11,PAPER,MID)
 	box(300,349,240,2,DIM)
 	box(300,349,48*(g.level-1),2,tint)
@@ -231,53 +253,26 @@ func completion_screen() -> void:
 		ring(at,9,color,1.5)
 		if i<g.level: dot(at,5,color)
 
-func chamber_reward() -> void:
-	var g:=game
-	var elapsed:=1.-float(g.reward_left)/Sim.REWARD_TICKS
-	var charge:=1. if rig.simple else smoothstep(.05,.26,elapsed)
-	var pulse:=0. if rig.simple else sin(PI*smoothstep(.12,.64,elapsed))
-	text(g.stage_label()+" COMPLETE",420,150,13,LIME,MID)
-	headline("CHAMBER",420,209,68)
-	for i in 6:
-		var at:=Vector2(420+(i-2.5)*49,281)
-		var added:=i==g.capacity-1
-		var filled:=i<g.capacity
-		var tint:=LIME if filled else DIM
-		if added:
-			image("halo",at,37.+16.*pulse,Color(LIME,.56*charge))
-			ring(at,19.+pulse*4.,Color(LIME,.8*charge),1.5)
-		dot(at,15,INK)
-		ring(at,15,tint,1.6)
-		if filled:
-			dot(at,10.*charge if added else 10.,tint)
-			dot(at,4.5,INK)
-			dot(at,2.5,PAPER)
-	var hint:="Another mouth in the choir."
-	if g.capacity==2: hint="Fire halfway between kicks for wider repeats."
-	elif g.capacity==3: hint="Press 1–3 to choose a loaded chamber."
-	text(hint,420,331,13,LIME,MID)
-	text("NEXT  /  "+g.next_name(),420,404,11,GREY,MID)
-	box(276,370,288,1.5,DIM)
-	box(276,370,288*elapsed,1.5,LIME)
-
 func guide() -> void:
 	heading("SIXTRACK   /   120 BPM","CONTROLS",28)
 	var rows:=[
 		["WASD  /  ARROWS","Move and steer","P  /  ESC","Pause"],
 		["SHIFT  (HOLD)","Brake and focus","ENTER","Start or resume"],
 		["MOUSE  /  CLICK","Aim and fire","M","Sound"],
+		["WEAPON DRAFT","After bosses 1, 3 and 5","PICK ONE","Add a chip or swap weapons"],
+		["MELEE","Click to swing or thrust","ON BEAT","Cut bullets in your path"],
 		["SPACE  /  RMB","Dash","G","Fullscreen"],
 		["F","Fire at nearest","1 – 6","Select loaded chamber"],
-		["1 – 3","Choose a card","F4","Frame limit"],
+		["1 – 5","Choose a numbered card","F4","Frame limit"],
 		["R  /  BOSS RUSH","Retry","F5","VSync"],
 		["[  /  ]","Beat offset","F6","Effects"],
-		["C","Cycle palette","0","Pass module"],
+		["C","Cycle palette","0","Pass weapon choice"],
 		["DASH THROUGH LOOP","Reclaim a round","F3","FPS counter"],
 		["MIDDLE DRAG","Pan in Open Stage","RELEASE","Follow ship"],
 		["SOUND FX","Collect a diamond","1 – 6","Choose the pitch to modify"]
 	]
 	for i in rows.size():
-		var y:=102+i*20
+		var y:=102+i*17
 		for j in 2:
 			var x:=117+316*j
 			box(x,y+10,284,1,DIM)
@@ -300,6 +295,10 @@ func god_option(x: int, y: int) -> void:
 func pause_menu() -> void:
 	var g:=game
 	heading(g.stage_label()+"   /   "+g.genre()+"   /   "+g.room_name(),"PAUSED",32)
+	text("HEALTH    %d / %d"%[g.hp,g.max_hp],76,70,11,PAPER)
+	text("LOADED    %d / %d"%[g.capacity-g.trails.size(),g.capacity],76,88,11,MINT)
+	text("EQUIPPED WEAPON",763,67,10,GREY,RIGHT)
+	text(g.weapon.to_upper(),763,87,19,weapon_color(g.weapon),RIGHT,true)
 	var stats:="KICKS  %d   /   OFFBEATS  %d   /   SHOTS  %d"%[g.perfects,g.offbeats,g.attempts]
 	if g.loop_test_beats:
 		stats+="     •     LOOP KILLS   %d / %d     •     "%[g.loops,g.kills]+loop_stats()
@@ -322,6 +321,11 @@ func pause_menu() -> void:
 				sound_icon(Vector2(x+21,165),key,.72)
 				text(label,x+28,165,9 if label.length()>2 else 10,Sim.SOUND_MODULES[key])
 				x+=31
+	if g.build.is_empty() and not g.odd_time:
+		text(weapon_summary(g.weapon),420,199,14,weapon_color(g.weapon),MID)
+		text("Click to attack. Dash through the loop to reload.",420,222,11,PAPER,MID)
+		if g.weapon!="pulse":
+			text("Attack on the beat to cut through incoming bullets.",420,242,11,GREY,MID)
 	var rows:=ceili(g.build.size()*.5)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
@@ -330,7 +334,7 @@ func pause_menu() -> void:
 		if m.relic: ring(Vector2(x,y),9,GOLD,1.)
 		mod_icon(g.build[i],Vector2(x,y),7.,upgrade_ink(g.build[i]))
 		text(m.title.to_upper(),x+16,y,10,upgrade_ink(g.build[i]))
-		text(m.description,x+105,y,10,GREY)
+		text(item_description(m,g.weapon),x+105,y,10,GREY)
 	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
 	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
 	button("vsync",Rect2(416,273,141,29),"F5  VSYNC "+("ON" if vsync else "OFF"),false,LIME if vsync else PAPER)
@@ -344,8 +348,10 @@ func pause_menu() -> void:
 		text("PLAYTEST  /  %d BEATS     •     R  /  RESTART RUN     •     PERSONAL BEST OFF"%g.loop_test_beats,420,359,10,GOLD,MID)
 	elif g.test_run:
 		text("TEST RUN  /  Personal best disabled for this run",420,359,10,GOLD,MID)
-	else:
-		text("1–6   /   Select a loaded chamber      •      &   /   Wider repeats between kicks",420,359,10,MINT,MID)
+	elif g.weapon!="pulse":
+		text("ON THE BEAT   /   CUT BULLETS WITH YOUR "+g.weapon.to_upper(),420,359,10,MINT,MID)
+	elif g.level<=Sim.DUBSTEP:
+		text("AFTER BOSSES 1, 3 AND 5   /   INSTALL A CHIP OR REPLACE YOUR WEAPON",420,359,10,MINT,MID)
 	button("colour",Rect2(110,386,194,33),"[C]   "+palette.name,false,palette.beam)
 	var output:="HDR" if DisplayServer.window_is_hdr_output_enabled() else "SDR"
 	button("hdr",Rect2(536,386,194,33),"HDR "+("AUTO" if hdr_auto else "OFF")+"   /   "+output,false,palette.ship if output=="HDR" else PAPER)

@@ -4,6 +4,7 @@ const Sim=preload("res://src/simulation.gd")
 const LOOP_SECONDS:=16.
 const GAIN:=.56
 const DUBSTEP_DB:=3.
+const SYNTH_BASS_DB:=5.
 # Existing files use 0 for bass and 1 for percussion.
 const PART_ORDER:=[1,0,2,3]
 const LAYERS:=len(PART_ORDER)
@@ -22,6 +23,22 @@ var parts: Array[AudioStreamPlayer]=[]
 var level:=0
 var boss_mix:=false
 var last_frame:=-1
+var synth_hits: Dictionary[String,AudioStreamSynchronized]={}
+
+func prepare_synth(samples: Dictionary) -> void:
+	# The offbeat hats and bass share a sample. Step 15 of the sparse
+	# pattern is the same bass note in isolation, in phase with those hits.
+	for pattern in 3:
+		for phrase in 4:
+			for step in [2,5,6,10,13,15]:
+				var key:="beat%d_%d_%d"%[pattern,phrase,step]
+				if not samples.has(key): continue
+				var hit:=AudioStreamSynchronized.new()
+				hit.stream_count=2
+				hit.set_sync_stream(0,samples[key])
+				hit.set_sync_stream(1,samples["beat0_%d_%d"%[phrase,13 if step==13 else 15]])
+				hit.set_sync_stream_volume(1,linear_to_db(db_to_linear(SYNTH_BASS_DB)-1.))
+				synth_hits[key]=hit
 
 func _ready() -> void:
 	add_child(menu)

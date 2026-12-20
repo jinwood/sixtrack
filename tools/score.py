@@ -8,6 +8,7 @@ import numpy as np
 
 RATE = 32000
 DUBSTEP_DB = 3.  # Match the track gain in src/score.gd for listening copies.
+SYNTH_BASS_DB = 5.
 BAR = RATE * 2
 LENGTH = BAR * 8
 TAU = 2 * np.pi
@@ -641,6 +642,17 @@ def synth_samples(pattern):
         yield step, sample(key if Path(f'audio/{key}.wav').exists() else f'beat{pattern}_0_{step%16}')
 
 
+def synth_backing():
+    """Match Score.prepare_synth without lifting the hats or changing the shared backing."""
+    stems.fill(0)
+    for step, dry in synth_samples(2):
+        if step%16 in (2, 5, 6, 10, 13, 15):
+            bass = sample(f'beat0_{step//32}_{13 if step%16 == 13 else 15}')
+            dry += bass*(10**(SYNTH_BASS_DB/20)-1)
+        put(0, step/4, dry, 1)
+    return stems[0].copy()
+
+
 def synth_texture():
     """Sustain the harmony under the player's shots, two bars at a time."""
     stems.fill(0)
@@ -664,10 +676,7 @@ def synth_texture():
 def conductor():
     # Render the full backing and rolling bass on one sample clock. Both
     # play at -3 dB in the game, preserving the original Synth level.
-    stems.fill(0)
-    for step, dry in synth_samples(2):
-        put(0, step/4, dry, 1)
-    return stems[0] + rolling_bass()
+    return synth_backing() + rolling_bass()
 
 
 def prism(trance_layers):
@@ -792,7 +801,7 @@ if __name__ == '__main__':
     # Only Track 1 plays the pad. The other genres use the dry backing.
     texture = synth_texture()
     encode(out / 'synth_texture.ogg', texture, 'libvorbis')
-    mixes = [opening + texture*(.56 / 10**(-3/20))]
+    mixes = [synth_backing() + texture*(.56 / 10**(-3/20))]
     for level, compose in enumerate([trance, dark_breakbeat, dub_techno, dubstep, orchestra], 2):
         if compose in (dark_breakbeat, dub_techno):
             mixes.append(bake_groove(out, level, compose))

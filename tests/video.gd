@@ -129,7 +129,8 @@ func check_cards(scene: Main) -> void:
 		var label: String=entry.get("title",entry.get("name",""))
 		check(not label.is_empty() and scene.HEAD.get_string_size(label.to_upper(),scene.LEFT,-1,54).x<=392,"card title fits "+label)
 		check(not entry.description.is_empty() and scene.MONO.get_string_size(entry.description,scene.LEFT,-1,24).x<=392,"card hint fits "+label)
-		check(scene.MONO.get_string_size(entry.description,scene.LEFT,-1,20).x<=316,"pause hint fits "+label)
+		for weapon in scene.Sim.Pulse.WEAPONS:
+			check(scene.MONO.get_string_size(scene.item_description(entry,weapon),scene.LEFT,-1,20).x<=316,"pause hint fits "+label)
 	for reduced in [false,true]:
 		scene.rig.simple=reduced
 		for i in range(0,cards.size(),3):
@@ -146,11 +147,11 @@ func check_cards(scene: Main) -> void:
 	g.pick_delay=0
 	var keys: Array=g.catalog.modules.keys()
 	for i in [0,3]:
-		g.offers.assign(keys.slice(i,i+3))
+		g.offers.assign(keys.slice(i,i+3)+["saber","lance"])
 		scene.queue_redraw()
 		await RenderingServer.frame_post_draw
 		check(g.build==original and g.modules.is_empty(),"module preview preserves both loadouts")
-		scene.pointer=Vector2(420,440)
+		scene.pointer=Vector2(420,468)
 		check(scene.hovered()=="pass_module","module pass available")
 	check(not scene.buttons.any(func(b): return b.key.begins_with("chamber_")),"module deals modify the whole weapon")
 	scene.key_press(KEY_0)
@@ -211,6 +212,64 @@ func click_practice(scene: Main, key: String, double_click:=false) -> void:
 		scene._input(click)
 		return
 	check(false,"missing practice button "+key)
+
+func check_weapon_picker(scene: Main) -> void:
+	var g:=scene.game
+	await click_practice(scene,"start")
+	check(g.weapon=="pulse" and g.capacity==1,"Standard starts with Pulse")
+	for key in [KEY_E,KEY_TAB]: scene.key_press(key)
+	check(g.weapon=="pulse" and g.trails.is_empty(),"no alternate attack or hot swap")
+	for key in ["saber","lance"]:
+		g.level=1 if key=="saber" else 3
+		g.wave=g.set_count()
+		g.start_room()
+		scene.key_press(KEY_F9)
+		for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
+		scene.key_press(KEY_1)
+		check(g.state=="module" and key in g.offers,"relic leads to replacement choices")
+		var index:=g.offers.find(key)
+		scene.key_press(KEY_1+index)
+		check(g.state=="module","no early key swap")
+		for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
+		if key=="saber": await click_practice(scene,"pick%d"%index)
+		else: scene.key_press(KEY_1+index)
+		check(g.weapon==key and g.state=="play" and g.modules.is_empty(),"replacement costs one chip draft")
+		scene.key_press(KEY_TAB)
+		scene.action("weapon_pulse")
+		check(g.weapon==key,"cannot switch in combat")
+	scene.action("home")
+	await click_practice(scene,"rush_menu")
+	await click_practice(scene,"socket_vinyl")
+	for weapon in ["saber","lance"]:
+		await click_practice(scene,"weapon_"+weapon)
+		await click_practice(scene,"rush" if weapon=="saber" else "boss2")
+		check(g.weapon==weapon and g.modules==["vinyl"],"melee and Pulse chips coexist in Boss Rush")
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.position=scene.to_global(Vector2(420,183))
+		click.pressed=true
+		scene._input(click)
+		click.pressed=false
+		scene._input(click)
+		check(g.trails.size()==1 and g.trails[0].pattern.blade==weapon and not g.trails[0].orbit,"left click uses "+weapon)
+		scene.key_press(KEY_R)
+		check(g.weapon==weapon and g.trails.is_empty(),"retry keeps "+weapon)
+		scene.key_press(KEY_ESCAPE)
+		scene._process(.01)
+		check(not scene.rig.visible and not scene.rig.sparks.visible,"pause hides all combat lighting and sparks")
+		scene.action("weapon_pulse")
+		scene.key_press(KEY_TAB)
+		check(g.weapon==weapon,"pause cannot replace the equipped weapon")
+		scene.key_press(KEY_ESCAPE)
+		scene._process(.01)
+		check(scene.rig.visible and g.weapon==weapon,"resume with the same weapon")
+		scene.key_press(KEY_F)
+		check(g.trails.size()==1 and g.trails[0].pattern.blade==weapon and g.trails[0].pattern.loop_bonus==1.,"F uses the melee version of Vinyl")
+		scene.key_press(KEY_ESCAPE)
+		await click_practice(scene,"rush_menu")
+	await click_practice(scene,"socket_vinyl")
+	await click_practice(scene,"weapon_pulse")
+	scene.action("home")
 
 func check_practice_picker(scene: Main) -> void:
 	var g:=scene.game
@@ -345,11 +404,10 @@ func verify() -> void:
 	check(scene.game.pos.distance_to(capped)<.01,"Space aims at the cursor after auto-aim but stays capped")
 	collect_last_orb(scene)
 	scene.key_press(KEY_1)
-	check(scene.game.state=="complete" and scene.game.capacity==1,"XP splash precedes ammo")
+	check(scene.game.state=="complete" and scene.game.capacity==1,"XP splash at one round")
 	for i in scene.Sim.SET_CLEAR_TICKS: scene._physics_process(scene.Sim.DT)
-	check(scene.game.state=="reward" and scene.game.build.is_empty(),"ammo only on first clear")
-	for i in scene.Sim.REWARD_TICKS: scene._physics_process(scene.Sim.DT)
-	check(scene.game.wave==1 and scene.game.capacity==2,"second set starts without a pick")
+	check(scene.game.state=="play" and scene.game.build.is_empty(),"first clear goes straight to the next set")
+	check(scene.game.wave==1 and scene.game.capacity==1,"second set keeps one round")
 	collect_last_orb(scene)
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
@@ -370,7 +428,6 @@ func verify() -> void:
 	await RenderingServer.frame_post_draw
 	scene._input(click)
 	check(scene.game.wave==2 and scene.game.state=="play" and scene.game.build.size()==1,"pick begins third set")
-	scene.game.capacity=3 # Include the round normally earned in the skipped third set.
 	scene.game.wave=scene.game.set_count()
 	scene.game.start_room()
 	scene.game.hit(scene.game.boss,100,true)
@@ -409,20 +466,33 @@ func verify() -> void:
 	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	scene.key_press(KEY_4)
+	scene.key_press(KEY_6)
 	check(scene.game.state=="module","unlisted module keys ignored")
 	var selected:=scene.game.offers[2]
 	scene._input(click)
 	check(scene.game.level==2 and scene.game.state=="play" and scene.game.modules==[selected],"card installs module")
 	scene.key_press(KEY_3)
-	check(scene.game.next_slot()==2,"number key selects a loaded chamber")
-	await click_practice(scene,"chamber_1")
-	check(scene.game.next_slot()==1 and scene.game.trails.is_empty(),"HUD selection does not fire")
+	check(scene.game.capacity==2 and scene.game.next_slot()==0,"third chamber stays locked in Trance")
+	scene.key_press(KEY_2)
+	check(scene.game.next_slot()==1,"number key selects a loaded chamber")
+	await click_practice(scene,"chamber_0")
+	check(scene.game.next_slot()==0 and scene.game.trails.is_empty(),"HUD selection does not fire")
 	scene.key_press(KEY_1)
 	scene.key_press(KEY_Q)
 	click.button_index=MOUSE_BUTTON_WHEEL_UP
 	scene._input(click)
 	check(scene.game.modules==[selected],"combat keys and wheel cannot swap modules")
+	scene.pointer=scene.game.pos+Vector2(85,0)+scene.OFFSET-scene.view_corner
+	var shortcut:=InputEventKey.new()
+	shortcut.keycode=KEY_E
+	shortcut.pressed=true
+	scene._input(shortcut)
+	shortcut.shift_pressed=true
+	scene._input(shortcut)
+	check(scene.game.trails.is_empty() and scene.game.weapon=="pulse","E and Shift + E never bypass a weapon draft")
+	scene.consume()
+	scene.queue_redraw()
+	await RenderingServer.frame_post_draw
 	scene.action("pause")
 	scene.action("god_mode")
 	scene.action("pause")
@@ -469,6 +539,7 @@ func verify() -> void:
 	check(scene.game.state=="playtests" and not scene.has_node("WeaponLab"),"lab returns to Playtests")
 	scene.key_press(KEY_ESCAPE)
 	check(scene.game.state=="home","leave Playtests")
+	await check_weapon_picker(scene)
 	await click_practice(scene,"rush_menu")
 	check(scene.game.state=="rush_menu","boss rush opens from title")
 	await check_practice_picker(scene)
@@ -531,7 +602,7 @@ func verify() -> void:
 	skip.keycode=KEY_F9
 	skip.pressed=true
 	scene._input(skip)
-	check(scene.game.test_run and scene.game.wave==1 and scene.game.capacity==2,"F9 skips to next set")
+	check(scene.game.test_run and scene.game.wave==1 and scene.game.capacity==1,"F9 skips to next set without adding ammo")
 	skip.echo=true
 	scene._input(skip)
 	check(scene.game.state=="play" and scene.game.wave==1,"holding F9 cannot skip twice")

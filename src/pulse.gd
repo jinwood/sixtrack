@@ -5,9 +5,19 @@ const DISC_SPEED := 4200.
 const MAX_PATHS := 6
 const RAIL_RADIUS_BONUS := 3.
 const RATTLE_FOLLOWUP := .75
+const WEAPONS := ["pulse","saber","lance"]
+const SABER_REACH := 100.
+const LANCE_REACH := 145.
+const CLOSE_RANGE := 60.
+const SABER_TINT := Color("ff8bd1")
+const LANCE_TINT := Color("ffe278")
+var blade:="" # Empty for a Pulse shot.
 var angles: Array[float]=[]
 var reach:=1000.
 var piercing:=false
+var width_bonus:=0.
+var loop_bonus:=0.
+var point_blank:=false
 var groove:=0.
 var counter:=false
 var disc_radius:=14.
@@ -31,9 +41,31 @@ static func directions(modules: Array, focused: bool) -> Array[float]:
 	for angle in degrees: result.append(deg_to_rad(angle)*(.5 if focused else 1.))
 	return result
 
-func _init(modules: Array=[], focused:=false) -> void:
+func _init(modules: Array=[], focused:=false, weapon:="pulse") -> void:
+	if weapon!="pulse":
+		blade=weapon
+		var thrust:=weapon=="lance"
+		for angle in ([0] if thrust else [-50,-30,-10,10,30,50]):
+			angles.append(deg_to_rad(angle))
+		reach=LANCE_REACH if thrust else SABER_REACH
+		damage=3. if thrust else 2.
+		piercing=not thrust or "rail" in modules
+		delay=.375 if thrust else .25
+		kick=0.
+		tint=LANCE_TINT if thrust else SABER_TINT
+		if "fork" in modules: reach+=24.
+		# Six overlapping spokes form one cut, even at the outer rim.
+		width_bonus=6. if thrust else (8. if "fork" in modules else 4.)
+		if "rail" in modules: width_bonus+=6.
+		if "press" in modules:
+			damage+=1.
+		if "rattle" in modules: waves=3
+		if "vinyl" in modules: loop_bonus=1.
+		point_blank="buckshot" in modules
+		return
 	angles=directions(modules,focused)
 	piercing="rail" in modules
+	if piercing: width_bonus=RAIL_RADIUS_BONUS
 	if "vinyl" in modules:
 		groove=30. if focused else 40.
 		counter="fork" in modules

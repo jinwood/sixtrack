@@ -3,11 +3,12 @@ extends "res://src/arena.gd"
 # The two bundles of traces leave a quiet band through the centre for text.
 func interlude() -> void:
 	var time:=0. if rig.simple else now
-	draw_rect(SCREEN,Color(palette.night,.92 if game.state=="paused" else 1.))
+	draw_rect(SCREEN,palette.night)
+	var paused:=game.state=="paused"
 	for side in [-1.,1.]:
 		var col: Color=palette.rim if side<0 else palette.enemy
-		image("halo",Vector2(420+side*(SCREEN.size.x*.5-25),265),270,Color(col,.42))
-		for i in 6:
+		image("halo",Vector2(420+side*(SCREEN.size.x*.5-25),265),165 if paused else 270,Color(col,.18 if paused else .42))
+		for i in (3 if paused else 6):
 			var path:=PackedVector2Array()
 			for j in 81:
 				var y:=j/80.
@@ -15,11 +16,12 @@ func interlude() -> void:
 				var width:=33.+24.*cos(u)+22.*sin(u*2.+i*.29)+i*3.
 				path.append(Vector2(420.+side*(SCREEN.size.x*.5-width),SCREEN.position.y+SCREEN.size.y*y))
 			draw_polyline(path,Color(col.lerp(palette.beam,i*.14),.14+i*.034),1.,true)
+	if paused: return
 	for i in 72:
 		var x:=SCREEN.position.x+fposmod(i*157.71,SCREEN.size.x-10.)+5.
 		var y:=SCREEN.position.y+fposmod(i*71.592-time*(1.+i%5),SCREEN.size.y)
 		box(x,y,1.,1.,Color(palette.beam,.26))
-	if game.state in ["complete","intro","reward","lost","win"]:
+	if game.state in ["complete","intro","lost","win"]:
 		var at:=Vector2(420,262)
 		for j in 6:
 			var angle:=j*PI/3.+time*.14
@@ -94,14 +96,14 @@ func selection() -> void:
 		text("[%d]"%(i+1),x+208,y+18,11,col,RIGHT)
 		reward_disc(Vector2(x+111,y+105),key,col,active)
 		text(entry.title.to_upper(),x+111,y+208,27,col,MID,true)
-		text(entry.description,x+111,y+242,12,PAPER if active else GREY,MID)
+		text(item_description(entry,g.weapon),x+111,y+242,12,PAPER if active else GREY,MID)
 		box(x+13,y+274,196,1,Color(col,.53))
 		if not ready:
 			draw_rect(r,Color(INK,.24))
 			box(x+13,y+273,196.*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
 	text("NEXT  /  "+g.next_name(),420,471,11,Sim.ACCENTS[g.level] if g.relic else g.accent(),MID)
 
-func module_slots(y: float) -> void:
+func module_slots(y: float, weapon:=game.weapon) -> void:
 	for i in Sim.Pulse.LIMIT:
 		var x:=75+i*234
 		var r:=Rect2(x,y-17,222,34)
@@ -117,47 +119,70 @@ func module_slots(y: float) -> void:
 		draw_rect(r,tint,false,1.)
 		module_icon(key,Vector2(x+19,y),11.,tint)
 		text(entry.title.to_upper(),x+39,y-7,11,tint)
-		text(entry.description,x+39,y+7,10,PAPER)
+		text(item_description(entry,weapon),x+39,y+7,10,PAPER)
+
+func weapon_icon(key: String, at: Vector2, col: Color) -> void:
+	image("halo",at,45.,Color(col,.6))
+	ring(at,29.,Color(col,.55),1.)
+	match key:
+		"saber":
+			for arc in [18.,24.]:
+				draw_arc(at+Vector2(-9,6),arc,-1.52,.2,20,col,2.5,true)
+			draw_line(at+Vector2(-16,13),at+Vector2(6,-4),PAPER,3.,true)
+		"lance":
+			draw_line(at+Vector2(-16,16),at+Vector2(3,-3),col,3.,true)
+			facet([at-Vector2(6,5),at+Vector2(17,-17),at+Vector2(5,6),at],col,2.)
+		_:
+			for i in [-1,0,1]:
+				var origin:=at+Vector2(-16,7*i)
+				draw_line(origin,origin+Vector2(34-abs(i)*9,0),col,2.,true)
+				dot(origin,2.,PAPER)
 
 func module_selection() -> void:
-	var ready:=game.pick_delay==0
-	heading("MODULES COMBINE ON EVERY SHOT AND REPEAT","MODIFY PULSE",27)
-	module_slots(128)
-	for i in game.offers.size():
-		var key:=game.offers[i]
-		var entry: Dictionary=game.catalog.modules[key]
-		var col:=Color(entry.color)
-		var x:=186+234*i
-		var r:=Rect2(x-111,163,222,248)
+	var g:=game
+	var ready:=g.pick_delay==0
+	var full:=g.modules.size()==Sim.Pulse.LIMIT
+	var weapon:=g.weapon.to_upper()
+	heading("TRACK %02d COMPLETE    /    EQUIPPED   %s"%[g.level,weapon],"WEAPON CHOICE",23)
+	var preview:=g.weapon
+	var swap_y:=239 if full else 337
+	var first_swap:=g.offers.size()-(Sim.Pulse.WEAPONS.size()-1)
+	for i in g.offers.size():
+		var key:=g.offers[i]
+		var swap:=key in Sim.Pulse.WEAPONS
+		var r:=Rect2(75+(i-first_swap)*354,swap_y,336,87) if swap else Rect2(75+234*i,165,222,131)
 		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
 		var active:=ready and r.has_point(pointer)
+		var x:=r.position.x
+		var y:=r.position.y
+		var col:=weapon_color(key) if swap else Color(g.catalog.modules[key].color)
 		sleeve(r,col,active)
-		box(x-98,171,196,15,Color(col,.09))
-		text("ADD TO PULSE",x-98,177,10,col)
-		text("[%d]"%(i+1),x+98,177,11,col,RIGHT)
-		# Six traces terminate in the central socket.
-		var center:=Vector2(x,262)
-		for side in [-1,1]:
-			for row in range(-2,3):
-				var pin:=center+Vector2(43*side,12*row)
-				var end:=pin+Vector2(39*side,10*row)
-				var path:=PackedVector2Array()
-				for j in 22:
-					var u:=j/21.
-					var y:=sin(12.*u+row+(0. if rig.simple else now*4.))*sin(PI*u)
-					path.append(pin.lerp(end,u)+Vector2(0,6.*y))
-				draw_polyline(path,Color(col,.95 if active else .55),1.25,true)
-				dot(end,2.,col)
-				draw_line(pin,pin+Vector2(9*side,0),col,4.)
-		image("halo",center,85,Color(col,.38))
-		draw_rect(Rect2(center-Vector2(44,44),Vector2(88,88)),palette.night)
-		draw_rect(Rect2(center-Vector2(44,44),Vector2(88,88)),col,false,1.5)
-		draw_rect(Rect2(center-Vector2(36,36),Vector2(72,72)),Color(col,.12))
-		module_icon(key,center,24.,col)
-		text(entry.title.to_upper(),x,343,28,col,MID,true)
-		text(entry.description,x,379,12,PAPER if active else GREY,MID)
+		text("[%d]"%(i+1),r.end.x-12,y+16,11,col,RIGHT)
+		if swap:
+			if active: preview=key
+			weapon_icon(key,Vector2(x+43,y+44),col)
+			text(key.to_upper(),x+85,y+19,22,col,LEFT,true)
+			text(weapon_summary(key),x+85,y+43,10,PAPER)
+			var pattern:=Sim.Pulse.new(g.modules,false,key)
+			var stats:="%s DMG   /   %d REACH"%[str(pattern.damage).trim_suffix(".0"),pattern.reach] if pattern.groove==0 else "ORBITING DISCS"
+			text(stats,x+85,y+65,10,GREY)
+		else:
+			var entry: Dictionary=g.catalog.modules[key]
+			text("ADD TO "+weapon,x+14,y+16,10,col)
+			var center:=Vector2(x+111,y+53)
+			image("halo",center,52.,Color(col,.46))
+			module_icon(key,center,17.,col)
+			text(entry.title.to_upper(),x+111,y+89,22,col,MID,true)
+			text(item_description(entry,g.weapon),x+111,y+113,11,PAPER,MID)
 		if not ready:
-			draw_rect(r,Color(INK,.25))
-			box(x-111,409,222.*(1.-float(game.pick_delay)/Sim.PICK_DELAY),2,col)
-	if ready: button("pass_module",Rect2(344,429,152,28),"[0]   PASS")
-	text("NEXT  /  "+game.next_name(),420,485,11,Sim.ACCENTS[game.level],MID)
+			draw_rect(r,Color(INK,.24))
+			box(x+12,r.end.y-2,(r.size.x-24)*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
+	module_slots(121,preview)
+	if full: text("ALL THREE CHIP SLOTS ARE FULL",420,170,12,GREY,MID)
+	var label:="REPLACE "+weapon if full else "OR REPLACE "+weapon
+	text(label+"    /    KEEP INSTALLED CHIPS    /    ON-BEAT MELEE CUTS BULLETS",420,swap_y-20,11,MINT,MID)
+	var through:=mini(g.level+2,Sim.ORCHESTRA)
+	var lock:="THROUGH TRACK %02d"%through if through<Sim.ORCHESTRA else "THROUGH THE FINALE"
+	text("YOUR WEAPON STAYS EQUIPPED "+lock,420,swap_y+106,10,GREY,MID)
+	if ready: button("pass_module",Rect2(344,456,152,28),"[0]   PASS")
+	text("NEXT  /  "+g.next_name(),420,503,11,Sim.ACCENTS[g.level],MID)

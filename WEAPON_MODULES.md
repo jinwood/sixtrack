@@ -1,12 +1,12 @@
-# Pulse modules · playtest guide
+# Weapon modules · playtest guide
 
 Sixtrack Vol. 05 · 0.6.0
 
-**Every weapon module changes Pulse across the entire rack.** Collect up to three chips and five relics in one run. The six chambers keep their individual pitches and timing. They all play the same weapon. [Sound modules](README.md#sound-modules) stack without a limit on the selected pitch and use no weapon slots.
+**One weapon covers the whole rack.** Standard and Quick Start begin with Pulse. After bosses 1, 3 and 5, spend your weapon choice on a chip or a new weapon. Switching to [Saber or Lance](README.md#melee) keeps every installed chip and changes its effect. Each chamber keeps its own pitch and [sound modules](README.md#sound-modules).
 
 ## Play a bar
 
-Open **Boss Rush / Practice**. Press **Q**, **S**, **D** to combine Fork, Vinyl and Buckshot. Press **1** for The Conductor. Every trigger launches two groups of three records spinning in opposite directions. With six rounds loaded, try this rhythm.
+Open **Boss Rush / Practice**. Select **Pulse** as your starting weapon. Press **Q**, **S**, **D** to combine Fork, Vinyl and Buckshot. Press **1** for The Conductor. Every trigger launches two groups of three records spinning in opposite directions. With six rounds loaded, try this rhythm.
 
 | Count | 1 | & | 2 | & | 3 | & | 4 | & |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,9 +18,9 @@ The gun cycles through loaded pitches. Use **1–6** or click a loaded chamber t
 
 ## Try a build
 
-Open **Playtests → Weapon Lab** to [compare clear times](README.md#weapon-lab) across all 42 loadouts. Select a wave or **Boss** to sort the results, then click a row to see where the shots land. Try both trigger settings to see the effect of longer firing delays.
+Open **Playtests → Weapon Lab** to [compare clear times](README.md#weapon-lab) across all 42 Pulse loadouts. Select a wave or **Boss** to sort the results, then click a row to see where the shots land. Try both trigger settings to see the effect of longer firing delays.
 
-Open **Boss Rush / Practice**. Under **Starting Modules**, click up to three chips or use the shortcut printed on each chip. Click a lit chip to remove it. Select a single boss with the mouse or **1–6**, or click **Full Rush** or press **Enter** to play all six. Both modes use the selected modules. Full Rush starts with three rounds. **Rounds** sets the ammo count for single fights. Even a single round uses all three chips. **R** retries the current fight with the same loadout. Return to Boss Select to change it.
+Open **Boss Rush / Practice**. Under **Starting Weapon**, click **Pulse**, **Saber** or **Lance** or cycle with **Tab** before starting either mode. Under **Starting Modules**, click up to three chips or use the shortcut printed on each chip. Click a lit chip to remove it. Select a single boss with the mouse or **1–6**, or click **Full Rush** or press **Enter** to play all six. Both modes use the selected modules. Full Rush starts with three rounds. **Rounds** sets the ammo count for single fights. Even a single round uses all three chips. **R** retries the current fight with the same loadout. Return to Boss Select to change it.
 
 To test the offers quickly, start a run and press **F9** during each set or boss. Pick the rewards normally. Skipping disables the personal best for that run.
 
@@ -28,26 +28,30 @@ To test the offers quickly, start a run and press **F9** during each set or boss
 
 | Mode | Bosses 1, 3 and 5 | Bosses 2 and 4 |
 | --- | --- | --- |
-| Standard and Quick Start | Relic, then module | Relic |
-| Full Rush | Upgrade, then relic, then module if there is room for a chip | Upgrade, then relic |
+| Standard and Quick Start | Relic, then weapon choice | Relic |
+| Full Rush | Upgrade, then relic, then weapon choice | Upgrade, then relic |
 | Single-boss practice | Fight ends | Fight ends |
 
 The Maestro ends the run. Campaign upgrades remain set rewards.
 
-**Choose a Relic** shows records with gold markings. **Modify Pulse** shows the current stack above three chips. After the half-second input delay, click a chip or press **1–3** to add it to all rounds. The order you pick chips makes no difference.
+**Weapon Choice** appears after the relic. After half a second, click a card or press its number. Each draft allows one pick.
 
-**0** or **Pass** spends this offer and keeps your current setup. Each deal draws three distinct unowned modules independently of relics and enemies. Installed chips last for the run and apply to newly unlocked rounds.
+- **1–3** install one of three unowned chips. Chip order makes no difference.
+- **4–5** replace your weapon with one of the other two. You keep all installed chips and give up the chance to add one this draft. Hover over a weapon to preview the effects on your stack.
+- **0** or **Pass** keeps the current setup. With three chips already fitted in Full Rush, only the two replacements (**1–2**) and Pass appear.
 
-| Chip | Card description |
-| --- | --- |
-| Fork | Fire two angled shots. |
-| Press | 2.5 damage at short range. |
-| Rail | Fire wide piercing shots. |
-| Rattle | Fire a three-shot burst. |
-| Vinyl | Discs orbit where you aim. |
-| Buckshot | 3 short-range pellets. |
+The new weapon stays equipped until another weapon choice. For example, take Saber after The Conductor and use it through Trance and Dark Breakbeat. After Blue Note, keep Saber and add a chip, spend that pick on Pulse or Lance, or pass. Aftershock offers the final chance to switch.
 
-Hover highlights a chip. The first shot in the arena is the demonstration.
+| Chip | Pulse | Saber and Lance |
+| --- | --- | --- |
+| Fork | Two angled shots | 24 extra units of reach |
+| Press | 2.5 damage at short range | +1 base damage |
+| Rail | Wider, piercing shots | 6 extra units of hit radius. Lance also pierces. |
+| Rattle | Three-shot burst | Two extra strikes for 0.75 damage each, spaced 0.125 s apart |
+| Vinyl | Discs orbit the aiming point | +1 damage on repeats |
+| Buckshot | Three short-range pellets | +1 damage within 60 units of the origin on the initial strike and repeats |
+
+Try a manual attack on the kick to cut incoming bullets. With Saber, face a group to clear a wide arc. With Lance, line up the thrust carefully. A shield or the first enemy hit can stop the cut short. A loop, Rattle follow-up or automatic Latch attack cannot cut bullets.
 
 <details>
 <summary>Combat rules and tuning (spoilers)</summary>
@@ -75,11 +79,11 @@ Enemies retain fractional health between hits. An offbeat Press shot leaves a th
 
 Pulse starts with 135 recoil and a 0.112 s trigger delay. Buckshot raises those to 215 and 0.15 s. Press sets them to 285 and 0.25 s. Rattle enforces at least 0.25 s between shots. Focus and Anchor reduce recoil as usual.
 
-## Layering examples
+## Pulse layering examples
 
 | Combination | Result on every pitch |
 | --- | --- |
-| Press + Rail | A short, piercing lance with 2.5 base damage. |
+| Press + Rail | A short, piercing beam with 2.5 base damage. |
 | Fork + Buckshot | Two fans at ±8°, ±19° and ±30°. Focus halves each angle. |
 | Fork + Buckshot + Rattle | Six lanes fire on the opening wave and both follow-ups. All three waves cost one round. |
 | Fork + Vinyl + Rail | Two piercing records circle the groove in opposite directions. |
@@ -151,12 +155,12 @@ The Boss trial opens fire as each weapon comes into range. The pilot chases the 
 | Buckshot | 6.825 | 13.575 | 3 → 6 |
 | Press + Rattle + Buckshot | 3.508 | 8.008 | 1 → 4 |
 
-Overlapping Buckshot pellets already hit the core once per wave. The fast kills also occurred with plain Pulse, Press and Rattle. The Conductor now takes the first six points of direct Pulse damage each two-second bar at full strength and 25% of the excess. Shots, repeats, burst tails and records share that allowance. The guard drops before hits on the next downbeat. Dashes, blasts and chain damage bypass it. Other bosses and all 504 stationary trials keep their previous damage rules.
+Overlapping Buckshot pellets already hit the core once per wave. The fast kills also occurred with plain Pulse, Press and Rattle. The Conductor now takes the first six points of direct weapon damage each two-second bar at full strength and 25% of the excess. Shots, repeats, burst tails and records share that allowance. The guard drops before hits on the next downbeat. Dashes, blasts and chain damage bypass it. Other bosses and all 504 stationary trials keep their previous damage rules.
 
 ## Verification
 
 [Pulse](src/pulse.gd) combines every installed chip into each shot. [Simulation](src/simulation.gd) handles rewards, travel, collisions and repeats. [The catalog](src/catalog.json) stores the chip names and descriptions separately from the basic and relic records.
 
-The [combat tests](tests/run.gd) cover timing, offbeat width, installation, cycling, persistence and stacked combinations. [Lab tests](tests/weapon_lab.gd) run all 42 weapon combinations at both focus and trigger settings. [Menu tests](tests/video.gd) cover mouse and keyboard selection, input guards, passing and Practice. [Audio tests](tests/score.gd) check chamber voices and six simultaneous upgraded rounds. See the [verification commands](README.md#verify-and-export).
+The [combat tests](tests/run.gd) cover weapon replacement, melee timing, bullet cuts, offbeat width, installation, cycling, persistence and stacked combinations. [Lab tests](tests/weapon_lab.gd) run all 42 weapon combinations at both focus and trigger settings. [Menu tests](tests/video.gd) cover mouse and keyboard selection, input guards, passing and Practice. [Audio tests](tests/score.gd) check chamber voices and six simultaneous upgraded rounds. See the [verification commands](README.md#verify-and-export).
 
 </details>

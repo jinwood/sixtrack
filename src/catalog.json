@@ -115,6 +115,7 @@
       "relic": false
     },
     "stable": {
+      "melee": "20% shorter recovery.",
       "title": "Anchor",
       "description": "Reduce recoil by 40%.",
       "color": "#58efff",
@@ -141,31 +142,37 @@
   },
   "modules": {
     "fork": {
+      "melee": "Extend reach by 24.",
       "title": "Fork",
       "description": "Fire two angled shots.",
       "color": "#58efff"
     },
     "press": {
+      "melee": "+1 damage on impact.",
       "title": "Press",
       "description": "2.5 damage at short range.",
       "color": "#ffb347"
     },
     "rail": {
+      "melee": "Wider hits that pierce.",
       "title": "Rail",
       "description": "Fire wide piercing shots.",
       "color": "#8fb8ff"
     },
     "rattle": {
+      "melee": "Two more hits at 0.75.",
       "title": "Rattle",
       "description": "Fire a three-shot burst.",
       "color": "#dcff43"
     },
     "vinyl": {
+      "melee": "+1 damage on repeats.",
       "title": "Vinyl",
       "description": "Discs orbit where you aim.",
       "color": "#60ffb1"
     },
     "buckshot": {
+      "melee": "+1 damage within 60.",
       "title": "Buckshot",
       "description": "3 short-range pellets.",
       "color": "#b296ff"

@@ -11,11 +11,11 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	call_deferred("verify")
 
-func wait_for_mix(capture: AudioEffectCapture) -> void:
+func wait_for_mix(capture: AudioEffectCapture, seconds:=.35) -> void:
 	# Loading the scene or synthesizing a loadout can use up a scene timer
 	# before the audio thread has rendered the first block.
 	var deadline:=Time.get_ticks_msec()+2000
-	while capture.get_frames_available()<.35*AudioServer.get_mix_rate() and Time.get_ticks_msec()<deadline:
+	while capture.get_frames_available()<seconds*AudioServer.get_mix_rate() and Time.get_ticks_msec()<deadline:
 		await process_frame
 
 func check_menu(scene: Main, capture: AudioEffectCapture) -> void:
@@ -39,6 +39,26 @@ func check_menu(scene: Main, capture: AudioEffectCapture) -> void:
 	check(menu.playing,"unmute restores the title")
 	scene.action("start")
 	check(not menu.playing,"starting play leaves the menu loop behind")
+
+func decoded_energy(stream: AudioStream) -> float:
+	var playback:=stream.instantiate_playback()
+	playback.start()
+	var energy:=0.
+	for frame in playback.mix_audio(1.,roundi(.32*AudioServer.get_mix_rate())):
+		energy+=frame.length_squared()
+	return energy
+
+func check_synth_bass(scene: Main) -> void:
+	# Compare the isolated note with the same note under a hat.
+	for phrase in 4:
+		var key:="beat0_%d_15"%phrase
+		var dry:=decoded_energy(scene.music[key])
+		var boosted:=decoded_energy(scene.score.synth_hits[key])
+		check(absf(linear_to_db(sqrt(boosted/dry))-5.)<.1,"five dB lift across the Synth phrase")
+		var hat: AudioStreamSynchronized=scene.score.synth_hits["beat2_%d_2"%phrase]
+		check(hat.get_sync_stream(1)==scene.music[key],"only double the clean bass beneath the hat")
+	for key in ["kick","beat0_0_14","beat2_0_0","beat2_0_4","beat2_0_8","beat2_0_12"]:
+		check(not scene.score.synth_hits.has(key),"leave Synth percussion alone "+key)
 
 func check_synth_texture(scene: Main, capture: AudioEffectCapture) -> void:
 	var score:=scene.score
@@ -398,10 +418,58 @@ func check_weapon_pitch(scene: Main) -> void:
 	g.strike(scene.Sim.Trail.new(g.pos,Vector2.UP,4,0,g.modules),true)
 	scene.consume()
 	check(bank.players[start].stream==scene.music.shot421 and bank.players[(start+1)%bank.VOICES].stream==scene.music.shot411,"Press and Buckshot keep both samples")
+	g.modules.append("rattle")
+	for key in ["saber","lance"]:
+		var slot:=4
+		g.sound_modules[slot]={"Delay":1}
+		var blade:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,g.modules,false,false,g.world_size,key)
+		for echo in [false,true]:
+			start=bank.cursor
+			g.strike(blade,echo)
+			for i in 2*g.STEP: g.advance_strike(blade)
+			scene.consume()
+			check(bank.cursor==(start+3)%bank.VOICES,"Rattle follows the blade twice")
+			for i in 3:
+				var player:=bank.players[(start+i)%bank.VOICES]
+				check(player.stream==bank.cache[key+"4"] and player.bus=="Pulse 5","melee keeps pitch and effects on follow-ups and repeats")
 	scene.action("again")
 	check(g.odd_time and g.xp==0,"replay restarts Odd Time")
 	scene.action("home")
 	scene.reset_effects()
+
+func check_duplicates(scene: Main, capture: AudioEffectCapture, key: String) -> void:
+	# Compare time-aligned recordings of the same looping pitch. Late copies
+	# must still change the signal after the intensity reaches its limit.
+	var previous:=PackedVector2Array()
+	var length:=roundi(.46*AudioServer.get_mix_rate())
+	for copies in [0,1,2,3,4,5,6,10,11]:
+		scene.timbre.stop()
+		await create_timer(.07).timeout
+		capture.clear_buffer()
+		scene.game.sound_modules[3]={key:copies} if copies else {}
+		scene.game.strike(scene.Sim.Trail.new(scene.game.pos,Vector2.RIGHT,3,0),true)
+		scene.consume()
+		await wait_for_mix(capture,.55)
+		var frames:=capture.get_buffer(capture.get_frames_available())
+		var start:=0
+		while start<frames.size() and frames[start].length()<.0001: start+=1
+		if frames.size()-start<length:
+			check(false,"incomplete "+key+" recording")
+			return
+		var current:=frames.slice(start,start+length)
+		if not previous.is_empty() and copies!=10:
+			# A stereo pan can disappear on a phone. Require a strong new
+			# part against the dry loop and changes in the mono signal too.
+			var energy:=0.
+			var change:=0.
+			for i in length:
+				var before:=previous[i].x+previous[i].y
+				var after:=current[i].x+current[i].y
+				energy+=before*before
+				change+=(after-before)*(after-before)
+			check(energy>0. and change>energy*(1. if copies==1 else .25),"%s copy %d changes the loop in mono"%[key,copies])
+		previous=current
+	scene.timbre.stop()
 
 func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 	var g:=scene.game
@@ -411,7 +479,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 	scene.score.follow(g,false)
 	g.events.clear()
 	g.select_chamber(3)
-	# A plain mono shot only gains stereo width from the selected processor.
+	# Check the same musical part on pickup, attack and repeat.
 	var bus:=AudioServer.get_bus_index("Pulse 4")
 	for key in scene.Sim.SOUND_MODULES:
 		g.sound_modules.clear()
@@ -420,15 +488,20 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		var start:=bank.cursor
 		scene.consume()
 		check(bank.players[start].bus=="Pulse 4","installation chime previews "+key)
+		var part: AudioStreamPlayer=bank.parts[key+"3"]
+		var preview:=part.stream
+		check(part.playing and preview!=null,"pickup previews the "+key+" part")
 		for i in 3:
 			check(AudioServer.is_bus_effect_enabled(bus,i)==(scene.Sim.SOUND_MODULES.keys()[i]==key),"only the collected effect is enabled")
 		bank.stop()
+		check(not part.playing,"stop silences "+key)
 		await create_timer(.08).timeout
 		capture.clear_buffer()
 		start=bank.cursor
 		g.strike(scene.Sim.Trail.new(g.pos,Vector2.RIGHT,3,0),false)
 		scene.consume()
 		var player:=bank.players[start]
+		check(part.playing and part.stream==preview,"shot plays the previewed "+key+" part")
 		check(player.stream==scene.music.shot300 and player.bus=="Pulse 4" and player.pitch_scale==1.,"process the original voice through "+key)
 		await create_timer(.5).timeout
 		var width:=0.
@@ -436,7 +509,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 			width=maxf(width,absf(sample.x-sample.y))
 		print("%s stereo difference %.4f"%[key,width])
 		check(width>.002 and width<1.,"audible stereo effect from "+key)
-		bank.stop()
+		await check_duplicates(scene,capture,key)
 	g.build.assign(["bore","heavy"])
 	g.sound_modules.clear()
 	for pass_index in 2:
@@ -445,7 +518,12 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		g.collect_sounds()
 		var cursor:=bank.cursor
 		scene.consume()
-		check(bank.cursor==(cursor+1)%bank.VOICES,"overlapping pickups preview the new stack once")
+		check(bank.cursor==(cursor+1)%bank.VOICES,"the first pickup is audible immediately")
+		await create_timer(.45).timeout
+		check(bank.cursor==(cursor+3)%bank.VOICES,"all three pickups play in sequence")
+		for i in 3:
+			var note:=bank.players[(cursor+i)%bank.VOICES]
+			check(note.bus=="Pulse 4" and note.stream==bank.cache["install3_%d"%((3*pass_index+i)%4)],"each pickup changes the answering note")
 		check(AudioServer.get_bus_effect_count(bus)==3,"duplicate pickups reuse processors")
 		for i in 3: check(AudioServer.is_bus_effect_enabled(bus,i),"all three effects layer together")
 		var delay: AudioEffectDelay=AudioServer.get_bus_effect(bus,0)
@@ -466,6 +544,9 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		g.strike(trail,echo)
 		for i in scene.Sim.STEP*2: g.advance_strike(trail)
 		scene.consume()
+		for key in scene.Sim.SOUND_MODULES:
+			var part: AudioStreamPlayer=bank.parts[key+"3"]
+			check(part.playing and part.stream==bank.cache[key+"31"],"second "+key+" part plays alongside the other two on shots and repeats")
 		check(bank.cursor==(start+5)%bank.VOICES,"sound modules preserve the entire stack")
 		for i in 5:
 			check(bank.players[(start+i)%bank.VOICES].bus=="Pulse 4","base, upgrade, Buckshot and both Rattle tails share processing")
@@ -673,6 +754,10 @@ func verify() -> void:
 		await physics_frame
 		await physics_frame
 		check(scene.game.level==level and scene.game.arrangement==4,"preview selection")
+		var note:=scene.voices[scene.voice_index]
+		scene.play_voice("beat2_0_2")
+		check(note.stream==(scene.score.synth_hits["beat2_0_2"] if level==1 else scene.music.beat2_0_2),"only Synth lifts the shared bass")
+		note.stop()
 		if level>1:
 			var count:=scene.score.LAYERS+int(level in scene.Sim.PULSE_LOOPS)
 			for part in scene.score.parts.slice(0,count):
@@ -706,6 +791,7 @@ func verify() -> void:
 		await create_timer(.09).timeout
 		check(scene.game.arrangement==1,"preview density")
 		if level==scene.Sim.SYNTH:
+			check_synth_bass(scene)
 			check(scene.score.parts[0].volume_linear<.001,"drum intro leaves Synth pad silent")
 			await check_synth_texture(scene,capture)
 		else:

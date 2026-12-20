@@ -4,7 +4,7 @@ extends "res://src/simulation.gd"
 const CONDUCTOR:=3
 const STAGES:=["Early","Mid","Late","Boss"]
 const TRACKS:=[SYNTH,DARK_BREAKBEAT,ORCHESTRA,SYNTH]
-const ROUNDS:=[3,5,6,MAX_ROUNDS]
+const ROUNDS:=[SYNTH,DARK_BREAKBEAT,ORCHESTRA,MAX_ROUNDS]
 const RADII:=[66.,105.,144.]
 const RINGS:=[[4,4,0],[6,6,4],[8,8,8]]
 const TYPES:=["bug","dart","bug","tank","bug","gun","dart","tank"]
@@ -40,7 +40,7 @@ func enemy_health(kind: String) -> int:
 func _init(stage: int, chips: Array, focus:=false, fast:=false, mode:=Rules.LIVE) -> void:
 	rapid=fast
 	rules=mode
-	capacity=2 if rules==Rules.LEGACY and stage==0 else ROUNDS[stage]
+	capacity=[2,5,6,MAX_ROUNDS][stage] if rules==Rules.LEGACY else ROUNDS[stage]
 	modules.assign(chips)
 	for i in capacity: patterns.append(Pulse.new(chamber_modules(i),focus))
 	if stage==CONDUCTOR:

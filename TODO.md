@@ -2,7 +2,7 @@
 
 ## Next playtest
 
-- [x] Make four beats the default, unlock the second chamber at 8 XP and reward manual offbeats with wider repeats.
+- [x] Make four beats the default, add one chamber at the start of each new Standard track and reward manual offbeats with wider repeats.
 - [ ] Listen for a four-kick pattern with two extra offbeats. Check whether players notice the mint cue and can reclaim one pitch deliberately.
 - [ ] **Check the opening with a new player.** Watch whether they discover how to reclaim shots, collect expiring notes and use Shift without opening Controls. Note where they get stuck.
 - [x] **Measure each XP bar separately.** The [pacing check](README.md#verify-and-export) reports opening set medians for Standard and Quick Start. The minimum after the first bar is 20 XP.
@@ -16,7 +16,7 @@
 - [x] Implement [Pulse modules](WEAPON_MODULES.md) with a dedicated pool, one shared weapon, a three-chip limit and a separate reward screen. Test passing and persistence in the campaign and Full Rush.
 - [x] Cover all 42 loadouts in combat tests, including focus and reversed install order for the four-beat campaign.
 - [ ] Playtest whether players can predict a repeat after hearing one bar of a layered weapon. Check if the last module comes early enough to enjoy it.
-- [x] **Expand basic upgrades.** All seven campaign picks offer three unowned cards from [16 basic upgrades](README.md#reward-cards). Latch stays in the opening draft and Shell is unique.
+- [x] **Expand basic upgrades.** All seven campaign picks offer three unowned cards from [16 basic upgrades](README.md#reward-cards). Latch uses the normal draw and Shell is unique.
 - [ ] **Expand relics.** Five rewards draw from seven relics. Test new combinations with Double Time, Fracture and Crossfire in a six-round build.
 - [x] Give each reward a name and a one-line effect. Check that both fit on the sleeve and in Pause.
 

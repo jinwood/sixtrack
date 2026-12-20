@@ -23,7 +23,7 @@ func verify() -> void:
 	check(counts==[1,6,15,20],"all module combinations")
 	for stage in 3:
 		var g:=Trial.new(stage,[])
-		check(g.total==8*(stage+1) and g.capacity==[3,5,6][stage],"wave size and rack")
+		check(g.total==8*(stage+1) and g.capacity==[1,3,6][stage],"wave size and rack")
 		var start:=g.mobs.duplicate()
 		var positions:=PackedVector2Array()
 		var short_range:=Trial.Pulse.new(["buckshot"]).reach
