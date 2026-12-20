@@ -175,13 +175,42 @@ def trance(b, root, chord, bar):
         put(3, b+i+.5-2*len(breath)/RATE, breath, 1, .48*(i-2))
 
 
-def xp_tap():
-    """Quiet, damped tap with a short wooden attack and no ringing tail."""
-    t = np.arange(round(.075*RATE)) / RATE
-    body = np.sin(TAU*220*t - 1.6*np.exp(-t*165)) * np.exp(-t*64)
-    knock = band(np.random.default_rng(36).normal(size=len(t)), 410, 1490)
-    tap = (body + 1.3*knock*np.exp(-t*152)) * envelope(t, .002, .018)
-    return .011 * tap / np.max(np.abs(tap))
+def xp_suction(pitch=1.):
+    """Retune the resonances without moving the intake or closing pop."""
+    t = np.arange(round(.212*RATE)) / RATE
+    seal = .156
+    u = np.minimum(t / seal, 1)
+    # Accelerate through filtered noise to lift the resonance of the intake.
+    rng = np.random.default_rng(36)
+    pos = np.cumsum(.49 + 1.46*u**2)
+    hiss = band(rng.normal(size=len(t)), 1450*pitch, 4100*pitch)
+    breath = band(rng.normal(size=len(t)), 310*pitch, 830*pitch)
+    air = np.interp(pos, np.arange(len(t)), breath + .45*hiss) / np.sqrt(pitch)
+    phase = TAU * pitch * np.cumsum(145 + 90*u + 460*u**5 + 10*np.sin(TAU*39*t)) / RATE
+    pull = .31*np.sin(phase) + .10*np.sin(phase*2) + 1.7*air
+    pull *= (.24 + .76*u**1.55) * np.clip((seal + .002 - t)/.008, 0, 1)
+    # Overlap the closing breath with a short downward pitch bend.
+    d = np.maximum(t - (seal - .004), 0)
+    pop = np.sin(TAU*pitch*(235*d + 2.7*(1-np.exp(-d*175))))*np.exp(-d*85)
+    cue = (pull + .85*pop) * envelope(t, .013, .015)
+    return .115 * cue / np.max(np.abs(cue))
+
+
+def xp_bank():
+    # 16 steps per semitone gives every pickup a distinct pitch even at 177 XP.
+    pitches = 2**(np.arange(193)/192)
+    pulls = np.stack([xp_suction(pitch) for pitch in pitches])
+    rms = np.sqrt(np.mean(pulls**2, axis=1, keepdims=True))
+    pulls *= rms[0]/rms
+
+    # Keep the Antenna and Sustain accents in tune with each pull. The bank
+    # stores one mono PCM16 triplet per pitch, in the order used by timbre.gd.
+    t = np.arange(round(.22*RATE)) / RATE
+    phase = TAU * 110 * pitches[:, None] * t
+    fade = envelope(t, 30/22050, 280/22050)
+    antenna = .015 * np.exp(-17*t) * np.sin(8*phase + 1.3*np.sin(2*phase))
+    sustain = .01 * np.sin(6*phase) * np.sin(np.pi*t/.22)
+    return np.concatenate([pulls, antenna*fade, sustain*fade], axis=1).ravel()
 
 
 def chip_kick():
@@ -384,7 +413,7 @@ if __name__ == '__main__':
     out = Path('audio/score')
     out.mkdir(exist_ok=True)
     Path('build').mkdir(exist_ok=True)
-    for name, sound in [('trance_kick', trance_kick()), ('chip_kick', chip_kick()), ('xp', xp_tap())]:
+    for name, sound in [('trance_kick', trance_kick()), ('chip_kick', chip_kick()), ('xp', xp_bank())]:
         with wave.open(f'audio/{name}.wav', 'wb') as wav:
             wav.setparams((1, 2, RATE, 0, 'NONE', ''))
             wav.writeframes(np.round(sound*32767).astype('<i2').tobytes())

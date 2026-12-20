@@ -1,16 +1,14 @@
 extends Sprite2D
-## Menu geometry is projected in the cylinder shader. A damped pointer input
-## moves the key light without changing the positions of the menu controls.
+## The pointer shifts the six traces across the record without moving the controls.
 var drum:=ShaderMaterial.new()
 var pan:=Vector2.ZERO
 
 func _ready() -> void:
 	z_index=-1
 	centered=false
-	texture=preload("res://art/disc.png")
+	texture=preload("res://art/halo.png")
 	scale=Vector2(840,525)/texture.get_size()
-	drum.shader=preload("res://shaders/cylinder.gdshader")
-	drum.set_shader_parameter("flow_tex",preload("res://art/vapour.png"))
+	drum.shader=preload("res://phosphor/record.gdshader")
 	material=drum
 
 func update_face(t: float, dt: float, pointer: Vector2, reduced: bool) -> void:

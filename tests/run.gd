@@ -12,9 +12,10 @@ func advance(g: Sim,n: int) -> void:
 		g.tick()
 		g.events.clear()
 
-func clean() -> Sim:
+func clean(opening:="classic") -> Sim:
 	var g:=Sim.new()
-	g.start("classic",21)
+	g.open_stage=false # Fixtures here use the original walls.
+	g.start(opening,21)
 	g.trails.clear()
 	g.mobs.clear()
 	g.incoming.clear()
@@ -40,13 +41,14 @@ func clear_with_orbs(g: Sim) -> void:
 
 func pickups() -> void:
 	var g:=clean()
-	for gap in [0,Sim.STEP,Sim.QUARTER/2]:
-		g.frame+=gap
+	for i in 5:
+		g.frame+=Sim.STEP
 		g.events.clear()
 		g.orbs.append(Sim.XPOrb.new(g.pos,g.frame))
 		g.collect_xp()
-		check(g.events.has({"audio":"xp"})==(gap!=Sim.STEP),"group quick XP pickups into one tap")
-	check(g.xp==3,"every grouped pickup counts")
+		check(g.events.has({"audio":"xp"})==(i%2==0),"continuous pickups sound every half beat")
+		check(g.last_pickup==g.frame,"every pickup flashes the XP bar")
+	check(g.xp==5,"every grouped pickup counts")
 	g=clean()
 	var at:=Vector2(450,200)
 	for i in g.xp_goal():
@@ -100,7 +102,7 @@ func arrivals() -> void:
 		for m in g.incoming:
 			check(g.events.has({"voice":"bug","arrival":true,"pos":m.pos}),"cue at marker")
 			check(m.pos.distance_to(g.pos)>=Sim.SPAWN_CLEARANCE,"clear of ship")
-			check(Rect2(Vector2.ZERO,Sim.SIZE).grow(-m.radius).has_point(m.pos),"whole shell on deck")
+			check(Rect2(Vector2.ZERO,g.world_size).grow(-m.radius).has_point(m.pos),"whole shell on deck")
 			for other in g.incoming:
 				if m!=other: check(m.pos.distance_to(other.pos)>=48.,"separate opening markers")
 		positions.append(g.incoming[0].pos)
@@ -110,7 +112,7 @@ func arrivals() -> void:
 	var first:=g.incoming[0]
 	var marker:=first.pos
 	var start:=g.pos
-	g.strike(Sim.Trail.new(g.pos,first.pos-g.pos,0,0),false)
+	g.strike(Sim.Trail.new(g.pos,first.pos-g.pos,0,0,[],false,false,g.world_size),false)
 	advance(g,Sim.ARRIVAL_TICKS-1)
 	check(g.mobs.is_empty() and g.kills==0 and g.orbs.is_empty(),"warning is intangible")
 	g.state="paused"
@@ -165,8 +167,8 @@ func spawn_rates() -> void:
 	# Count scheduled arrivals on a fresh downbeat without hitting the crowd cap.
 	# Each row follows the track's set order and ends with boss reinforcements.
 	var expected:={
-		"standard":[[17,23,28,23,11],[31,42,59,59,11],[55,59,11],[55,59,11],[59,59,11],[59,59,11]],
-		"classic":[[53,65,14],[46,65,14],[46,65,14],[46,65,14],[52,65,14],[52,65,14]]
+		"standard":[[26,33,38,47,11],[31,42,59,59,11],[55,59,11],[55,59,11],[59,59,11],[59,59,11]],
+		"classic":[[53,69,14],[46,65,14],[46,65,14],[46,65,14],[52,65,14],[52,65,14]]
 	}
 	var g:=Sim.new()
 	for mode in ["standard","classic"]:
@@ -187,6 +189,30 @@ func spawn_rates() -> void:
 					g.incoming.clear()
 				check(count==expected[mode][level-1][set_id],"30-second spawn count "+mode+" "+g.stage_label())
 
+func synth_ramp() -> void:
+	var g:=Sim.new()
+	g.start("standard",49)
+	# Leave one slot for a pair. A held marker counts towards the cap.
+	g.spawn_random()
+	g.spawn(Sim.CENTER,"bug")
+	g.spawn_in=0.
+	g.pace_room()
+	check(g.serial==3 and g.incoming.size()==3,"only one of the pair fits")
+	g.incoming.clear()
+	g.pace_room()
+	check(g.incoming.is_empty() and g.spawn_in>1.,"no backlog after a full room")
+	for mode in ["standard","classic"]:
+		g.start(mode,49)
+		g.wave=g.set_count()-1
+		g.start_room()
+		check(g.incoming.size()==(8 if g.classic else 7),"Redline opening crowd")
+		for section in 3:
+			g.xp=ceili(g.xp_goal()*section/3.)
+			g.spawn_in=0.
+			g.pace_room()
+			var steps: int=([5,4,3] if g.classic else [7,6,5])[section]
+			check(is_equal_approx(g.spawn_in,steps*Sim.STEP*Sim.DT),"fast pickups advance Redline "+mode)
+
 func pacing() -> void:
 	var g:=Sim.new()
 	g.start("standard",49)
@@ -195,22 +221,26 @@ func pacing() -> void:
 		var rounds:=g.capacity
 		g.invulnerable=60.
 		var arrivals:=g.incoming.size()
+		check(arrivals==1+2*room,"growing opening crowd")
+		var first:={}
 		var last:=g.serial
 		for tick in 30*Sim.HZ:
 			g.incoming.clear()
 			g.tick()
 			if g.state=="play": check(g.capacity==rounds,"no mid-set unlock")
 			if g.serial!=last:
-				arrivals+=1
 				last=g.serial
 				for m in g.incoming:
-					if room==0: check(m.kind=="bug" or (m.kind=="dart" and g.seconds>=23.),"opening enemy pool")
-					if room==1 and m.kind=="gun": check(g.seconds>=22.,"delayed guns")
+					arrivals+=1
+					first.get_or_add(m.kind,arrivals)
+					if room==0: check(m.kind in ["bug","dart"],"opening enemy pool")
 			for ev in g.events:
 				check(ev.get("audio")!="chamber","no chamber chime")
 				check(ev.get("kind")!="text","no combat text")
 			g.events.clear()
-		check(arrivals==[17,22,27,23][room],"opening arrivals on the continuing song")
+		if room==0: check(first.get("dart")==8,"dart before the first bar of XP fills")
+		if room==1: check(first.get("tank")==5 and first.get("gun")==12,"tank before gunner in Override")
+		check(arrivals==[26,33,38,46][room],"opening arrivals on the continuing song")
 		print("Set ",room+1," arrivals: ",arrivals)
 		check(g.state=="play" and g.xp==0,"time alone cannot clear a set")
 		advance(g,2*Sim.HZ)
@@ -255,6 +285,8 @@ func god_mode() -> void:
 	advance(g,Sim.PICK_DELAY)
 	g.choose(0)
 	check(g.level==2 and g.god_mode and g.test_run,"god mode carries through boss and draft")
+	check(g.hp==g.max_hp,"ship is fully repaired on the next track")
+	g.hp=1
 	g.toggle_god_mode()
 	g.injure()
 	g.tick()
@@ -523,14 +555,14 @@ func upgrades() -> void:
 		var m:=g.spawn(g.pos+Vector2(120,0),"tank")
 		m.hp=30
 		g.fire()
-		var base:=3 if "press" in kit else (2 if "buckshot" in kit else 1)
-		check(m.hp==29-base and g.trails[0].radius==9,"opening round bonus")
+		var base:=2.5 if "press" in kit else 1.
+		check(m.hp==30-(base+1) and g.trails[0].radius==9,"opening round bonus")
 		check(is_equal_approx(g.velocity.length(),g.trails[0].pattern.kick*.24),"focus stacks with stabilizer")
 		g.strike(g.trails[0],true)
-		check(m.hp==28-2*base and g.trails[0].radius==14,"Overdrive replaces Aperture on repeat")
+		check(m.hp==30-2*(base+1) and g.trails[0].radius==20,"offbeat width combines with Overdrive and replaces Aperture")
 		g.recoil=0
 		g.fire(false)
-		check(m.hp==28-3*base,"Latch cannot repeat Lead In")
+		check(m.hp==30-(3*base+2),"Latch keeps the weapon without repeating Lead In")
 	g=clean()
 	g.build.assign(["bore"])
 	var edge:=g.spawn(Vector2(245,220),"bug")
@@ -700,6 +732,87 @@ func movement() -> void:
 	g.start_room()
 	check(g.velocity==Vector2.ZERO and not g.focused,"fresh room clears momentum and focus")
 
+func downbeat_movement() -> void:
+	var g:=clean()
+	g.build.append("stride")
+	g.moving=Vector2.RIGHT
+	advance(g,Sim.BAR-11)
+	g.moving=Vector2.UP
+	g.tick()
+	check(g.velocity==Vector2.UP*320.,"Snap turns 90 degrees instantly with Glide at the early edge")
+	check(g.downbeat_flash<0 and not g.events.has({"audio":"snap"}),"Snap is silent and shows no label")
+	advance(g,Sim.SNAP_TICKS-1)
+	check(g.velocity==Vector2.UP*320.,"Snap lasts half a beat")
+	advance(g,3)
+	check(g.velocity==Vector2.UP*256.,"Snap settles to normal Glide speed")
+
+	g=clean()
+	g.moving=Vector2.RIGHT
+	advance(g,5)
+	g.moving=Vector2(1,-1).normalized()
+	advance(g,4)
+	check(g.snap_until==0,"starting and adding a diagonal leave the downbeat free")
+	g.moving=Vector2.UP
+	g.tick()
+	check(g.velocity==Vector2.UP*Sim.RUN_SPEED*1.25,"brief key overlap still makes a right-angle Snap at the late edge")
+
+	g=clean()
+	g.moving=Vector2.RIGHT
+	advance(g,Sim.BAR-12)
+	g.moving=Vector2.LEFT
+	advance(g,3)
+	check(g.snap_until==0,"holding an early reversal into the window cannot trigger Snap")
+	g.moving=Vector2(-1,1).normalized()
+	advance(g,3)
+	check(g.snap_until==0,"a 45 degree turn cannot trigger Snap")
+	g.moving=-g.moving
+	g.tick()
+	check(g.velocity.normalized().is_equal_approx(g.moving) and g.movement_beat==Sim.BAR,"Snap reverses momentum before the bar line")
+	var until:=g.snap_until
+	advance(g,6)
+	g.moving=-g.moving
+	g.tick()
+	check(g.snap_until==until,"another reversal cannot refresh Snap on the same downbeat")
+	g.fire()
+	g.dash()
+	check(not g.breakbeat and g.downbeat_text=="DOWNBEAT" and g.downbeat_flash==g.frame,"Snap keeps the normal shot label and uses the movement bonus")
+	check(g.perfects==1 and g.dash_left>0,"Snap leaves the shot bonus and ordinary dash available")
+	g.start_room()
+	check(g.snap_until==0 and g.steer_dir==Vector2.ZERO and g.movement_beat<0,"new room clears movement bonuses")
+
+	g=clean()
+	g.classic=false
+	g.build.assign(["reach","reset"])
+	g.trails.append(Sim.Trail.new(g.pos,Vector2.UP,0,0))
+	var origin:=g.pos
+	g.projectile_at(origin+Vector2(4,29.9),Vector2.ZERO)
+	g.projectile_at(origin+Vector2(95,31),Vector2.ZERO)
+	g.projectile_at(origin+Vector2(239,0),Vector2.ZERO)
+	g.dash(origin)
+	g.dash()
+	check(not g.timed() and g.breakbeat and g.events.has({"audio":"breakbeat"}),"valid dash gets Breakbeat from the opening bar")
+	check(g.cooldown==.45 and g.dash_left==210.,"Breakbeat keeps Rewind and Stretch")
+	advance(g,1)
+	check(g.bullets.size()==2 and g.reclaims==1 and g.downbeat_text=="BREAKBEAT","sweep catches grazing bullets and keeps the label on reclaim")
+	advance(g,24)
+	check(g.bullets.size()==1 and g.bullets[0].pos==origin+Vector2(95,31),"Breakbeat reaches the last partial step and spares distant shots")
+	g.projectile_at(g.pos+Vector2(0,22),Vector2.ZERO)
+	advance(g,1)
+	check(not g.breakbeat and g.bullets.size()==2,"no bullet clearing after landing")
+
+	g=clean()
+	g.offset_ms=100
+	g.projectile_at(g.pos+Vector2(55,22),Vector2.ZERO)
+	g.trails.append(Sim.Trail.new(g.pos+Vector2.RIGHT*60,Vector2.UP,0,0))
+	g.dash()
+	advance(g,18)
+	check(g.bullets.size()==1 and g.charged(),"off-window launch can still earn a calibrated reclaim without Breakbeat")
+	advance(g,Sim.BAR+12-g.frame)
+	g.fire()
+	g.dash()
+	advance(g,1)
+	check(g.breakbeat and g.charged() and g.perfects==1 and g.downbeat_text=="BREAKBEAT","calibrated Breakbeat stacks with shot and reclaim timing")
+
 func knockback() -> void:
 	var previous:=0.
 	for kit in [[],["buckshot"],["press"]]:
@@ -729,7 +842,7 @@ func knockback() -> void:
 		if "buckshot" in kit:
 			var l:=g.trails[0]
 			g.focused=false
-			check(is_equal_approx((l.ends[2]-origin).angle(),deg_to_rad(5.)),"focused fan stays tight on release")
+			check(is_equal_approx((l.ends[2]-origin).angle(),deg_to_rad(7.)),"focused fan stays tight on release")
 
 func beat_reclaim() -> void:
 	var g:=clean()
@@ -832,7 +945,7 @@ func mechanics() -> void:
 	advance(g,Sim.PICK_DELAY)
 	check(g.state=="draft" and not g.relic and g.next_name()=="THE CONDUCTOR","second upgrade before boss")
 	g.choose(0)
-	check(g.boss!=null and g.boss.hp==56 and g.capacity==3 and g.build.size()==2,"three rounds at the boss")
+	check(g.boss!=null and g.boss.hp==48 and g.capacity==3 and g.build.size()==2,"three rounds at the boss")
 	g.invulnerable=40
 	g.aim=g.pos+Vector2.DOWN
 	g.held=true
@@ -879,7 +992,7 @@ func mechanics() -> void:
 	var tank:=g.spawn(Vector2(210,200),"tank")
 	g.fire()
 	check(g.perfects==1 and tank.hp==1 and g.trails[0].beat==4,"on-beat damage")
-	advance(g,245)
+	advance(g,Sim.BAR+5)
 	check(tank.hp==1,"no duplicate repeat on nearest kick")
 	advance(g,1)
 	check(g.loops==1,"repeat timing")
@@ -895,10 +1008,21 @@ func mechanics() -> void:
 	g=clean()
 	g.modules.assign(["buckshot"])
 	advance(g,30)
-	var wing:=g.spawn(Vector2(300,273),"bug")
+	var wing:=g.spawn(Vector2(245,236),"bug")
 	tank=g.spawn(Vector2(218,200),"tank")
+	wing.speed=0
+	tank.speed=0
 	g.fire()
-	check(wing.hp==0 and tank.hp==1,"Buckshot grants one overlap bonus")
+	check(wing.hp==0 and tank.hp==2,"offbeat Buckshot deals full damage to both targets")
+	advance(g,Sim.BAR)
+	check(tank.hp==1 and g.loops==0,"overlapping pellets only hit once on repeat")
+	for fork in [false,true]:
+		g=clean()
+		g.modules.assign(["buckshot","fork"] if fork else ["buckshot"])
+		for y in range(-84,85,28): g.spawn(g.pos+Vector2(140,y),"bug")
+		g.fire()
+		check(g.kills==(6 if fork else 3),"on-beat Buckshot clears three per fan")
+		check((g.mobs[3].hp>0)==fork,"unfocused split leaves a gap between fans")
 	g=clean()
 	g.wave=2
 	g.modules.assign(["press"])
@@ -906,7 +1030,9 @@ func mechanics() -> void:
 	var far:=g.spawn(Vector2(265,200),"tank")
 	tank=g.spawn(Vector2(202,200),"tank")
 	g.fire()
-	check(tank.hp==0 and far.hp==3,"Press hits nearest")
+	check(tank.hp==.5 and far.hp==3,"offbeat Press leaves half a hit on the nearest tank")
+	g.strike(g.trails[0],true)
+	check(tank.hp<=0 and far.hp==3,"repeat finishes the injured tank")
 	for k in g.catalog.mods:
 		var s:=clean()
 		s.build.append(k)
@@ -936,7 +1062,7 @@ func schedule(fps: int) -> Array:
 			partial-=fps
 			g.moving=Vector2.from_angle(ticks*.021)
 			g.focused=ticks%240<45
-			g.aim=Sim.CENTER+Vector2.from_angle(ticks*.05)*180
+			g.aim=g.world_size*.5+Vector2.from_angle(ticks*.05)*180
 			if ticks%49==0: g.fire()
 			if ticks%170==0: g.dash()
 			g.tick()
@@ -958,7 +1084,7 @@ func full_run(mode: String) -> void:
 		for i in g.set_count():
 			check(g.modules==installed,"modules carry through sets")
 			if level==Sim.SYNTH:
-				check(g.xp_goal()==([6,20] if g.classic else [10,22,28,32])[i],"opening XP progression "+mode)
+				check(g.xp_goal()==([6,24] if g.classic else [8,28,36,46])[i],"opening XP progression "+mode)
 			if level>Sim.SYNTH or i>0:
 				for j in 19: g.hit(g.spawn(g.pos,"bug"),3,false)
 				advance(g,1)
@@ -1048,10 +1174,12 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 			if g.state=="win" or g.state=="lost": break
 			# The longer dash cooldown makes a blind rotation unsafe. Dodge
 			# approaching bullets and keep shooting while the dash recharges.
-			if g.boss and g.cooldown<=0:
+			if g.cooldown<=0:
 				for shot in g.bullets:
 					if (shot.pos+shot.vel*.12).distance_to(g.pos+g.velocity*.12)<26:
-						g.dash(g.pos+Vector2.RIGHT*(140 if g.pos.x<400 else -140))
+						var dodge:=shot.vel.orthogonal().normalized()
+						if dodge.dot(g.world_size*.5-g.pos)<0.: dodge=-dodge
+						g.dash(g.pos+dodge*140.)
 						break
 			# Fire on eighth notes so the bot can earn beat bonuses.
 			if g.song_frame%(Sim.QUARTER/2)==0:
@@ -1071,11 +1199,12 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 							g.aim=q
 					g.dash()
 				elif near<INF:
-					if "fork" in g.modules:
-						var angle:=4. if "buckshot" in g.modules else 9.
+					if "vinyl" in g.modules: g.aim+=g.pos.direction_to(g.aim)*20.
+					elif "fork" in g.modules:
+						var angle:=8. if "buckshot" in g.modules else 9.
 						g.aim=g.pos+(g.aim-g.pos).rotated(deg_to_rad(angle))
 					g.fire()
-			var destination:=Sim.CENTER+Vector2.from_angle(tick/120.0*1.4)*Vector2(180,128)
+			var destination:=g.world_size*.5+Vector2.from_angle(tick/120.0*1.4)*Vector2(180,128)
 			if g.boss: destination=Vector2(400+265*sin(g.seconds*1.1),320+sin(g.seconds*2.5)*65)
 			if g.boss and ("press" in g.modules or "buckshot" in g.modules):
 				destination=g.boss.pos+Vector2(145*sin(g.seconds*2.),98.)
@@ -1126,7 +1255,28 @@ func rush_modes() -> void:
 		check(g.state=="win","one boss ends practice")
 		g.retry_boss()
 		check(g.score==0 and g.kills==0 and g.boss.hp==g.boss_health(),"retry clears victory")
-	g.start_rush(0,["press"],1,83)
+	for count in range(1,Sim.Pulse.LIMIT+1):
+		var initial:=["vinyl","fork","rattle"].slice(0,count)
+		g.start_rush(0,initial,6,83)
+		check(g.modules==initial and g.capacity==3,"Full Rush equips chosen modules and keeps its starting ammo")
+		for track in range(1,7):
+			g.retry_boss()
+			check(g.modules.slice(0,count)==initial and g.level==track,"starting modules survive each retry")
+			g.skip_stage()
+			if track==6: break
+			advance(g,Sim.PICK_DELAY)
+			g.choose(0)
+			var offer:=track in Sim.MODULE_STOPS and g.modules.size()<Sim.Pulse.LIMIT
+			check(g.relic and (g.next_name()=="PULSE MODULE")==offer,"relic preview respects remaining sockets")
+			advance(g,Sim.PICK_DELAY)
+			g.choose(0)
+			check((g.state=="module")==offer,"Full Rush skips module deals when full")
+			if offer:
+				for key in g.offers: check(key not in g.modules,"no duplicate starting modules")
+				advance(g,Sim.PICK_DELAY)
+				g.choose(0)
+		check(g.state=="win" and g.modules.size()==Sim.Pulse.LIMIT and g.build.size()==10,"custom Full Rush finishes within the socket limit")
+	g.start_rush(0,[],1,83)
 	check(g.rush and not g.practice and g.modules.is_empty() and g.test_run,"full rush defaults")
 	for track in range(1,7):
 		check(g.boss!=null and g.level==track and g.hp==g.max_hp,"boss to boss with full health")
@@ -1153,6 +1303,42 @@ func rush_modes() -> void:
 	check(g.state=="win" and g.kills==6 and g.build.size()==10,"full rush victory")
 	g.start("standard",7)
 	check(not g.rush and not g.test_run and not g.boss and g.capacity==1,"back to campaign")
+
+func conductor_guard() -> void:
+	var g:=Sim.new()
+	g.start_rush(Sim.SYNTH,["buckshot"],6,12)
+	var core:=g.boss
+	var hp:=core.hp
+	var origin:=core.pos+Vector2.DOWN*80
+	var fan:=Sim.Trail.new(origin,Vector2.UP,0,0,g.modules,true,true)
+	g.strike(fan,false)
+	g.strike(fan,true)
+	check(core.hp==hp-4 and not g.core_guarded(),"overlapping on-beat pellets hit once per shot and repeat")
+	var press:=Sim.Trail.new(origin,Vector2.UP,1,0,["press"])
+	g.strike(press,false)
+	check(core.hp==hp-6.125 and g.core_guarded(),"only the part of Press past six damage is reduced")
+	g.strike(fan,true)
+	check(core.hp==hp-6.625,"repeats share the core guard across rounds")
+	var bug:=g.spawn(origin+Vector2.RIGHT*60,"bug")
+	g.strike(Sim.Trail.new(origin,Vector2.RIGHT,2,0,g.modules),false)
+	check(bug.hp==0,"guard does not protect reinforcements")
+	# Simulate a mid-bar campaign entry. The guard must be down before
+	# the first repeat on the song downbeat, even during room second one.
+	g.song_offset=Sim.BAR-2
+	advance(g,1)
+	check(g.core_guarded(),"guard lasts until the song bar ends")
+	fan=Sim.Trail.new(core.pos+Vector2.DOWN*80,Vector2.UP,0,0,g.modules,true,true)
+	g.trails.append(fan)
+	advance(g,1)
+	check(not g.core_guarded() and core.hp==hp-8.625,"downbeat repeat deals full damage")
+	g.strike(fan,false)
+	g.strike(fan,true)
+	check(g.core_guarded(),"new bar counts downbeat damage")
+	g.retry_boss()
+	check(not g.core_guarded() and g.encounter.full_damage_left==6.,"retry restores a fresh core")
+	g.start_rush(Sim.TRANCE,[],6,12)
+	for i in 8: g.strike(Sim.Trail.new(g.pos,g.boss.pos-g.pos,0,0),false)
+	check(g.boss.hp==g.boss_health()-8 and not g.core_guarded(),"other bosses retain their damage rules")
 
 func prism_cycle() -> void:
 	var g:=Sim.new()
@@ -1297,7 +1483,7 @@ func maestro_layers() -> void:
 	check(g.encounter.wave_at<0 and g.encounter.reflections.is_empty() and g.warning<0 and g.bullets.is_empty(),"retry clears pending attacks")
 
 func specialists() -> void:
-	var health:=[[1,1,2,3],[1,1,2,3],[2,1,2,4],[2,1,3,4],[2,2,3,5],[3,2,4,6]]
+	var health:=[[1,1,2,3],[1,1,2,3],[1,1,2,4],[1,1,3,4],[1,2,3,5],[2,2,4,6]]
 	for mode in ["standard","classic"]:
 		var g:=Sim.new()
 		g.start(mode,7)
@@ -1355,6 +1541,8 @@ func specialists() -> void:
 		if kit.is_empty():
 			check(ally.hp==1 and trail.impacts[0].x==guard.pos.x,"Pulse stops at the exposed shield carrier")
 		elif "press" in kit:
+			check(hp==.5 and guard.hp<=0,"second Press finishes the exposed shield carrier")
+			g.strike(trail,true)
 			check(ally.hp==1 and trail.impacts==trail.ends and trail.ends[0].x==280,"Press stops short of a distant target")
 		else: check(trail.impacts==trail.ends,"piercing beam continues to the edge")
 	g=clean()
@@ -1371,6 +1559,33 @@ func pattern_result(kit: Array, focus: bool) -> Array:
 	g.modules.assign(kit)
 	g.focused=focus
 	advance(g,30)
+	var paths:=2 if "fork" in kit else 1
+	var base:=2.5 if "press" in kit else 1.
+	var width:=3. if "rail" in kit else 0.
+	if "buckshot" in kit: paths*=3
+	if "vinyl" in kit:
+		g.aim=g.pos+Vector2.RIGHT*160.
+		var center:=g.pos+Vector2.RIGHT*150. if "buckshot" in kit else g.aim
+		# A stationary boss covers the spindle and the rim for the entire cycle.
+		var target:=g.spawn(center,"boss")
+		target.hp=100
+		target.speed=0
+		g.fire()
+		var trail:=g.trails[0]
+		var orbit:=trail.orbit
+		var count:=paths*(3 if "rattle" in kit else 1)
+		check(orbit.points.size()==count and g.trails.size()==1,"one groove per round "+str(kit))
+		g.focused=not focus
+		advance(g,200)
+		var damage:=base+mini(count,4)-1
+		var radius:=10. if "buckshot" in kit else (18. if "press" in kit else 14.)
+		check(trail.radius==radius+width,"record size includes Rail "+str(kit))
+		check(target.hp==100-damage,"disc damage budget per enemy "+str(kit))
+		check(orbit.center==center and orbit.radius==(30. if focus else 40.),"orbit locks range and focus "+str(kit))
+		advance(g,Sim.BAR)
+		check(target.hp==100-2*damage,"repeated cuts on a centred boss "+str(kit))
+		check(trail.orbit==orbit and orbit.points.size()==count,"repeats do not multiply records "+str(kit))
+		return [orbit.points.duplicate(),trail.radius,g.velocity,g.recoil,target.hp]
 	var close:=g.spawn(g.pos+Vector2(86,0),"tank")
 	var far:=g.spawn(g.pos+Vector2(154,0),"tank")
 	for target in [close,far]:
@@ -1378,21 +1593,18 @@ func pattern_result(kit: Array, focus: bool) -> Array:
 		target.speed=0
 	g.fire()
 	var l:=g.trails[0]
-	var expected:=3 if "press" in kit else 1
-	if "buckshot" in kit: expected+=1
-	if "rattle" in kit: expected+=2
-	var paths:=2 if "fork" in kit else 1
-	if "buckshot" in kit: paths+=4
+	var expected:=base+(1.5 if "rattle" in kit else 0.)
+	check(l.radius==6.+width,"beam size includes Rail "+str(kit))
 	check(l.ends.size()==paths and g.trails.size()==1,"one round with expected paths "+str(kit))
-	var length:=180. if "press" in kit else (245. if "buckshot" in kit else 0.)
+	var length:=150. if "buckshot" in kit else (180. if "press" in kit else 0.)
 	if length>0.:
 		for tip in l.ends: check(is_equal_approx(tip.distance_to(l.origin),length),"shortest limit "+str(kit))
 	var result: Array=[l.ends.duplicate(),g.velocity,g.recoil]
 	g.focused=not focus
-	advance(g,100)
-	check(l.active==null and close.hp==100-expected,"opening wave, overlap and burst "+str(kit))
+	advance(g,200)
+	check(l.active==null and close.hp==100-expected,"one hit per target per wave "+str(kit))
 	if "rail" not in kit: check(far.hp==100,"front target shields rear target "+str(kit))
-	elif "fork" not in kit or focus or "vinyl" in kit or "buckshot" in kit:
+	elif "fork" not in kit or focus or "buckshot" in kit:
 		check(far.hp<100,"rail reaches rear target "+str(kit))
 	result.append([close.hp,far.hp])
 	advance(g,Sim.BAR)
@@ -1417,7 +1629,318 @@ func module_combinations() -> void:
 	check(counts==[1,6,15,20],"all Pulse builds covered")
 	print("Pulse combinations (base, singles, pairs, triples): ",counts)
 
+func chamber_play() -> void:
+	var g:=clean("standard")
+	check(g.period()==16 and g.capacity==1 and g.xp_goal()==8,"one round, four beats and a short first set")
+	g.select_chamber(2)
+	check(g.next_slot()==0,"locked pitches cannot be selected")
+	var chips:=["fork","buckshot","rattle"]
+	for i in chips.size():
+		var key: String=chips[i]
+		g.level=Sim.MODULE_STOPS[i]
+		g.capacity=[3,6,6][i]
+		check(g.has_module_reward(),"weapon deal after each eligible boss")
+		g.draft_modules()
+		for chip in g.modules: check(chip not in g.offers,"no duplicate chip offered")
+		g.offers[0]=key
+		var count:=g.modules.size()
+		g.choose(0)
+		check(g.modules.size()==count and g.state=="module","choice delay protects current stack")
+		advance(g,Sim.PICK_DELAY)
+		g.choose(0)
+		check(g.modules.size()==count+1 and g.modules.back()==key,"a new chip joins the weapon")
+		g.select_chamber(g.capacity-1)
+		g.aim=g.pos+Vector2.RIGHT*200
+		g.fire()
+		var trail:=g.trails[0]
+		check(trail.ends.size()==(2 if count==0 else 6) and trail.pattern.waves==(3 if count==2 else 1),"newest chamber inherits all modules")
+	g.level=Sim.DUBSTEP
+	check(not g.has_module_reward(),"no fourth chip")
+	g=clean()
+	g.modules.assign(["fork","buckshot","rattle"])
+	g.select_chamber(2)
+	g.fire()
+	g.select_chamber(2)
+	check(g.next_slot()==3,"deployed pitch is unavailable")
+	g.select_chamber(1)
+	g.fire()
+	check(g.trails.size()==1 and g.next_slot()==1,"changing pitch preserves the cooldown")
+	for i in 5:
+		advance(g,30)
+		g.fire()
+	check(g.trails.size()==6 and g.next_slot()==-1,"all six pitches can be deployed")
+	for i in g.trails.size():
+		var trail:=g.trails[i]
+		check(trail.slot==[2,1,3,4,5,0][i],"automatic rotation skips deployed pitches")
+		check(trail.ends.size()==6 and trail.pattern.waves==3,"each pitch has both fans and all waves")
+	advance(g,Sim.BAR+30)
+	for i in g.trails.size():
+		check(g.trails[i].last_strike==Sim.BAR+30*i,"each pitch repeats on its own timing")
+	g.pos=g.trails[0].origin
+	g.dash_contact()
+	g.select_chamber(2)
+	check(g.charged() and g.next_slot()==2,"reclaimed pitch can be selected on beat")
+	g.aim=g.pos+Vector2.LEFT*200
+	g.fire()
+	check(g.trails.back().ends.size()==6 and g.trails.back().pattern.waves==3 and not g.charged(),"reclaim preserves the stack and uses one charge")
+	g.start_rush(1,["fork","vinyl","buckshot"],1,21)
+	g.fire()
+	check(g.trails[0].orbit.points.size()==6 and g.trails[0].pattern.counter,"a single practice round combines all three chips")
+
+func offbeat_shots() -> void:
+	var g:=clean()
+	g.build.assign(["drop"])
+	advance(g,24)
+	var edge:=g.spawn(g.pos+Vector2(200,22),"bug")
+	edge.speed=0
+	g.fire()
+	var trail:=g.trails[0]
+	check(trail.offbeat and trail.beat==2 and g.offbeats==1 and g.perfects==0,"early offbeat snaps to the eighth")
+	check(g.events.has({"audio":"offbeat"}) and not g.events.has({"audio":"drop"}),"offbeat has its own cue without Bass Drop")
+	check(edge.hp==1 and trail.radius==Sim.BASE_RADIUS,"offbeat leaves initial width alone")
+	g.recoil=0.
+	g.aim=g.pos+Vector2.UP*100
+	g.fire()
+	check(not g.trails[1].offbeat and g.offbeats==1,"one bonus per eighth")
+	advance(g,Sim.BAR+5)
+	check(edge.hp==1 and trail.last_strike==24,"no early repeat")
+	g.tick()
+	check(edge.hp==0 and trail.radius==Sim.BASE_RADIUS+Sim.OFFBEAT_WIDTH,"wider repeat catches the edge on the next bar")
+	for offset in [-100,0,100]:
+		g=clean()
+		g.offset_ms=offset
+		advance(g,30+roundi(offset*Sim.HZ*.001)+7)
+		g.fire()
+		check(g.offbeats==1 and g.trails[0].beat==2,"late offbeat respects calibration")
+	g=clean()
+	advance(g,22)
+	check(g.offbeat_tick()==-1,"outside the sixty millisecond offbeat window")
+	advance(g,8)
+	g.fire(false)
+	check(g.offbeats==0 and not g.trails[0].offbeat and g.attempts==0,"Latch cannot earn an offbeat")
+	g=clean("standard")
+	advance(g,30)
+	g.fire()
+	check(g.offbeats==0,"untimed introduction has no offbeat bonus")
+
+func repeat_timing(opening:="classic", beats:=4) -> void:
+	for doubled in [false,true]:
+		var g:=clean(opening)
+		if doubled: g.build.append("double")
+		# A calibrated early click must not double-fire on its own kick.
+		g.offset_ms=-100
+		advance(g,38)
+		g.fire()
+		var trail:=g.trails[0]
+		var interval:=beats*Sim.QUARTER/(2 if doubled else 1)
+		check(trail.synced and trail.beat==4,"early input on first kick")
+		advance(g,22+interval-1)
+		check(trail.last_strike==38,"no duplicate on the nearest kick")
+		for n in range(1,5):
+			g.tick()
+			check(trail.last_strike==Sim.QUARTER+n*interval,"repeat stays locked to its beat")
+			var muzzles:=g.events.filter(func(e): return e.get("kind")=="muzzle")
+			check(muzzles.size()==1 and muzzles[0].data.extra==(doubled and n%2==1),"alternate Double Time accent")
+			advance(g,interval-1)
+
+func loop_playtests() -> void:
+	repeat_timing("loop2",2)
+	repeat_timing("loop4",4)
+	# Place six chamber pitches on distinct sixteenths, then listen for
+	# exactly one copy of the phrase in the next bar.
+	var g:=clean("loop4")
+	var notes:=[0,3,4,8,10,12]
+	var heard: Array[int]=[]
+	for tick in 2*Sim.BAR:
+		if tick%Sim.STEP==0 and tick/Sim.STEP in notes: g.fire()
+		for event in g.events:
+			if event.get("kind")!="muzzle" or not event.data.echo: continue
+			heard.append(event.data.slot)
+			check(tick==Sim.BAR+notes[event.data.slot]*Sim.STEP,"four-beat repeat preserves placement")
+		g.events.clear()
+		g.tick()
+	check(heard==[0,1,2,3,4,5],"six independent pitches repeat once per bar")
+	check(g.perfects==4 and g.trails.size()==6,"each of four beats can score")
+	check(g.empty_rack_ticks==300 and g.combat_ticks==480,"time empty counts only fully deployed ticks")
+	g.state="paused"
+	advance(g,Sim.BAR)
+	check(g.empty_rack_ticks==300 and g.combat_ticks==480,"pause excludes time and freezes loops")
+	g.state="play"
+	g.pos=g.trails[0].origin
+	g.dash_contact()
+	check(g.reclaims>0 and g.charged(),"full-bar reclaim still charges on the kick")
+	advance(g,Sim.BAR)
+	check(g.empty_rack_ticks==300,"reclaim ends empty time")
+	clear_with_orbs(g)
+	check(g.combat_ticks==721,"set splash excluded from combat time")
+	advance(g,Sim.PICK_DELAY)
+	g.choose(0)
+	check(g.wave==1 and g.period()==16 and g.test_run,"loop length survives set rewards")
+	g.start("classic",21)
+	check(g.period()==16 and g.trails.size()==2 and not g.test_run and g.combat_ticks==0,"Quick Start returns to its normal opening")
+
+	g=clean("loop4")
+	g.modules.assign(["vinyl"])
+	g.fire()
+	var orbit:=g.trails[0].orbit
+	advance(g,orbit.arrival+Sim.BAR/4)
+	check(orbit.points[0].is_equal_approx(orbit.center+Vector2.UP*40.),"Vinyl takes a full bar per lap")
+
+func vinyl_orbits() -> void:
+	var g:=clean()
+	g.modules.assign(["vinyl"])
+	g.aim=Vector2(400,200)
+	var lane:=g.spawn(Vector2(210,200),"tank")
+	var rim:=g.spawn(g.aim+Vector2.RIGHT*40,"tank")
+	for m in [lane,rim]:
+		m.hp=20
+		m.speed=0
+	g.fire()
+	var l:=g.trails[0]
+	var o:=l.orbit
+	advance(g,o.arrival+Sim.QUARTER)
+	check(lane.hp==20 and rim.hp==20,"only the moving rim cuts, not the launch line or empty groove")
+	check(o.points[0].is_equal_approx(o.center+Vector2.UP*40.),"quarter turn after one beat")
+	advance(g,Sim.QUARTER)
+	check(rim.hp==18,"synced disc hits a target on the far rim once")
+	var saved:=o.points.duplicate()
+	g.state="paused"
+	advance(g,Sim.BAR)
+	check(o.points==saved,"pause freezes the orbit")
+	g.state="play"
+	advance(g,Sim.BAR)
+	check(o.points[0].is_equal_approx(saved[0]) and rim.hp==16,"four beats per revolution and one hit per cycle")
+	g.pos=lane.pos
+	g.dash_contact()
+	check(g.reclaims==0,"empty launch path cannot recall a record")
+	g.pos=o.center
+	g.dash(o.center+Vector2.UP*100)
+	advance(g,12)
+	check(g.trails.is_empty() and g.reclaims==1,"dash across the groove returns one round")
+	advance(g,Sim.BAR)
+	check(rim.hp==16,"reclaim cancels future orbital damage")
+
+	for module in ["fork","buckshot"]:
+		g=clean()
+		g.modules.assign(["vinyl",module])
+		g.aim=Vector2(250,200)
+		rim=g.spawn(g.aim+Vector2.RIGHT*40,"tank")
+		rim.hp=20
+		rim.speed=0
+		g.fire()
+		var cuts:=0
+		var last:=-Sim.QUARTER
+		for tick in Sim.BAR:
+			var before:=rim.hp
+			advance(g,1)
+			if rim.hp==before: continue
+			check(tick-last>=Sim.QUARTER,"space cuts on the rim "+module)
+			check(before-rim.hp==(2 if cuts==0 else 1),"only first cut earns beat damage "+module)
+			last=tick
+			cuts+=1
+		check(cuts==(2 if module=="fork" else 3),"distinct records cut on each pass "+module)
+
+	g=clean()
+	g.modules.assign(["vinyl","fork","rattle"])
+	g.aim=Vector2(400,200)
+	g.fire()
+	o=g.trails[0].orbit
+	advance(g,o.arrival+15)
+	check(o.points.size()==6 and o.signs[0]==-o.signs[1],"Fork counter-rotates two groups of three")
+	check(is_equal_approx(o.points[0].distance_to(o.points[2]),sqrt(3.)*o.radius),"Rattle records stay equally spaced")
+	advance(g,Sim.QUARTER-g.frame)
+	g.pos=o.center+Vector2.UP*o.radius
+	g.dash_contact()
+	check(g.charged() and g.trails.is_empty() and g.reclaims==1,"one timed groove crossing recalls all six discs")
+
+	g=clean()
+	g.modules.assign(["vinyl","press"])
+	g.fire()
+	l=g.trails[0]
+	check(l.orbit.center==Vector2(280,200) and l.radius==18.,"Press limits placement and enlarges the record")
+	advance(g,l.orbit.arrival+120)
+	check(l.orbit.points[0].is_equal_approx(l.orbit.center+Vector2.UP*40.),"Press halves orbit speed")
+	g=clean()
+	g.aim=Vector2(-20,0)
+	g.modules.assign(["vinyl"])
+	g.fire()
+	check(g.trails[0].orbit.center==Vector2(45,45),"keep the groove inside arena walls")
+
+	for rail in [false,true]:
+		g=clean()
+		g.modules.assign(["vinyl","rail"] if rail else ["vinyl"])
+		g.aim=Vector2(400,200)
+		var upper:=g.spawn(g.aim+Vector2.UP*21.,"tank")
+		var lower:=g.spawn(g.aim+Vector2.DOWN*21.,"tank")
+		upper.speed=0
+		lower.speed=0
+		g.fire()
+		advance(g,g.trails[0].orbit.arrival)
+		check(upper.hp==1 and lower.hp==(1 if rail else 3),"Rail cuts all simultaneous contacts")
+
+	# A late calibrated shot still refreshes on the grid without resetting motion.
+	g=clean()
+	g.world_size=Sim.OPEN_SIZE
+	g.offset_ms=100
+	g.build.assign(["double","heavy"])
+	g.modules.assign(["rattle","vinyl","rail"])
+	advance(g,82)
+	g.aim=Vector2(1080,200)
+	var tank:=g.spawn(g.aim,"boss")
+	tank.speed=0
+	tank.hp=20
+	g.fire()
+	l=g.trails[0]
+	advance(g,27)
+	check(tank.hp==20,"record travels before it opens")
+	advance(g,1)
+	check(tank.hp==18,"overlapping records spend the beat bonus once on arrival")
+	advance(g,70)
+	check(l.last_strike==180 and l.orbit.elapsed==98,"Double Time refresh keeps the orbit moving")
+	check(l.radius==25.,"Overdrive adds eight units to a Rail disc")
+	advance(g,19)
+	check(tank.hp==16,"a repeat cannot bypass the spacing between cuts")
+	advance(g,1)
+	check(tank.hp==13,"first cut of a repeat carries Overdrive and the beat bonus")
+	advance(g,60)
+	check(tank.hp==11,"Double Time spaces the two follow-up cuts an eighth apart")
+	advance(g,90)
+	check(l.orbit.points[0].is_equal_approx(g.aim+Vector2.LEFT*40.),"Double Time completes a lap every two beats")
+
+	g=clean()
+	g.modules.assign(["vinyl","rail"])
+	g.build.assign(["cross","gravity"])
+	g.aim=Vector2(400,200)
+	g.fire()
+	g.aim=Vector2(474,200)
+	g.recoil=0
+	g.fire(false)
+	var pulled:=g.spawn(Vector2(400,128),"tank")
+	pulled.speed=0
+	pulled.hp=100
+	g.separate(pulled)
+	check(pulled.pos.y>128,"Gravity pulls toward the nearest groove")
+	advance(g,Sim.BAR)
+	var blasts:=0
+	for i in Sim.BAR:
+		g.tick()
+		blasts+=g.events.count({"audio":"cross"})
+		g.events.clear()
+	check(blasts==2,"Crossfire triggers once per repeating round at intersecting grooves")
+
 func module_timing() -> void:
+	# A one-tick overrun here used to drop every other eighth-note shot.
+	for kit in [[],["buckshot"],["press"],["rattle"],["press","rattle","buckshot"]]:
+		var sim:=clean()
+		sim.modules.assign(kit)
+		var ticks:=14 if kit.is_empty() else (18 if kit==["buckshot"] else 30)
+		sim.fire()
+		advance(sim,ticks-1)
+		sim.fire()
+		check(sim.trails.size()==1,"respect trigger delay "+str(kit))
+		advance(sim,1)
+		sim.fire()
+		check(sim.trails.size()==2,"fire at exact delay "+str(kit))
 	var g:=clean()
 	g.modules.assign(["press","buckshot","rattle"])
 	g.build.assign(["lead","heavy","double"])
@@ -1426,60 +1949,47 @@ func module_timing() -> void:
 	tank.hp=40
 	tank.speed=0
 	g.fire()
-	check(tank.hp==33 and not g.charged(),"opening overlap stacks once with beat, Lead In and charge")
+	check(tank.hp==34.5 and not g.charged(),"Buckshot preserves Press, beat, Lead In and charge")
 	advance(g,Sim.STEP-1)
-	check(tank.hp==33,"wait one sixteenth")
+	check(tank.hp==34.5,"wait one sixteenth")
 	advance(g,1)
-	check(tank.hp==32,"second wave is unboosted")
+	check(tank.hp==33.75,"second wave is unboosted")
 	advance(g,Sim.STEP)
-	check(tank.hp==31,"last wave is unboosted")
-	advance(g,Sim.BAR/2-2*Sim.STEP)
-	check(tank.hp==25,"Double Time inherits beat and Overdrive once")
+	check(tank.hp==33,"last wave is unboosted")
+	advance(g,2*Sim.QUARTER-2*Sim.STEP)
+	check(tank.hp==28.5,"Double Time inherits beat and Overdrive once")
 	advance(g,2*Sim.STEP)
-	check(tank.hp==23,"Double Time replays both follow-ups")
-	g=clean()
-	g.modules.assign(["fork","rattle","vinyl"])
-	var target:=g.spawn(Vector2(330,236),"tank")
-	target.speed=0
-	g.fire()
-	var l:=g.trails[0]
-	advance(g,Sim.STEP)
-	check(l.active.moving.size()==2 and target.hp==3,"discs travel, burst overlaps")
-	var distance:=l.active.moving[0].distance
-	g.state="paused"
-	advance(g,Sim.BAR)
-	check(l.active.moving[0].distance==distance,"pause freezes moving waves")
-	g.state="play"
-	g.pos=l.origin.lerp(l.ends[1],.6)
-	g.dash_contact()
-	advance(g,Sim.BAR)
-	check(g.reclaims==1 and g.trails.is_empty() and target.hp==3,"one branch cancels all in-flight and scheduled discs")
+	check(tank.hp==27,"Double Time replays both follow-ups")
 	g=clean()
 	g.modules.assign(["vinyl","rail","rattle"])
 	g.build.assign(["heavy"])
-	var guard:=g.spawn(Vector2(245,200),"shield")
+	g.aim=Vector2(155,200)
+	var guard:=g.spawn(Vector2(230,200),"shield")
 	guard.speed=0
 	g.fire()
 	g.strike(g.trails[0],true)
 	advance(g,60)
 	check(guard.hp==3,"shield blocks wide piercing discs and their follow-ups")
+	g.shield=null
+	advance(g,60)
+	check(guard.hp<3,"same groove reaches an unguarded target")
 	g=clean()
 	g.modules.assign(["rattle","vinyl","rail"])
 	g.build.assign(["arc","tap"])
 	g.hp=1
 	var victim:=g.spawn(Vector2(190,200),"tank")
-	var neighbour:=g.spawn(Vector2(190,290),"tank")
+	var neighbour:=g.spawn(Vector2(190,310),"tank")
 	victim.hp=30
 	neighbour.hp=30
 	for m in g.mobs: m.speed=0
 	var rolls:=RandomNumberGenerator.new()
 	rolls.state=g.heal_rng.state
 	for slot in 2:
-		var round:=Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,g.modules)
+		var round:=Sim.Trail.new(g.pos,victim.pos-g.pos,slot,0,g.modules,false,true)
 		g.trails.append(round)
 		g.strike(round,false)
 		rolls.randi_range(1,100)
-	advance(g,60)
+	advance(g,g.trails[0].orbit.arrival+2*Sim.QUARTER)
 	check(victim.hp==24 and neighbour.hp==28 and g.heal_rng.state==rolls.state,"interleaved waves share Tap and Relay per strike")
 	g=clean()
 	g.build.assign(["cross","spread"])
@@ -1496,18 +2006,93 @@ func module_timing() -> void:
 		if event.get("kind")=="beam": beams+=1
 	check(crossings==1 and beams==2,"one Crossfire per pair and one Fracture per repeat")
 
+func odd_time() -> void:
+	var g:=Sim.new()
+	g.start("odd",17)
+	g.spawn_in=99
+	g.god_mode=true
+	check(g.bar_length==Sim.SEVEN and g.timed() and g.test_run and g.capacity==6,"odd set opens in 7/8")
+	var kicks: Array[int]=[]
+	var accents: Array[int]=[]
+	for i in 360:
+		g.tick()
+		for event in g.events:
+			var key: String=event.get("audio","")
+			if key=="kick" or (key.begins_with("beat") and int(key.get_slice("_",2))%4==0):
+				kicks.append(g.frame)
+			if key=="one": accents.append(g.frame)
+		g.events.clear()
+		if g.frame==Sim.ARRIVAL_TICKS:
+			check(g.shifter!=null and g.next_bar_length()==Sim.FIVE and g.bar_length==Sim.SEVEN,"shifter queues 5/8")
+		if g.frame==180:
+			check(not g.on_beat(g.nearest_beat()),"no fourth kick in 2+2+3")
+		if g.frame==204:
+			g.aim=g.pos+Vector2.RIGHT
+			g.fire()
+			check(g.perfects==1 and g.downbeat_flash==204 and g.trails[0].beat==14,"early downbeat shot targets actual boundary")
+		if g.frame==210:
+			check(g.bar_tick()==0 and g.bar_length==Sim.FIVE and g.on_downbeat(),"switch on bar line")
+		if g.frame==224:
+			g.hit(g.shifter,10,false)
+			check(g.bar_length==Sim.FIVE and g.next_bar_length()==Sim.SEVEN,"shifter kill leaves current bar intact")
+		if g.frame==330:
+			check(g.trails[0].last_strike==204 and not g.on_beat(g.nearest_beat()),"no early repeat on a long group")
+	check(kicks==[1,60,120,210,270,360] and accents==[1,210,360],"synth and bar accents follow 2+2+3 then 2+3")
+	check(g.bar_length==Sim.SEVEN and g.bar_tick()==0,"7/8 restored after one short bar")
+	g.pos+=Vector2.DOWN*55 # Dash away from the lane so we can check its next repeat.
+	g.dash(g.pos+Vector2.DOWN*90)
+	check(g.downbeat_flash==360 and g.breakbeat,"Breakbeat on the one after 5/8")
+	g.state="paused"
+	advance(g,100)
+	check(g.frame==360 and g.bar_tick()==0,"pause freezes odd bar")
+	g.state="play"
+	advance(g,90)
+	check(g.trails[0].last_strike==450,"two-second loop crosses odd bars")
+	advance(g,30)
+	g.trails.clear()
+	g.trails.append(Sim.Trail.new(g.pos,Vector2.UP,0,0))
+	g.dash_contact()
+	check(is_equal_approx(g.charged_until,570.*Sim.DT+Sim.BEAT_WINDOW),"crossing on the long group charges through next downbeat")
+	g.offset_ms=100
+	advance(g,90)
+	check(not g.on_downbeat(),"beat calibration delays feedback")
+	advance(g,12)
+	check(g.on_downbeat(),"calibrated window on odd bar")
+	g.trails.append(Sim.Trail.new(g.pos,Vector2.UP,0,0))
+	g.dash_contact()
+	check(g.downbeat_flash==g.frame,"crossing on one shows feedback")
+	clear_with_orbs(g)
+	check(g.state=="win","one set completes odd time")
+	g.start("classic",22)
+	check(not g.odd_time and g.bar_length==Sim.BAR and g.shifter==null,"new run restores common time")
+	g=clean()
+	advance(g,Sim.QUARTER)
+	g.fire()
+	check(g.perfects==1 and g.downbeat_flash<0,"ordinary kick still scores without a downbeat label")
+	advance(g,3*Sim.QUARTER)
+	g.fire()
+	check(g.downbeat_flash==Sim.BAR,"4/4 downbeat feedback")
+
 func _initialize() -> void:
+	chamber_play()
+	offbeat_shots()
+	odd_time()
+	loop_playtests()
 	module_combinations()
 	module_timing()
+	vinyl_orbits()
+	repeat_timing()
 	arrivals()
 	enemy_audio()
 	rush_modes()
+	conductor_guard()
 	prism_cycle()
 	signatures()
 	maestro_layers()
 	specialists()
 	pickups()
 	spawn_rates()
+	synth_ramp()
 	pacing()
 	god_mode()
 	music()
@@ -1520,6 +2105,7 @@ func _initialize() -> void:
 	cursor_dash()
 	skip_stage()
 	movement()
+	downbeat_movement()
 	knockback()
 	beat_reclaim()
 	pulse_hits()

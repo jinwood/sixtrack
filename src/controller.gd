@@ -1,5 +1,4 @@
-extends Node2D
-const Sim = preload("res://src/simulation.gd")
+extends "res://phosphor/phosphor.gd"
 const OFFSET := Vector2(20,50)
 const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 var game := Sim.new()
@@ -9,14 +8,13 @@ var timbre:=preload("res://src/timbre.gd").new()
 var score:=preload("res://src/score.gd").new()
 var voices: Array[AudioStreamPlayer] = []
 var voice_index := 0
-var fx: Array[Dictionary]=[]
 var wake: Array[Vector2]=[]
-var cylinder:=preload("res://src/turntable.gd").new()
-var rig:=preload("res://src/lighting.gd").new()
 var loaded_at:=PackedFloat64Array([-1.,-1.,-1.,-1.,-1.,-1.])
+var view_corner:=Vector2.ZERO
+var panning:=false
+var pointer_aim:=true
 var camera_kick:=Vector2.ZERO
 var last_shake:=Vector2.ZERO
-var view_rng:=RandomNumberGenerator.new()
 var progress:=ConfigFile.new()
 var record:=0
 var muted:=false
@@ -27,7 +25,6 @@ var buttons: Array[Dictionary]=[]
 var pointer:=Vector2.ZERO
 var previous_state:=""
 var alpha:=0.0
-var now:=0.0
 var benchmark:=false
 var bench_frames:=0
 var bench_start:=0
@@ -41,6 +38,8 @@ var hold_time:=0.0
 var exiting:=false
 var practice_modules: Array[String]=[]
 var practice_rounds:=Sim.MAX_ROUNDS
+const PRACTICE_KEYS:=[KEY_Q,KEY_W,KEY_E,KEY_A,KEY_S,KEY_D]
+const LOOP_TEST_SEED:=120 # Same opening formation on every retry and comparison.
 
 func _ready() -> void:
 	scale=Vector2(2,2)
@@ -48,19 +47,20 @@ func _ready() -> void:
 	add_child(score)
 	add_child(timbre)
 	timbre.position=OFFSET
-	add_child(rig)
-	add_child(cylinder)
+	setup_phosphor()
 	get_tree().auto_accept_quit=false
 	Input.use_accumulated_input=false
 	Input.emulate_mouse_from_touch=false
-	images.skiff=preload("res://art/skiff.svg")
-	images.shell=preload("res://art/shell.svg")
+	images.logo=preload("res://art/logo.png")
+	images.halo=preload("res://art/halo.png")
 	for file in ResourceLoader.list_directory("res://art"):
-		if file.ends_with(".png") and file not in ["plate.png","disc.png","boss0.png","boss1.png","machined.png","vapour.png","scorch.png"]:
+		if file.begins_with("mod_") and file.ends_with(".png"):
 			images[file.get_basename()]=load("res://art/"+file)
 	for file in ResourceLoader.list_directory("res://audio"):
 		if file.ends_with(".wav"):
 			music[file.get_basename()]=load("res://audio/"+file)
+	timbre.prepare_xp(music.xp)
+	music.xp=timbre.xp_sounds.xp[0]
 	for i in 32:
 		var a:=AudioStreamPlayer.new()
 		a.volume_db=-3
@@ -71,7 +71,10 @@ func _ready() -> void:
 	for arg in args:
 		if arg.begins_with("--capture="): screen_dir=arg.trim_prefix("--capture=")
 	if benchmark or screen_dir!="":
+		hdr_auto=benchmark # PNG captures use SDR.
+		use_palette(0)
 		cap=0
+		game.open_stage=false # Diagnostic scenes use fixed coordinates.
 		game.start("classic",45)
 		game.wave=1
 		game.build.assign(["heavy","stride","double"])
@@ -89,7 +92,10 @@ func _ready() -> void:
 		if screen_dir!="": capture_screens()
 	else:
 		progress.load("user://sixtrack.cfg")
+		hdr_auto=progress.get_value("video","hdr_auto",true)
+		restore_palette(progress.get_value("video","palette","ULTRAVIOLET"))
 		record=progress.get_value("game","best",0)
+		game.open_stage=progress.get_value("game","open_stage",true)
 		muted=progress.get_value("audio","muted",false)
 		game.offset_ms=progress.get_value("audio","offset",0)
 		game.dash_to_cursor=progress.get_value("controls","dash_to_cursor",false)
@@ -97,8 +103,14 @@ func _ready() -> void:
 		vsync=progress.get_value("video","vsync",false)
 		rig.simple=progress.get_value("video","reduced",false)
 		show_fps=progress.get_value("video","counter",false)
+	sync_output()
 	apply_frame_settings()
 	previous_state=game.state
+	# Release templates cannot launch a different scene by path.
+	for arg in args:
+		if arg.begins_with("--weapon-csv="):
+			action("lab")
+			return
 
 func apply_frame_settings() -> void:
 	Engine.max_fps=cap
@@ -107,9 +119,12 @@ func apply_frame_settings() -> void:
 func save() -> void:
 	if benchmark or screen_dir!="": return
 	progress.set_value("game","best",record)
+	progress.set_value("game","open_stage",game.open_stage)
 	progress.set_value("audio","muted",muted)
 	progress.set_value("audio","offset",game.offset_ms)
 	progress.set_value("controls","dash_to_cursor",game.dash_to_cursor)
+	progress.set_value("video","palette",palette.name)
+	progress.set_value("video","hdr_auto",hdr_auto)
 	progress.set_value("video","counter",show_fps)
 	progress.set_value("video","reduced",rig.simple)
 	progress.set_value("video","limit",cap)
@@ -118,8 +133,13 @@ func save() -> void:
 
 func play_voice(key: String) -> void:
 	if muted: return
+	var xp_index:=0
+	if key in timbre.xp_sounds and game.xp>1 and not game.boss:
+		# The first pickup starts at the root. A sweep uses the total after collection.
+		var progress:=float(game.xp-1)/(game.xp_goal()-1)
+		xp_index=roundi(progress*(timbre.xp_sounds.xp.size()-1))
 	if key in timbre.CUES:
-		timbre.cue(key,now)
+		timbre.cue(key,now,xp_index)
 		return
 	if not music.has(key) and key.begins_with("beat"):
 		var bits:=key.split("_")
@@ -128,7 +148,8 @@ func play_voice(key: String) -> void:
 	var a:=voices[voice_index]
 	voice_index=(voice_index+1)%voices.size()
 	# Pool slots can play either a menu beat or a combat sound on their next use.
-	a.volume_db=-3.
+	a.volume_db=-6. if key=="xp" else -3.
+	a.pitch_scale=1.
 	if key.begins_with("beat"):
 		if game.state not in ["play","soundcheck"]:
 			a.volume_db=-7.
@@ -140,12 +161,14 @@ func play_voice(key: String) -> void:
 				a.volume_db-=6.
 			elif step%4!=0:
 				a.volume_db-=12.
-	a.stream=music[key]
+	a.stream=timbre.xp_sounds.xp[xp_index] if key=="xp" else music[key]
 	a.play()
 
 func consume() -> void:
 	var arrivals:=0
 	var accents:=0
+	var deaths:=0
+	var largest: Sim.Actor
 	for event in game.events:
 		if not event.has("voice"): continue
 		if event.arrival: arrivals+=1
@@ -158,7 +181,13 @@ func consume() -> void:
 			play_voice(event.audio)
 			continue
 		if event.kind=="mark":
-			destroy(event.pos,event.data)
+			var actor: Sim.Actor=event.data.actor
+			deaths+=1
+			if not largest or actor.radius>largest.radius: largest=actor
+			destroy(event.pos,actor,event.data.impulse)
+			continue
+		if event.kind=="blast":
+			blast_effect(event.pos,event.data)
 			continue
 		if event.kind=="rattle":
 			if not muted: timbre.play(music["shot%d01"%event.data],-10.)
@@ -175,32 +204,37 @@ func consume() -> void:
 			continue
 		if event.kind=="recover":
 			loaded_at[event.data.slot]=now
-			if not rig.simple: visual("recall",event.pos,event.color,.205,event.data)
+			if not rig.simple: visual("recall",event.pos,event.color,.27,event.data)
 			rig.light(now,event.pos,event.color,1.6,32)
 			rig.shower(now,event.pos,event.color,28,-game.dash_dir,280)
 			visual("flare",event.pos,event.color,.22,27)
 			continue
 		if event.kind=="launch":
-			rig.shower(now,event.pos,Sim.ACID,31,-event.data,245)
-			rig.light(now,event.pos,Sim.ACID,1.4,42)
-			visual("jet",event.pos,Sim.ACID,.34,event.data)
+			var tint: Color=GOLD if event.color==GOLD else palette.ship
+			rig.shower(now,event.pos,tint,31,-event.data,245)
+			rig.light(now,event.pos,tint,1.4,42)
+			if not rig.simple: visual("jet",event.pos,tint,.32,event.data)
 			continue
 		if event.kind in ["beam","chain"]:
 			rig.light(now,event.data,event.color,.9,32)
 			rig.shower(now,event.data,event.color,9,event.data.direction_to(event.pos),200)
 		if event.kind=="pulse":
 			for j in 14: rig.shower(now,Vector2(25+58*j,event.pos.y),Sim.PINK,9)
+		if event.kind=="ghost" and rig.simple: continue
 		event.start=now
 		event.ttl=.16 if event.kind=="ghost" else .28
 		fx.append(event)
+	if largest and not muted:
+		timbre.shatter(music["kill"],largest,deaths,game.streak,now)
 	game.events.clear()
 	if previous_state!=game.state:
-		if game.state in ["draft","module","home","rush_menu","paused","soundcheck"]:
+		if game.state in ["draft","module","home","rush_menu","playtests","paused","soundcheck"]:
 			timbre.stop()
 		if game.state in ["lost","win"] and not game.test_run:
 			record=maxi(record,game.score)
 			save()
 		if game.state!="play":
+			panning=false
 			game.held=false
 			finger=-1
 		previous_state=game.state
@@ -216,7 +250,6 @@ func discharge(at: Vector2, col: Color, payload: Dictionary) -> void:
 	if payload.perfect: scale_factor*=1.22
 	if not payload.echo:
 		camera_kick=-dir*scale_factor*2.4
-		visual("brass",at+dir*13,Sim.GOLD,.72,dir.orthogonal()*view_rng.randf_range(48,105)-dir*36.)
 	rig.light(now,tip,col,1.6*scale_factor,41)
 	rig.shower(now,tip,col,16,dir,400)
 	visual("flare",tip,col,.17,32*scale_factor)
@@ -226,22 +259,27 @@ func discharge(at: Vector2, col: Color, payload: Dictionary) -> void:
 		rig.light(now,end,col,.98,27)
 		rig.shower(now,end,col,maxi(5,22/payload.tips.size()),-axis if payload.kind!=1 else axis,310)
 		visual("flare",end,col,.2,24)
-		visual("smoke",end,col,1.05,view_rng.randf_range(-1.,1.))
 
-func destroy(at: Vector2, radius: float) -> void:
-	var size:=clampf(radius,11.,35.)
-	var twist:=view_rng.randf()*TAU
-	rig.marks.append({"pos":at,"radius":size,"angle":twist,"start":now})
-	if rig.marks.size()>65: rig.marks.pop_front()
-	rig.light(now,at,Color("ff7147"),1.9,43.)
-	rig.shower(now,at,Color("ff872b"),21,Vector2.ZERO,460)
-	visual("flare",at,Color("ff7550"),.19,size*2.8)
-	visual("smoke",at,Sim.PINK,1.3,view_rng.randf_range(-1.,1.))
-	rig.shock=Vector3(at.x,at.y,now)
+func blast_effect(at: Vector2, radius: float) -> void:
+	visual("ring",at,Sim.GOLD,.28,radius)
 	if not rig.simple:
-		for i in 7:
-			var v:=Vector2.from_angle(twist+i*.89)*view_rng.randf_range(43.,162.)
-			visual("chunk",at,Sim.PINK,view_rng.randf_range(.42,.95),v)
+		visual("fracture",at,GOLD,RIPPLE_LIFE,{"power":radius/55.,"pieces":[]})
+
+func destroy(at: Vector2, actor: Sim.Actor, impulse: Vector2) -> void:
+	var tint:=shell_tint(actor.kind)
+	var boss:=actor.kind=="boss"
+	rig.light(now,at,tint,1.65,62.)
+	visual("flare",at,tint,.12,actor.radius*2.1)
+	if rig.simple:
+		rig.shower(now,at,tint,34,impulse,380.)
+		visual("ring",at,tint,.24,actor.radius*2.1)
+		return
+	var t:=game.song_seconds
+	var angle:=Shell.heading(actor,at,game.pos,t)
+	var pieces:=Shell.break_apart(actor,t,angle,impulse,view_rng,game.level)
+	rig.scatter(now,at,tint,pieces,impulse)
+	var life:=1. if boss else RIPPLE_LIFE
+	visual("fracture",at,tint,life,{"power":actor.radius/12.,"pieces":pieces})
 
 func reset_effects() -> void:
 	timbre.stop()
@@ -257,13 +295,24 @@ func preview_track(track: int) -> void:
 	for a in voices: a.stop()
 	score.stop()
 	game.soundcheck(track)
+	view_corner=Vector2.ZERO
+	timbre.position=OFFSET
 	buttons.clear()
 
 func action(key: String) -> void:
 	var g:=game
+	var room:=g.encounter
 	match key:
-		"rush_menu":
-			g.state="rush_menu"
+		"lab":
+			if g.state not in ["playtests","home"]: return # CSV export starts at home.
+			g.state="lab"
+			var lab:=preload("res://weapon_lab.tscn").instantiate()
+			lab.closed.connect(func():
+				lab.queue_free()
+				action("playtests"))
+			add_child(lab)
+		"rush_menu","playtests":
+			g.state=key
 			for a in voices: a.stop()
 		"rush","retry","boss1","boss2","boss3","boss4","boss5","boss6":
 			reset_effects()
@@ -271,20 +320,30 @@ func action(key: String) -> void:
 			for a in voices: a.stop()
 			if key=="retry": g.retry_boss()
 			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,randi())
-			g.aim=pointer-OFFSET
 		"pass_module":
 			if g.state!="module" or g.pick_delay>0: return
 			reset_effects()
 			g.pass_module()
 		"rounds": practice_rounds=practice_rounds%Sim.MAX_ROUNDS+1
-		"start","classic","again":
+		"stage_size":
+			if g.state!="home": return
+			g.open_stage=not g.open_stage
+			save()
+		"start","classic","odd","loop2","loop4","again":
 			if key=="again" and g.rush:
 				action("rush" if g.state=="win" and not g.practice else "retry")
 				return
 			reset_effects()
-			var opening:="classic" if key=="classic" or (key=="again" and g.classic) else "standard"
-			g.start(opening,randi())
-			g.aim=pointer-OFFSET
+			var mode:="standard" if key=="start" else key
+			if key=="again":
+				mode="classic" if g.classic else "standard"
+				if g.odd_time: mode="odd"
+				if g.loop_test_beats: mode="loop%d"%g.loop_test_beats
+			if mode in Sim.LOOP_TESTS:
+				for a in voices: a.stop()
+				g.start(mode,LOOP_TEST_SEED)
+			else:
+				g.start(mode,randi())
 		"guide": g.state="guide"
 		"soundcheck": preview_track(Sim.SYNTH)
 		"home":
@@ -303,6 +362,14 @@ func action(key: String) -> void:
 		"screen":
 			var win:=get_window()
 			win.mode=Window.MODE_WINDOWED if win.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		"colour":
+			use_palette((palette_index+1)%PALETTES.size())
+			palette_until=now+1.5
+			save()
+		"hdr":
+			hdr_auto=not hdr_auto
+			sync_output()
+			save()
 		"effects":
 			rig.simple=not rig.simple
 			save()
@@ -310,7 +377,6 @@ func action(key: String) -> void:
 			if g.state!="play": return
 			reset_effects()
 			g.skip_stage()
-			g.aim=pointer-OFFSET
 		"god_mode": g.toggle_god_mode()
 		"cursor_dash":
 			g.dash_to_cursor=not g.dash_to_cursor
@@ -330,7 +396,9 @@ func action(key: String) -> void:
 			g.offset_ms=clampi(g.offset_ms+(5 if key=="later" else -5),-100,100)
 			save()
 		_:
-			if key.begins_with("socket_") and g.state=="rush_menu":
+			if key.begins_with("chamber_"):
+				g.select_chamber(int(key.right(1)))
+			elif key.begins_with("socket_") and g.state=="rush_menu":
 				var id:=key.trim_prefix("socket_")
 				if id in practice_modules: practice_modules.erase(id)
 				elif id in g.catalog.modules and practice_modules.size()<Sim.Pulse.LIMIT:
@@ -345,16 +413,52 @@ func action(key: String) -> void:
 				preview_track(int(key.right(1)))
 			elif key.begins_with("mix"):
 				g.arrangement=int(key.right(1))
+	if g.state=="play" and g.encounter!=room:
+		reset_view()
 	consume()
 	score.follow(g,muted)
 	queue_redraw()
 
+# The camera is presentation only. Shake never changes the cursor's target.
+func world_origin() -> Vector2:
+	return OFFSET-view_corner+(Vector2.ZERO if rig.simple else last_shake)
+
+func cursor_target() -> Vector2:
+	return pointer-OFFSET+view_corner
+
+func reset_view() -> void:
+	panning=false
+	pointer_aim=true
+	view_corner=(game.world_size-Sim.SIZE)*.5
+	timbre.position=OFFSET-view_corner
+	game.aim=cursor_target()
+
+func update_view(dt: float, drag:=Vector2.ZERO) -> void:
+	if game.world_size==Sim.SIZE: return
+	var pilot:=game.old.lerp(game.pos,alpha)
+	var limit:=game.world_size-Sim.SIZE
+	if panning:
+		view_corner-=drag
+	else:
+		var lead:=Vector2.ZERO if rig.simple else game.travel_direction()*Vector2(74,48)
+		var target:=(pilot+lead-Sim.CENTER).clamp(Vector2.ZERO,limit)
+		view_corner=view_corner.lerp(target,1.-exp(-9.*dt))
+	# Keep the ship and room to dodge on screen, even during a drag or dash.
+	var reach:=Sim.CENTER-Vector2(100,86)
+	view_corner=view_corner.clamp(pilot-Sim.CENTER-reach,pilot-Sim.CENTER+reach).clamp(Vector2.ZERO,limit)
+	timbre.position=OFFSET-view_corner
+	if pointer_aim: game.aim=cursor_target()
+
 func dash_target() -> Vector2:
-	return pointer-OFFSET if game.dash_to_cursor else game.aim
+	return cursor_target() if game.dash_to_cursor else game.aim
 
 func key_press(k: Key) -> void:
 	var g:=game
+	if g.state=="rush_menu" and k in PRACTICE_KEYS:
+		action("socket_"+g.catalog.modules.keys()[PRACTICE_KEYS.find(k)])
+		return
 	match k:
+		KEY_C: action("colour")
 		KEY_M: action("mute")
 		KEY_G, KEY_F11: action("screen")
 		KEY_F3: action("fps")
@@ -368,15 +472,17 @@ func key_press(k: Key) -> void:
 		KEY_BRACKETRIGHT: action("later")
 		KEY_P,KEY_ESCAPE:
 			if g.state in ["play","paused"]: action("pause")
-			elif g.state in ["guide","win","lost","soundcheck","rush_menu"]: action("home")
+			elif g.state in ["guide","win","lost","soundcheck","rush_menu","playtests"]: action("home")
 		KEY_R:
 			if g.rush and g.state in ["play","paused","lost","win"]: action("retry")
+			elif g.loop_test_beats and g.state in ["play","paused","lost","win"]: action("again")
 		KEY_LEFT,KEY_RIGHT:
 			if g.state=="soundcheck":
 				preview_track(1+posmod(g.level-1+(1 if k==KEY_RIGHT else -1),Sim.GENRES.size()))
 		KEY_ENTER,KEY_KP_ENTER:
 			match g.state:
 				"home": action("start")
+				"playtests": action("loop4")
 				"rush_menu": action("rush")
 				"guide": action("start")
 				"win","lost": action("again")
@@ -385,6 +491,9 @@ func key_press(k: Key) -> void:
 			if g.state=="soundcheck": preview_track(k-KEY_1+1)
 			elif g.state=="rush_menu": action("boss%d"%(k-KEY_1+1))
 			elif g.state in ["draft","module"]: action("pick%d"%(k-KEY_1))
+			elif g.state=="play": g.select_chamber(k-KEY_1)
+			elif g.state=="playtests" or (g.loop_test_beats and g.state in ["paused","lost","win"]):
+				if k in [KEY_2,KEY_4]: action("loop%d"%(k-KEY_1+1))
 		KEY_0: action("pass_module")
 		KEY_SPACE: g.dash(dash_target())
 		KEY_F:
@@ -394,7 +503,9 @@ func key_press(k: Key) -> void:
 				if d<best and m.hp>0:
 					g.aim=m.pos
 					best=d
-			if best<INF: g.fire()
+			if best<INF:
+				pointer_aim=false
+				g.fire()
 
 func hovered() -> String:
 	for b in buttons:
@@ -402,20 +513,30 @@ func hovered() -> String:
 	return ""
 
 func _input(e: InputEvent) -> void:
-	if benchmark or screen_dir!="": return
+	if benchmark or screen_dir!="" or game.state=="lab": return
 	# Clicks and F fire immediately, potentially before the next physics tick.
 	if game.state=="play": game.focused=Input.is_key_pressed(KEY_SHIFT)
 	if e is InputEventKey and e.pressed and not e.echo and not e.ctrl_pressed and not e.alt_pressed:
 		key_press(e.keycode)
 	elif e is InputEventMouse:
+		var previous:=pointer
 		pointer=e.position*.5
-		if game.state=="play": game.aim=pointer-OFFSET
+		if game.state=="play":
+			pointer_aim=true
+			if panning and e is InputEventMouseMotion: update_view(0.,pointer-previous)
+			game.aim=cursor_target()
 		if e is InputEventMouseButton:
+			if e.button_index==MOUSE_BUTTON_MIDDLE:
+				panning=e.pressed and game.state=="play" and game.world_size!=Sim.SIZE and Rect2(OFFSET,Sim.SIZE).has_point(pointer)
+				return
 			if not e.pressed:
 				if e.button_index==MOUSE_BUTTON_LEFT: game.held=false
 				return
-			if e.button_index==MOUSE_BUTTON_LEFT and hovered()!="":
-				action(hovered())
+			var button:=hovered()
+			if e.button_index==MOUSE_BUTTON_LEFT and button!="":
+				# A double-click is one selection, not equip followed by unequip.
+				if e.double_click and button.begins_with("socket_"): return
+				action(button)
 				return
 			if game.state!="play": return
 			match e.button_index:
@@ -429,10 +550,11 @@ func _input(e: InputEvent) -> void:
 			action(hovered())
 		elif game.state=="play":
 			if e.pressed:
+				pointer_aim=true
 				touch_at=pointer
 				finger=e.index
 				hold_time=now
-				game.aim=pointer-OFFSET
+				game.aim=cursor_target()
 			elif finger==e.index:
 				if not game.held:
 					if touch_at.distance_to(pointer)<18: game.fire()
@@ -443,7 +565,7 @@ func _input(e: InputEvent) -> void:
 				game.held=false
 	elif e is InputEventScreenDrag and finger==e.index:
 		pointer=e.position*.5
-		game.aim=pointer-OFFSET
+		game.aim=cursor_target()
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:
@@ -467,7 +589,7 @@ func _physics_process(_delta: float) -> void:
 		score.follow(g,muted)
 		if g.state=="play":
 			reset_effects()
-			g.aim=pointer-OFFSET
+			reset_view()
 		consume()
 		if g.state=="play" and not get_window().has_focus(): action("pause")
 		return
@@ -498,12 +620,18 @@ func _process(dt: float) -> void:
 		alpha=Engine.get_physics_interpolation_fraction() if screen_dir=="" else 1.
 		for i in range(fx.size()-1,-1,-1):
 			if now-fx[i].start>fx[i].ttl: fx.remove_at(i)
-	rig.visible=game.state not in ["home","guide","rush_menu"]
-	cylinder.visible=not rig.visible
+	if game.state=="play": update_view(dt)
+	rig.visible=game.state in ["play","burst","soundcheck","paused"]
+	portrait.visible=game.state=="intro"
+	if portrait.visible: rig.tune_rotor(game,0. if rig.simple else game.song_seconds,true)
+	cylinder.visible=game.state=="home"
 	if cylinder.visible: cylinder.update_face(now,dt,pointer,rig.simple)
 	rig.sparks.visible=game.state in ["play","burst"]
 	if rig.visible:
-		rig.illuminate(game,now,alpha,OFFSET+(Vector2.ZERO if rig.simple else last_shake))
+		rig.illuminate(game,now,alpha,world_origin())
+	sync_output()
+	update_glow(game.state in ["play","burst"],get_window().get_output_max_linear_value())
+	update_phosphor()
 	var wanted:=Input.MOUSE_MODE_HIDDEN if game.state=="play" and hovered()=="" else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode!=wanted: Input.mouse_mode=wanted
 	queue_redraw()
@@ -589,16 +717,17 @@ func capture_screens() -> void:
 	game.orbs.clear()
 	game.pos=Vector2(255,231)
 	game.old=game.pos
-	game.aim=Vector2(700,231)
+	game.aim=Vector2(530,231)
 	game.level=Sim.TRANCE
-	game.modules.assign(["fork","vinyl","rail"])
+	game.modules.assign(["vinyl","fork","rail"])
+	game.select_chamber(0)
 	game.recoil=0.
 	game.dash_left=0.
 	for pair in [[389,273],[534,300],[588,163],[507,119],[356,131]]:
 		game.spawn(Vector2(pair[0],pair[1]),"bug")
 	game.fire()
 	consume()
-	for i in 9:
+	for i in 60:
 		game.tick()
 		consume()
 		now+=Sim.DT
@@ -716,6 +845,9 @@ func capture_screens() -> void:
 			game.modules.assign(["fork","vinyl","rail"])
 			game.state="paused"
 		else: game.state=screen
+		await capture_moment(screen)
+	for screen in ["lost","win"]:
+		game.state=screen
 		await capture_moment(screen)
 	preview_track(Sim.CHIP)
 	for i in 90: game.tick()

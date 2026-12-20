@@ -13,11 +13,12 @@ config_version=5
 config/name="Sixtrack"
 config/version="0.6.0"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.8", "GL Compatibility")
+config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://art/icon.svg"
 
 [display]
 
+display_server/driver.linuxbsd="wayland"
 window/size/viewport_width=1680
 window/size/viewport_height=1050
 window/size/window_width_override=1280
@@ -33,5 +34,6 @@ common/physics_jitter_fix=0.0
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.02, 0.025, 0.03, 1)
+renderer/rendering_method="mobile"
+renderer/rendering_method.web="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.051, 0.024, 0.11, 1)

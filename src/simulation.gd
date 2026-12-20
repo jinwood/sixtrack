@@ -3,7 +3,8 @@ const Encounter = preload("res://src/encounter.gd")
 ## Pure fixed-step combat. The renderer only reads snapshots and drains events.
 const HZ := 120
 const DT := 1.0 / HZ
-const SIZE := Vector2(800,425)
+const SIZE := Vector2(800,425) # Visible playfield and boss arena.
+const OPEN_SIZE := SIZE * 2.
 const CENTER := SIZE * 0.5
 const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","REDLINE"]
 enum { SYNTH=1, TRANCE, CHIP, METAL, DUBSTEP, ORCHESTRA }
@@ -20,21 +21,27 @@ const STANDARD_ROUTES := [[0,1,2,3,BOSS],[0,1,2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2
 const QUICK_ROUTES := [[1,3,BOSS],[1,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS]]
 const MAX_ROUNDS := 6
 const STATS := {"bug":[12,1,36],"dart":[9,1,83],"tank":[18,3,31],"gun":[14,2,35],
-	"flanker":[13,2,110],"shield":[16,3,38],"amp":[14,2,46],"boss":[41,56,0]}
+	"flanker":[13,2,110],"shield":[16,3,38],"amp":[14,2,46],"shifter":[17,4,48],"boss":[41,56,0]}
 const DEBUT := {TRANCE:"flanker",CHIP:"shield",METAL:"amp"}
 const SHIELD_DEPTH := 34.
 const SHIELD_SPAN := 56.
 const BOOST_RANGE := 155.
 const PRISM_HIT_TIME := .2
 const HURT_TIME := 1.14
-const HEALTH := {"bug":[1,1,2,2,2,3],"dart":[1,1,1,1,2,2],"tank":[3,3,4,4,5,6],"gun":[2,2,2,3,3,4]}
+const HEALTH := {"bug":[1,1,1,1,1,2],"dart":[1,1,1,1,2,2],"tank":[3,3,4,4,5,6],"gun":[2,2,2,3,3,4]}
 const QUARTER := 60
 const STEP := 15
+const LOOP_TESTS := {"loop2":2,"loop4":4}
 const ARRIVAL_TICKS := QUARTER/2
 const SPAWN_CLEARANCE := 168.
 const SPAWN_MARGIN := Vector2(38,38)
 const BEAT_WINDOW := 0.085
+const OFFBEAT_WINDOW := 0.060
+const OFFBEAT_WIDTH := 6.
 const RUN_SPEED := 210.
+const SNAP_SPEED := 1.25
+const SNAP_TICKS := QUARTER/2
+const BREAKBEAT_RADIUS := 30.
 const ACCELERATION := 2640.
 const DRAG := 1440.
 const COUNTER_BRAKE := 3840.
@@ -43,6 +50,8 @@ const TURN_RATE := TAU*2.5
 const MAX_SPEED := 540.
 const EDGE := Vector2(17,17)
 const BAR := 4*QUARTER
+const SEVEN := 7*QUARTER/2
+const FIVE := 5*QUARTER/2
 const GUN_PERIOD := 5*QUARTER
 const WARNING_TICKS := 2*QUARTER
 # Ticks within a bar, matching the accents in tools/score.py. Blue Note's
@@ -54,8 +63,8 @@ const SET_CLEAR_TICKS := 2*QUARTER
 const PICK_DELAY := QUARTER
 const BEAT_START := 7*BAR
 # XP per set, in route order. Bosses use health instead.
-const STANDARD_XP := [[10,22,28,32],[30,32,34,36],[100,101],[118,119],[138,139],[158,159]]
-const QUICK_XP := [[6,20],[96,97],[116,117],[136,137],[156,157],[176,177]]
+const STANDARD_XP := [[8,28,36,46],[30,32,34,36],[100,101],[118,119],[138,139],[158,159]]
+const QUICK_XP := [[6,24],[96,97],[116,117],[136,137],[156,157],[176,177]]
 const ORB_LIFETIME := 3*BAR
 const PICKUP_RADIUS := 36.
 const DASH_SPEED := 1020.
@@ -68,7 +77,10 @@ const SIDE_ANGLE := .45
 const MINT := Color("60ffb1")
 # Sixteenths between arrivals at each pressure tier for 0–10s, 10–20s and beyond.
 const SPACING := [[13,11,8],[10,8,6],[8,6,5],[6,5,3]]
-const OPENING_SPACING := [[18,16,11],[14,13,10],[13,10,8],[16,14,11]]
+const SYNTH_SPACING := [[16,12,10],[14,10,8],[9,7,6],[7,6,5]]
+const QUICK_REDLINE_SPACING := [5,4,3]
+const SYNTH_SPEED := [.85,.9,.95,1.]
+const ODD_SPACING := [13,10,8]
 const CROWD_LIMIT := [[4,5,6],[6,9,11],[8,11,15],[11,17,24]]
 const ICE := Color("58efff")
 const ACID := Color("dcff43")
@@ -80,8 +92,8 @@ class XPOrb:
 	var pos: Vector2
 	var expires_at: int
 	var lifetime: int
-	func _init(at: Vector2, frame: int, duration:=ORB_LIFETIME) -> void:
-		pos=at.clamp(Vector2(14,14),SIZE-Vector2(14,14))
+	func _init(at: Vector2, frame: int, duration:=ORB_LIFETIME, bounds:=SIZE) -> void:
+		pos=at.clamp(Vector2(14,14),bounds-Vector2(14,14))
 		lifetime=duration
 		expires_at=frame+lifetime
 
@@ -91,7 +103,7 @@ class Actor:
 	var vel := Vector2.ZERO
 	var kind: String
 	var radius: float
-	var hp: int
+	var hp: float
 	var speed: float
 	var flash := 0.0
 	var tag := -1
@@ -116,25 +128,32 @@ class Trail:
 	var pattern: Pulse
 	var axis: Vector2
 	var active: Pulse.Strike
+	var orbit: Pulse.Orbit
+	var last_strike:=-HZ
 	var synced: bool
+	var offbeat:=false
 	var radius := BASE_RADIUS
 	var flash := 0.0
-	func _init(start: Vector2, direction: Vector2, index: int, pulse: int, modules: Array=[], boost:=false, focus:=false) -> void:
+	func _init(start: Vector2, direction: Vector2, index: int, pulse: int, modules: Array=[], boost:=false, focus:=false, bounds:=SIZE) -> void:
 		origin=start
 		slot=index
 		beat=pulse
 		pattern=Pulse.new(modules,focus)
 		axis=direction.normalized()
 		synced=boost
+		if pattern.groove>0.:
+			orbit=pattern.create_orbit(start,direction,bounds,HZ)
+			return
 		for angle in pattern.angles:
 			var v:=axis.rotated(angle)
 			var length:=pattern.reach
 			if absf(v.x) > 0.00001:
-				length = minf(length,((795.0 if v.x>0 else 5.0)-start.x)/v.x)
+				length = minf(length,((bounds.x-5. if v.x>0 else 5.0)-start.x)/v.x)
 			if absf(v.y) > 0.00001:
-				length = minf(length,((420.0 if v.y>0 else 5.0)-start.y)/v.y)
+				length = minf(length,((bounds.y-5. if v.y>0 else 5.0)-start.y)/v.y)
 			ends.append(start+v*length)
 	func nearest(point: Vector2) -> Vector2:
+		if orbit: return orbit.nearest(point)
 		var best := origin
 		for tip in ends:
 			var a := Geometry2D.get_closest_point_to_segment(point,origin,tip)
@@ -153,6 +172,7 @@ var trails: Array[Trail] = []
 var orbs: Array[XPOrb] = []
 var xp := 0
 var last_pickup := -HZ
+var last_xp_tap := -HZ
 var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
@@ -164,6 +184,24 @@ var god_mode := false
 var test_run := false
 var state := "home"
 var classic := false
+var loop_test_beats := 0 # Zero outside the paired Quick Start playtests.
+var combat_ticks := 0
+var empty_rack_ticks := 0
+var odd_time := false
+var shifter: Actor
+var bar_start := 0
+var bar_length := BAR
+var bar_number := 0
+var downbeat_flash := -HZ
+var downbeat_text := "DOWNBEAT"
+var movement_beat := -1
+var steer_dir := Vector2.ZERO
+var turn_from := Vector2.ZERO
+var turn_at := 0
+var snap_until := 0
+var breakbeat := false
+var open_stage := true
+var world_size := SIZE
 var rush := false
 var practice := false
 var checkpoint: Dictionary={}
@@ -175,13 +213,16 @@ var kills := 0
 var loops := 0
 var reclaims := 0
 var perfects := 0
+var offbeats := 0
 var attempts := 0
 var streak := 0
 var chain := 0.0
 var hp := 5
 var max_hp := 5
 var capacity := 1
+# A single weapon is shared by every pitch, including rounds unlocked later.
 var modules: Array[String]=[]
+var chamber_cursor:=0
 var frame := 0
 var song_offset := 0
 var song_frame: int:
@@ -217,6 +258,7 @@ var warning := -1.0
 var spawn_in := 0.0
 var serial := 0
 var last_perfect := -1
+var last_offbeat := -1
 var finale := 0.0
 var offset_ms := 0
 
@@ -240,6 +282,7 @@ func room_index() -> int:
 	return route()[wave]
 
 func xp_goal() -> int:
+	if odd_time: return 30
 	return (QUICK_XP if classic else STANDARD_XP)[level-1][wave]
 
 func set_reward() -> String:
@@ -259,10 +302,15 @@ func headliner() -> String:
 	return HEADLINERS[level-1]
 
 func boss_health() -> int:
+	# Standard reaches the first guard with only three plain chambers.
+	if level==SYNTH and not classic and not rush: return 48
 	return STATS.boss[1]+12*(level-1)
 
 func raging() -> bool:
 	return boss!=null and boss.hp*2<boss_health()
+
+func core_guarded() -> bool:
+	return boss!=null and level==SYNTH and encounter.full_damage_left<=0.
 
 func set_title(room: int) -> String:
 	if room==BOSS: return headliner()
@@ -275,6 +323,7 @@ func set_title(room: int) -> String:
 	return ROOMS[room]
 
 func room_name() -> String:
+	if odd_time: return "ODD TIME"
 	return set_title(room_index())
 
 func stage_label() -> String:
@@ -283,24 +332,98 @@ func stage_label() -> String:
 func completion_title() -> String:
 	return "TRACK COMPLETE" if boss else "SET COMPLETE"
 
+func has_module_reward() -> bool:
+	return level in MODULE_STOPS and modules.size()<Pulse.LIMIT
+
+func chamber_modules(_slot: int) -> Array:
+	return modules
+
+func next_slot() -> int:
+	if trails.size()>=capacity: return -1
+	var used:=0
+	for trail in trails: used|=1<<trail.slot
+	for i in capacity:
+		var slot:=(chamber_cursor+i)%capacity
+		if not (used & (1<<slot)): return slot
+	return -1
+
+func select_chamber(slot: int) -> void:
+	if state!="play" or slot<0 or slot>=capacity: return
+	for trail in trails:
+		if trail.slot==slot: return
+	chamber_cursor=slot
+
 func next_name() -> String:
 	if state=="module": return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
 	if rush and not relic: return "RELIC CHOICE"
-	if state=="draft" and relic and level in MODULE_STOPS: return "PULSE MODULE"
+	if state=="draft" and relic and has_module_reward(): return "PULSE MODULE"
 	if relic: return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
 	return set_title(route()[wave+1])
 
 func timed() -> bool:
-	return classic or level>1 or wave>0 or frame>=BEAT_START
+	return odd_time or classic or level>1 or wave>0 or frame>=BEAT_START
 
+func next_bar_length() -> int:
+	if not odd_time: return BAR
+	return FIVE if shifter and shifter.hp>0 else SEVEN
+
+func bar_tick() -> int:
+	return song_frame-bar_start if odd_time else song_frame%BAR
+
+# Odd bars group eighths as 2+2+3 or 2+3. Stretch only the final kick.
+func kick_start() -> int:
+	var phase:=bar_tick()
+	return song_frame-phase+mini(phase/QUARTER,bar_length/QUARTER-1)*QUARTER
+
+func next_kick(at: int) -> int:
+	var end:=song_frame-bar_tick()+bar_length
+	if at<end and end-at<2*QUARTER: return end
+	return at+QUARTER
+
+func kick_phase(fraction:=0.) -> float:
+	var at:=kick_start()
+	return (song_frame-at+fraction)/(next_kick(at)-at)
+
+# Use absolute song ticks as beat IDs so early inputs agree across bar changes.
 func nearest_beat() -> int:
-	return roundi((song_seconds-offset_ms*.001)*2)
+	var at:=kick_start()
+	var following:=next_kick(at)
+	return at if song_frame-offset_ms*.001*HZ<(at+following)*.5 else following
 
 func beat_time(beat: int) -> float:
-	return beat*.5+offset_ms*.001
+	return float(beat)/HZ+offset_ms*.001
+
+func on_downbeat() -> bool:
+	var beat:=nearest_beat()
+	var start:=song_frame-bar_tick()
+	return (beat==start or beat==start+bar_length) and absf(song_seconds-beat_time(beat))<=BEAT_WINDOW
+
+# Share one movement bonus across both sides of the bar line.
+func claim_movement_beat() -> bool:
+	if not on_downbeat(): return false
+	var beat:=nearest_beat()
+	if beat==movement_beat: return false
+	movement_beat=beat
+	return true
+
+func mark_downbeat() -> void:
+	if not on_downbeat(): return
+	# A shot or reclaim on the same kick keeps the Breakbeat label.
+	if downbeat_text=="BREAKBEAT" and frame-downbeat_flash<=2*BEAT_WINDOW*HZ: return
+	downbeat_flash=frame
+	downbeat_text="DOWNBEAT"
 
 func on_beat(beat: int) -> bool:
 	return timed() and absf(song_seconds-beat_time(beat))<=BEAT_WINDOW
+
+# Return the absolute eighth note so both sides of a calibrated click
+# place the same loop. Odd Time also has two eighths between its last kicks.
+func offbeat_tick() -> int:
+	if not timed(): return -1
+	var eighth:=QUARTER/2
+	var at:=roundi((song_frame-offset_ms*.001*HZ)/eighth)*eighth
+	if at<=0 or at==nearest_beat() or at==last_offbeat: return -1
+	return at if absf(song_seconds-beat_time(at))<=OFFBEAT_WINDOW else -1
 
 func charged() -> bool:
 	return song_seconds<charged_until
@@ -320,8 +443,12 @@ func pickup_radius() -> float:
 func charge_beats() -> int:
 	return 2 if "battery" in build else 1
 
+func base_loop_steps() -> int:
+	return loop_test_beats*QUARTER/STEP if loop_test_beats else BAR/STEP
+
 func period() -> int:
-	return 8 if "double" in build else 16
+	var steps:=base_loop_steps()
+	return steps/2 if "double" in build else steps
 
 func toggle_god_mode() -> void:
 	god_mode=not god_mode
@@ -331,20 +458,25 @@ func toggle_god_mode() -> void:
 func reset_run(opening: String, seed_value: int) -> void:
 	rush=opening in ["rush","practice"]
 	practice=opening=="practice"
-	test_run=god_mode or rush
+	odd_time=opening=="odd"
+	loop_test_beats=LOOP_TESTS.get(opening,0)
+	combat_ticks=0
+	empty_rack_ticks=0
+	test_run=god_mode or rush or odd_time or loop_test_beats>0
 	checkpoint.clear()
 	rng.seed=seed_value
 	heal_rng.seed=seed_value ^ 0x51A7
-	classic=opening=="classic"
+	classic=opening=="classic" or loop_test_beats>0
 	score=0
 	kills=0
 	loops=0
 	reclaims=0
 	perfects=0
+	offbeats=0
 	attempts=0
 	level=1
 	wave=0
-	capacity=MAX_ROUNDS if classic else 1
+	capacity=MAX_ROUNDS if classic or odd_time else 1
 	modules.clear()
 	max_hp=5
 	hp=5
@@ -357,23 +489,22 @@ func start(opening: String, seed_value: int) -> void:
 func start_rush(track: int, loadout: Array, rounds: int, seed_value: int) -> void:
 	reset_run("practice" if track else "rush",seed_value)
 	level=maxi(1,track)
-	if practice:
-		for key in loadout:
-			if modules.size()==Pulse.LIMIT: break
-			if key in catalog.modules and key not in modules: modules.append(key)
 	capacity=rounds if practice else 3
+	for key in loadout:
+		if modules.size()==Pulse.LIMIT: break
+		if key in catalog.modules and key not in modules: modules.append(key)
 	enter_boss()
 
 func enter_boss() -> void:
 	wave=set_count()
 	hp=max_hp
 	checkpoint={"score":score,"kills":kills,"loops":loops,"reclaims":reclaims,
-		"attempts":attempts,"perfects":perfects,"seed":rng.state,"heal_seed":heal_rng.state}
+		"attempts":attempts,"perfects":perfects,"offbeats":offbeats,"seed":rng.state,"heal_seed":heal_rng.state}
 	start_room()
 
 func retry_boss() -> void:
 	if not rush or state not in ["play","paused","lost","win"]: return
-	for key in ["score","kills","loops","reclaims","attempts","perfects"]:
+	for key in ["score","kills","loops","reclaims","attempts","perfects","offbeats"]:
 		set(key,checkpoint[key])
 	rng.state=checkpoint.seed
 	heal_rng.state=checkpoint.heal_seed
@@ -381,6 +512,16 @@ func retry_boss() -> void:
 
 func start_room(continue_song:=false) -> void:
 	encounter=Encounter.new()
+	shifter=null
+	bar_start=0
+	bar_number=0
+	bar_length=next_bar_length()
+	downbeat_flash=-HZ
+	movement_beat=-1
+	steer_dir=Vector2.ZERO
+	turn_from=Vector2.ZERO
+	snap_until=0
+	breakbeat=false
 	shield=null
 	amplifier=null
 	state="play"
@@ -398,6 +539,8 @@ func start_room(continue_song:=false) -> void:
 	streak=0
 	chain=0
 	last_perfect=-1
+	last_offbeat=-1
+	chamber_cursor=0
 	spawn_in=1.
 	shake=0
 	hurt=0
@@ -418,24 +561,33 @@ func start_room(continue_song:=false) -> void:
 	orbs.clear()
 	xp=0
 	last_pickup=-HZ
+	last_xp_tap=-HZ
 	mobs.clear()
 	incoming.clear()
 	bullets.clear()
 	boss=null
-	pos=Vector2(397,268)
+	world_size=OPEN_SIZE if open_stage and room_index()!=BOSS else SIZE
+	var offset:=(world_size-SIZE)*.5
+	pos=world_size*.5 if open_stage else Vector2(397,268)
 	if room_index()==BOSS:
-		pos.y=340
+		pos=Vector2(397,340)
 		boss=spawn(Vector2(400,119),"boss")
 		boss.hp=boss_health()
 		enemy_sound(boss,true)
 		spawn_in=2.9 if classic else 4.5
-	elif level==1 and wave==0 and classic:
-		trails.append(Trail.new(Vector2(117,307),Vector2(1,-.37),0,2,modules))
-		trails.append(Trail.new(Vector2(295,77),Vector2(.97,1),1,10,modules))
+	elif odd_time:
+		announce("shifter")
+		for i in 3: announce("bug")
+	elif level==SYNTH and wave==0 and classic:
+		# In both playtests the player places all six notes from scratch.
+		if not loop_test_beats:
+			trails.append(Trail.new(offset+Vector2(117,307),Vector2(1,-.37),0,2,chamber_modules(0),false,false,world_size))
+			trails.append(Trail.new(offset+Vector2(295,77),Vector2(.97,1),1,6,chamber_modules(1),false,false,world_size))
 		for i in 6: announce("bug")
-	elif level==1 and wave==0:
-		spawn_in=2.
-		announce("bug")
+	elif level==SYNTH:
+		if not classic: spawn_in=2. if wave==0 else 1.5
+		var opening:=8 if classic else 1+2*wave
+		for i in opening: spawn_random()
 	elif wave==0 and level in DEBUT:
 		announce(DEBUT[level])
 		spawn_in=2.
@@ -448,6 +600,7 @@ func start_room(continue_song:=false) -> void:
 	if "slow" in build and continue_song: sound("slow")
 
 func pressure() -> int:
+	if odd_time: return 2
 	return mini(3,room_index()+level-1)
 
 func spawn(at: Vector2, kind: String) -> Actor:
@@ -455,19 +608,23 @@ func spawn(at: Vector2, kind: String) -> Actor:
 	activate(m)
 	return m
 
+func enemy_health(kind: String) -> int:
+	return HEALTH[kind][level-1] if kind in HEALTH else STATS[kind][1]
+
 func activate(m: Actor) -> void:
 	var kind:=m.kind
-	if kind in HEALTH: m.hp=HEALTH[kind][level-1]
+	m.hp=enemy_health(kind)
 	if kind=="bug": m.speed+=pressure()*7
 	if kind=="dart": m.speed+=pressure()*6
 	if not classic and room_index()!=BOSS:
-		if level==SYNTH: m.speed*=.8
+		if level==SYNTH: m.speed*=.8 if odd_time else SYNTH_SPEED[wave]
 		elif level==TRANCE: m.speed*=.9
 	if kind=="gun": m.fire_at=gun_entry()
 	if kind=="shield":
 		shield=m
 		m.facing=m.pos.direction_to(pos)
 	if kind=="amp": amplifier=m
+	if kind=="shifter": shifter=m
 	mobs.append(m)
 
 func gun_entry() -> int:
@@ -483,13 +640,23 @@ func gun_entry() -> int:
 func enemy_sound(m: Actor, arrival:=false) -> void:
 	events.append({"voice":m.kind,"pos":m.pos,"arrival":arrival})
 
+# Only look ahead when steering into motion. Recoil alone should never
+# steer the view or change which side of the ship gets reinforcements.
+func travel_direction() -> Vector2:
+	var motion:=dash_dir*DASH_SPEED if dash_left>0. else velocity
+	return moving*clampf(motion.dot(moving)/RUN_SPEED,0.,1.)
+
 func spawn_point() -> Vector2:
 	# Avoid the ship and its projected course. Recheck at landing in case it turns.
 	var ahead:=pos+velocity*ARRIVAL_TICKS*DT+dash_dir*dash_left
+	# Keep the same local pressure even when the player is near a wall.
+	# Spawn independently of camera pan and render frame rate.
+	var bias:=travel_direction()*Vector2(86,46) if world_size!=SIZE else Vector2.ZERO
+	var corner:=(pos+bias-CENTER).clamp(Vector2.ZERO,world_size-SIZE)
 	var best:=Vector2.ZERO
 	var space:=-INF
 	for i in 32:
-		var at:=Vector2(rng.randf_range(SPAWN_MARGIN.x,SIZE.x-SPAWN_MARGIN.x),
+		var at:=corner+Vector2(rng.randf_range(SPAWN_MARGIN.x,SIZE.x-SPAWN_MARGIN.x),
 			rng.randf_range(SPAWN_MARGIN.y,SIZE.y-SPAWN_MARGIN.y))
 		if at.distance_to(pos)<SPAWN_CLEARANCE or at.distance_to(ahead)<SPAWN_CLEARANCE: continue
 		var gap:=INF
@@ -502,8 +669,8 @@ func spawn_point() -> Vector2:
 			space=gap
 	if space>-INF: return best
 	# Even if every sample was inside the exclusion circle, the far corner is safe.
-	return Vector2(SPAWN_MARGIN.x if pos.x>CENTER.x else SIZE.x-SPAWN_MARGIN.x,
-		SPAWN_MARGIN.y if pos.y>CENTER.y else SIZE.y-SPAWN_MARGIN.y)
+	return corner+Vector2(SPAWN_MARGIN.x if pos.x>corner.x+CENTER.x else SIZE.x-SPAWN_MARGIN.x,
+		SPAWN_MARGIN.y if pos.y>corner.y+CENTER.y else SIZE.y-SPAWN_MARGIN.y)
 
 func announce(kind: String) -> void:
 	var m:=Actor.new(spawn_point(),kind,STATS[kind])
@@ -528,10 +695,28 @@ func spawn_random() -> void:
 	serial+=1
 	var kind:="bug"
 	var tier:=pressure()
-	var advanced:=classic or tier>=2
-	if tier>0 and serial%6==0 and (advanced or seconds>=22.): kind="gun"
-	elif tier>0 and serial%5==0 and (advanced or seconds>=6.): kind="tank"
-	elif serial%4==0 and (advanced or seconds>=(10. if tier==1 else 30.)): kind="dart"
+	var darts:=true
+	var tanks:=true
+	var guns:=true
+	if not classic and tier<2:
+		if level==SYNTH:
+			# Count arrivals so a fast clear still introduces each threat.
+			darts=wave>0 or serial>=8
+			tanks=wave>0
+			guns=wave>0 and serial>=12
+		else: # Trance still introduces its flanker first.
+			darts=seconds>=10.
+			tanks=seconds>=6.
+			guns=seconds>=22.
+	if odd_time and serial%6==0:
+		# Replace the gunner slot. Give the player a return to 7/8 after a kill.
+		if bar_length==SEVEN and next_bar_length()==SEVEN:
+			kind="shifter"
+			for other in incoming:
+				if other.kind=="shifter": kind="bug"
+	elif guns and serial%6==0: kind="gun"
+	elif tanks and serial%5==0: kind="tank"
+	elif darts and serial%4==0: kind="dart"
 	if not boss and level>=TRANCE and kind=="bug":
 		# Substitute for a bug, leaving the crowd and XP budget intact.
 		var slot:=serial%24
@@ -546,6 +731,7 @@ func spawn_random() -> void:
 
 # Audition a complete mix without advancing combat or drawing from the run RNG.
 func soundcheck(track: int) -> void:
+	odd_time=false
 	level=track
 	wave=set_count()
 	start_room()
@@ -559,7 +745,7 @@ func soundcheck(track: int) -> void:
 	for kind in ["bug","dart","tank","bug","dart","gun"]: spawn(CENTER,kind)
 	arrangement=4
 
-func update_mix(initial:=false) -> void:
+func update_mix(initial:=false, downbeat:=false) -> void:
 	var alive:=incoming.size()
 	for m in mobs:
 		if m.hp>0: alive+=1
@@ -574,17 +760,34 @@ func update_mix(initial:=false) -> void:
 	# A short clear should leave the groove intact until reinforcements arrive.
 	if target>arrangement: louder_beats+=1
 	if target<arrangement: quieter_beats+=1
-	if step%16==0:
-		if louder_beats>=3: arrangement+=1
-		elif quieter_beats==4: arrangement-=1
+	if downbeat:
+		var kicks:=bar_length/QUARTER
+		if louder_beats>=maxi(2,kicks-1): arrangement+=1
+		elif quieter_beats==kicks: arrangement-=1
 		louder_beats=0
 		quieter_beats=0
 	# The boss entrance and rage cue don't have to wait for a new bar.
 	arrangement=maxi(arrangement,minimum)
 
 func music_step() -> void:
-	if step%4==0 and state!="soundcheck": update_mix()
-	synth_step(step,arrangement)
+	if not odd_time:
+		if step%4==0 and state!="soundcheck": update_mix(false,step%16==0)
+		synth_step(step,arrangement)
+		return
+	# Count the downbeat vote against the outgoing bar, then latch the
+	# shifter's decision. Keep step absolute for fixed-length weapon loops.
+	if bar_tick()==bar_length:
+		if state=="play": update_mix(false,true)
+		bar_start=song_frame
+		bar_number+=1
+		bar_length=next_bar_length()
+	elif state=="play" and (step==0 or song_frame==kick_start()):
+		update_mix()
+	var subdivision:=bar_tick()/STEP
+	if subdivision==0: sound("one")
+	# Use the synth's pickup instead of an extra kick in the long group.
+	if subdivision>=bar_length/STEP-2: subdivision+=16-bar_length/STEP
+	synth_step(bar_number*16+subdivision,arrangement if state=="play" else 2)
 
 func synth_step(index: int, density: int) -> void:
 	var subdivision:=index%16
@@ -604,18 +807,30 @@ func pace_room() -> void:
 	# Keep reinforcements and their arrival chimes on the song's sixteenths.
 	if spawn_in>0.00001 or song_frame%STEP!=0: return
 	var limit:=44
+	var batch:=1
 	if boss:
 		spawn_in=2. if classic else 2.5
-	elif classic:
+	elif classic and (level!=SYNTH or wave==0):
 		# Even at peak density, leave one sixteenth between landing and the next cue.
 		spawn_in=maxf((ARRIVAL_TICKS+STEP)*DT,.84-.14*wave-seconds*.016)
 	else:
-		var section:=mini(2,int(frame/(10*HZ)))
 		var tier:=pressure()
+		var section:=mini(2,frame/(10*HZ))
+		var spacing: Array=SPACING[tier]
+		if odd_time:
+			spacing=ODD_SPACING
+		elif level==SYNTH:
+			# Fast clears can advance the ramp at each third of the XP bar.
+			section=maxi(section,3*xp/xp_goal())
+			spacing=QUICK_REDLINE_SPACING if classic else SYNTH_SPACING[tier]
+			# In Intake and Override the third and fourth arrivals come together.
+			if tier<2 and serial%4==2: batch=2
 		limit=CROWD_LIMIT[tier][section]
-		spawn_in=(OPENING_SPACING if level==SYNTH else SPACING)[tier][section]*STEP*DT
+		spawn_in=spacing[section]*STEP*DT
 	# A full room drops its next arrival. Never bank a backlog of enemies.
-	if mobs.size()+incoming.size()<limit: spawn_random()
+	for i in batch:
+		if mobs.size()+incoming.size()>=limit: break
+		spawn_random()
 
 func collect_xp() -> void:
 	var radius:=pickup_radius()
@@ -629,8 +844,9 @@ func collect_xp() -> void:
 		if orb.pos.distance_squared_to(nearest)>radius*radius: continue
 		orbs.remove_at(i)
 		xp+=1
-		# Treat a sweep through several orbs as one tap.
-		if frame-last_pickup>=QUARTER/2:
+		# Group a sweep without extending the cooldown on silent pickups.
+		if frame-last_xp_tap>=QUARTER/2:
+			last_xp_tap=frame
 			sound("xp")
 			for key in ["pickup","sustain"]:
 				if key in build: sound(key)
@@ -693,6 +909,7 @@ func choose(index: int) -> void:
 	if pick_delay>0 or index<0 or index>=choice_count(): return
 	var key:=offers[index]
 	if state=="module":
+		if modules.size()>=Pulse.LIMIT or key in modules: return
 		modules.append(key)
 		next_level()
 		sound("switch0")
@@ -705,13 +922,14 @@ func choose(index: int) -> void:
 		draft(true)
 	elif not relic:
 		advance_room()
-	elif level in MODULE_STOPS:
+	elif has_module_reward():
 		draft_modules()
 	else:
 		next_level()
 
 func next_level() -> void:
 	level+=1
+	hp=max_hp
 	if rush:
 		capacity=mini(MAX_ROUNDS,capacity+1)
 		enter_boss()
@@ -719,36 +937,35 @@ func next_level() -> void:
 	wave=0
 	start_room(true)
 
-func hit(m: Actor, amount: int, echo: bool) -> void:
+func hit(m: Actor, amount: float, echo: bool, impulse:=Vector2.ZERO) -> void:
 	if m.hp<=0 or amount<=0: return
 	m.hp-=amount
 	m.flash=PRISM_HIT_TIME if m==boss and level==TRANCE else .09
 	effect("spark",m.pos,GOLD if m==boss else PINK,4)
 	if m.hp>0: return
-	effect("spark",m.pos,PINK,16)
-	effect("ring",m.pos,PINK,m.radius*2.1)
-	sound("kill")
 	kills+=1
-	if not boss: orbs.append(XPOrb.new(m.pos,frame,ORB_LIFETIME*3/2 if "sustain" in build else ORB_LIFETIME))
+	if not boss: orbs.append(XPOrb.new(m.pos,frame,ORB_LIFETIME*3/2 if "sustain" in build else ORB_LIFETIME,world_size))
 	if echo: loops+=1
 	streak=mini(8,streak+1) if chain>0 else 1
 	chain=1.4
 	var points:=(5000 if m==boss else (150 if echo else 100))*streak
 	score+=points
 	shake=maxf(shake,1.5)
-	effect("mark",m.pos,PINK,m.radius)
+	# Dead actors stop moving and may leave mobs before the renderer drains events.
+	effect("mark",m.pos,PINK,{"actor":m,"impulse":impulse})
 
 func blast(at: Vector2, radius: float, echo: bool) -> void:
-	effect("ring",at,GOLD,radius)
+	effect("blast",at,GOLD,radius)
 	effect("spark",at,GOLD,8)
 	for m in mobs:
-		if m.pos.distance_to(at)<radius+m.radius: hit(m,1,echo)
+		if m.pos.distance_to(at)<radius+m.radius: hit(m,1,echo,at.direction_to(m.pos))
 	for i in range(bullets.size()-1,-1,-1):
 		if bullets[i].pos.distance_to(at)<=radius: bullets.remove_at(i)
 
-func hit_target(m: Actor, damage: int, strike_data: Pulse.Strike) -> void:
+func hit_target(m: Actor, damage: float, strike_data: Pulse.Strike, axis: Vector2) -> void:
 	var echo:=strike_data.echo
-	hit(m,damage,echo)
+	if m==boss and level==SYNTH: damage=encounter.conductor_damage(damage)
+	hit(m,damage,echo,axis)
 	# One roll per enemy across the entire strike, including both Fracture rays.
 	if strike_data.touched.has(m): return
 	strike_data.touched[m]=true
@@ -762,7 +979,7 @@ func hit_target(m: Actor, damage: int, strike_data: Pulse.Strike) -> void:
 			if other!=m and other.hp>0 and m.pos.distance_to(other.pos)<130:
 				sound("arc")
 				effect("chain",m.pos,VIOLET,other.pos)
-				hit(other,1,echo)
+				hit(other,1,echo,m.pos.direction_to(other.pos))
 				break
 
 func shielding() -> bool:
@@ -771,21 +988,30 @@ func shielding() -> bool:
 func boosted(m: Actor) -> bool:
 	return amplifier!=null and amplifier.hp>0 and song_frame%BAR<2*QUARTER and m.kind in HEALTH and m.pos.distance_squared_to(amplifier.pos)<BOOST_RANGE*BOOST_RANGE
 
-func crossfire(l: Trail, a: Vector2, b: Vector2) -> void:
+func crossfire(l: Trail, shot: Pulse.Strike, a: Vector2, b: Vector2) -> void:
 	for other in trails:
-		if other==l or other.slot in l.active.crossings: continue
+		if other==l or other.slot in shot.crossings: continue
+		if other.orbit:
+			var o:=other.orbit
+			if o.elapsed<o.arrival: continue
+			# Test from the outside, including a disc leaving a second groove.
+			var start:=a if a.distance_squared_to(o.center)>b.distance_squared_to(o.center) else b
+			var end:=b if start==a else a
+			var t:=Geometry2D.segment_intersects_circle(start,end,o.center,o.radius)
+			if t>=0.:
+				shot.crossings[other.slot]=true
+				sound("cross")
+				blast(start.lerp(end,t),47,true)
+			continue
 		for end in other.ends:
 			var pt: Variant=Geometry2D.segment_intersects_segment(a,b,other.origin,end)
 			if pt==null or pt==l.origin or pt==other.origin or pt==end: continue
-			l.active.crossings[other.slot]=true
+			shot.crossings[other.slot]=true
 			sound("cross")
 			blast(pt,47,true)
 			break
 
-func sweep(l: Trail, wave: Pulse.Wave, side:=false) -> void:
-	var shot:=l.active
-	var moving:=l.pattern.discs
-	var travel:=wave.distance+Pulse.DISC_SPEED*DT if moving else 1000.
+func sweep(l: Trail, shot: Pulse.Strike, opening: bool, side:=false) -> void:
 	var hits: Dictionary={}
 	var live:=shielding()
 	var front:=shield.pos+shield.facing*SHIELD_DEPTH if live else Vector2.ZERO
@@ -793,125 +1019,141 @@ func sweep(l: Trail, wave: Pulse.Wave, side:=false) -> void:
 	var crossed:=not side and shot.echo and "cross" in build
 	# Resolve all lanes against the same living crowd before paying out damage.
 	for i in l.ends.size():
-		var bit:=1<<i
-		if wave.stopped & bit: continue
-		var end:=l.ends[i]
-		var axis:=l.origin.direction_to(end)
-		var a:=l.origin+axis*wave.distance
-		var b:=l.origin+axis*travel
-		if travel>=l.origin.distance_to(end):
-			b=end
-			wave.stopped|=bit
-		var covered:=false
+		var a:=l.origin
+		var b:=l.ends[i]
 		var blocked:=false
 		if live and (a-front).dot(shield.facing)>0.:
-			# The rim of a wide disc can reach a protected target a few ticks
-			# before its centre reaches the shield. Check the remaining lane.
-			var contact: Variant=Geometry2D.segment_intersects_segment(a,end,front-arm,front+arm)
+			var contact: Variant=Geometry2D.segment_intersects_segment(a,b,front-arm,front+arm)
 			if contact!=null:
-				covered=true
-				if a.distance_squared_to(contact)<=a.distance_squared_to(b):
-					b=contact
-					blocked=true
-					wave.stopped|=bit
+				b=contact
+				blocked=true
 		var first: Actor
 		var nearest:=INF
 		var impact:=b
 		for m in mobs:
-			if m.hp<=0 or (covered and (m.pos-front).dot(shield.facing)<0.): continue
-			if moving and (int(wave.contacts.get(m,0)) & bit): continue
+			if m.hp<=0 or (blocked and (m.pos-front).dot(shield.facing)<0.): continue
 			var point:=Geometry2D.get_closest_point_to_segment(m.pos,a,b)
 			var radius:=m.radius+l.radius
 			if m.pos.distance_squared_to(point)>radius*radius: continue
 			if l.pattern.piercing:
-				hits[m]=int(hits.get(m,0))|bit
+				if not hits.has(m): hits[m]=i
 			elif a.distance_squared_to(point)<nearest:
 				first=m
 				nearest=a.distance_squared_to(point)
 				impact=point
 		if first:
-			hits[first]=int(hits.get(first,0))|bit
-			wave.stopped|=bit
+			if not hits.has(first): hits[first]=i
 			if l.pattern.damage>1: effect("impact",impact,GOLD,l.radius)
 		elif blocked: effect("spark",b,ICE,5)
-		if not moving: l.impacts[i]=impact
-		if crossed: crossfire(l,a,impact)
+		l.impacts[i]=impact
+		if crossed: crossfire(l,shot,a,impact)
+	# Fracture is independent of Rattle's two lighter follow-ups.
+	var amount:=shot.damage if opening else (1. if side else Pulse.RATTLE_FOLLOWUP)
 	for m: Actor in hits:
 		if m.hp<=0: continue
-		var prior:=int(wave.contacts.get(m,0))
-		var mask:=prior|int(hits[m])
-		wave.contacts[m]=mask
-		var amount:=0
-		if prior==0: amount=shot.damage if wave.opening else 1
-		# Award the overlap bonus exactly when a second lane connects.
-		if wave.opening and l.pattern.pellets and (prior & (prior-1))==0 and (mask & (mask-1))!=0:
-			amount+=1
-		if amount>0: hit_target(m,amount,shot)
-	wave.distance=travel
+		var lane: int=hits[m]
+		hit_target(m,amount,shot,l.origin.direction_to(l.ends[lane]))
 
-func launch_wave(l: Trail, first: bool) -> void:
-	var wave:=Pulse.Wave.new(first)
-	if l.pattern.discs:
-		l.active.moving.append(wave)
-	else:
-		l.flash=.18
-		sweep(l,wave)
-	if not first: effect("rattle",l.origin,l.pattern.tint,l.slot)
+func advance_orbit(l: Trail) -> void:
+	var o:=l.orbit
+	var pattern:=l.pattern
+	var cycle:=period()*STEP
+	o.advance(l.origin,cycle*(2 if pattern.damage>1 else 1))
+	if o.elapsed<o.arrival: return
+	var live:=shielding()
+	var front:=shield.pos+shield.facing*SHIELD_DEPTH if live else Vector2.ZERO
+	var arm:=shield.facing.orthogonal()*SHIELD_SPAN if live else Vector2.ZERO
+	var crossed:=l.active.echo and "cross" in build
+	for i in o.points.size():
+		var a:=o.previous[i]
+		var b:=o.points[i]
+		if crossed: crossfire(l,l.active,a,b)
+		if frame<o.ready[i]: continue
+		# The launch is just placement. Start cutting at the spindle, then
+		# sweep the disc's actual path rather than testing the whole circle.
+		if o.elapsed==o.arrival: a=b
+		for m in mobs:
+			if m.hp<=0: continue
+			var radius:=m.radius+l.radius
+			if m.pos.distance_squared_to(Geometry2D.get_closest_point_to_segment(m.pos,a,b))>radius*radius: continue
+			if live and (a-front).dot(shield.facing)>=0. and (m.pos-front).dot(shield.facing)<0.:
+				if Geometry2D.segment_intersects_segment(a,m.pos,front-arm,front+arm)!=null: continue
+			# Separate cuts by a quarter cycle, even when the discs overlap.
+			var amount:=o.damage_for(m,i,l.active.damage,cycle/4)
+			if amount==0: continue
+			hit_target(m,amount,l.active,a.direction_to(b) if a!=b else l.axis)
+			if not pattern.piercing:
+				o.ready[i]=frame+STEP
+				break
 
 func advance_strike(l: Trail) -> void:
-	var shot:=l.active
-	shot.age+=1
-	for wave in shot.moving:
-		sweep(l,wave)
-	for i in range(shot.moving.size()-1,-1,-1):
-		if shot.moving[i].stopped==(1<<l.ends.size())-1: shot.moving.remove_at(i)
-	if shot.age%STEP==0 and shot.age/STEP<l.pattern.waves: launch_wave(l,false)
-	if shot.age>=(l.pattern.waves-1)*STEP and shot.moving.is_empty(): l.active=null
+	if l.orbit:
+		advance_orbit(l)
+		return
+	l.active.age+=1
+	if l.active.age%STEP==0:
+		l.flash=.18
+		sweep(l,l.active,false)
+		effect("rattle",l.origin,l.pattern.tint,l.slot)
+	if l.active.age>=(l.pattern.waves-1)*STEP: l.active=null
+
+func shot_radius(pattern: Pulse, radius:=BASE_RADIUS) -> float:
+	if pattern.groove>0.: radius+=pattern.disc_radius-BASE_RADIUS
+	if pattern.piercing: radius+=Pulse.RAIL_RADIUS_BONUS
+	return radius
 
 func strike(l: Trail, echo: bool) -> void:
 	var lead:=not echo and "lead" in build and trails.size()==1
 	var heavy:=echo and "heavy" in build
-	var extra:=echo and "double" in build and posmod(step-l.beat,16)==8
+	var extra:=echo and "double" in build and posmod(step-l.beat,base_loop_steps())==period()
 	var boost:=not echo and charged()
-	l.radius=HEAVY_RADIUS if heavy else (WIDE_RADIUS if not echo and "bore" in build else BASE_RADIUS)
-	if l.pattern.discs: l.radius*=3.
+	var radius:=HEAVY_RADIUS if heavy else (WIDE_RADIUS if not echo and "bore" in build else BASE_RADIUS)
+	if echo and l.offbeat: radius+=OFFBEAT_WIDTH
+	l.radius=shot_radius(l.pattern,radius)
+	if l.orbit: l.orbit.refresh()
+	l.last_strike=frame
 	l.active=Pulse.Strike.new(echo,l.pattern.damage+int(l.synced)+int(heavy)+int(lead)+int(boost))
 	l.impacts=l.ends.duplicate()
 	l.flash=.18
-	launch_wave(l,true)
-	effect("muzzle",l.origin,l.pattern.tint,{"tips":l.impacts,"echo":echo,"kind":l.pattern.sample_index,
-		"perfect":l.synced,"slot":l.slot,"lead":lead,"extra":extra,"charged":boost,"disc":l.pattern.discs,"axis":l.axis})
+	var source:=l.origin
+	if l.orbit:
+		l.impacts.append(l.orbit.center)
+		if echo: source=l.orbit.points[0]
+	else:
+		sweep(l,l.active,true)
+	effect("muzzle",source,l.pattern.tint,{"tips":l.impacts,"echo":echo,"kind":l.pattern.sample_index,
+		"perfect":l.synced,"slot":l.slot,"voices":l.pattern.voices,"lead":lead,"extra":extra,"charged":boost,"disc":l.orbit!=null,"axis":l.axis})
 	if echo and "spread" in build:
 		for a in [-SIDE_ANGLE,SIDE_ANGLE]:
-			var side:=Trail.new(l.origin,l.axis.rotated(a),0,0,["rail"])
-			side.active=l.active
+			var side:=Trail.new(source,l.axis.rotated(a),0,0,["rail"],false,false,world_size)
 			side.impacts=side.ends.duplicate()
-			sweep(side,Pulse.Wave.new(false),true)
-			effect("beam",l.origin,l.pattern.tint,side.impacts[0])
-	if l.pattern.waves==1 and not l.pattern.discs: l.active=null
+			sweep(side,l.active,false,true)
+			effect("beam",source,l.pattern.tint,side.impacts[0])
+	if not l.orbit and l.pattern.waves==1: l.active=null
 
 func fire(manual := true) -> void:
 	if state!="play" or dash_left>0 or recoil>0: return
-	if trails.size()>=capacity:
+	var slot:=next_slot()
+	if slot<0:
 		if dry<=0: sound("empty")
 		dry=.9
 		return
 	if aim.distance_to(pos)<1: return
-	var slot:=0
-	var taken:=0
-	for trail in trails: taken|=1<<trail.slot
-	while taken & (1<<slot): slot+=1
 	var beat:=nearest_beat()
 	var synced:=manual and on_beat(beat) and last_perfect!=beat
-	var pulse:=posmod(beat*4,16) if synced else (song_frame/STEP)%16
-	var l:=Trail.new(pos,aim-pos,slot,pulse,modules,synced,focused)
+	var between:=offbeat_tick() if manual and not synced else -1
+	var placement:=beat if synced else (between if between>=0 else song_frame)
+	var l:=Trail.new(pos,aim-pos,slot,placement/STEP%16,chamber_modules(slot),synced,focused,world_size)
+	l.offbeat=between>=0
 	trails.append(l)
+	chamber_cursor=(slot+1)%capacity
 	recoil=l.pattern.delay
 	var kick:=l.pattern.kick
 	velocity=(velocity-pos.direction_to(aim)*kick*(.4 if focused else 1.)*(.6 if "stable" in build else 1.)).limit_length(MAX_SPEED)
 	strike(l,false)
 	charged_until=0.
 	shake=maxf(shake,1.8)
+	if manual: mark_downbeat()
 	if manual and timed(): attempts+=1
 	if synced:
 		perfects+=1
@@ -921,24 +1163,59 @@ func fire(manual := true) -> void:
 		if "drop" in build:
 			sound("drop")
 			blast(pos,95,false)
+	elif l.offbeat:
+		last_offbeat=between
+		offbeats+=1
+		downbeat_flash=frame
+		downbeat_text="OFFBEAT"
+		sound("offbeat")
+		effect("ring",pos,MINT,35)
 
 func dash(target:=aim) -> void:
 	if state!="play" or cooldown>0: return
-	if dash_to_cursor: target=target.clamp(EDGE,SIZE-EDGE)
+	if dash_to_cursor: target=target.clamp(EDGE,world_size-EDGE)
 	if pos.distance_to(target)<1: return
 	velocity=Vector2.ZERO
+	steer_dir=Vector2.ZERO
+	turn_from=Vector2.ZERO
+	snap_until=0
 	dash_dir=pos.direction_to(target)
 	dash_left=minf(dash_range(),pos.distance_to(target))
 	cooldown=dash_cooldown()
 	invulnerable=maxf(invulnerable,.27)
 	dash_id+=1
-	effect("launch",pos,ACID,dash_dir)
+	breakbeat=claim_movement_beat()
+	if breakbeat:
+		downbeat_flash=frame
+		downbeat_text="BREAKBEAT"
+		sound("breakbeat")
+	effect("launch",pos,GOLD if breakbeat else ACID,dash_dir)
 	sound("dash")
 	for key in ["reach","stride","cut"]:
 		if key in build: sound(key)
 
+func check_snap() -> void:
+	# Compare steering inputs so recoil and holding a reversal through the
+	# window cannot trigger Snap. Keep the last direction while coasting.
+	if velocity.is_zero_approx():
+		steer_dir=moving
+		turn_from=Vector2.ZERO
+		return
+	if moving==Vector2.ZERO or moving==steer_dir: return
+	var sharp:=steer_dir!=Vector2.ZERO and moving.dot(steer_dir)<=0.
+	# Allow 50 ms of key overlap when a right-angle turn passes through a diagonal.
+	if frame-turn_at<=6 and turn_from!=Vector2.ZERO and moving.dot(turn_from)<=0.:
+		sharp=true
+	turn_from=Vector2.ZERO if sharp else steer_dir
+	turn_at=frame
+	steer_dir=moving
+	if sharp and claim_movement_beat():
+		snap_until=frame+SNAP_TICKS
+		velocity=moving.normalized()*minf(MAX_SPEED,velocity.length()*SNAP_SPEED)
+
 func steer() -> void:
-	var speed:=run_speed()
+	check_snap()
+	var speed:=run_speed()*(SNAP_SPEED if frame<snap_until else 1.)
 	var target:=moving.limit_length()*speed
 	if focused:
 		velocity=velocity.move_toward(target*.45,FOCUS_BRAKE*DT)
@@ -972,10 +1249,10 @@ func move() -> void:
 			velocity=dash_dir*run_speed()*1.5*alignment
 	else:
 		steer()
-	pos=pos.clamp(EDGE,SIZE-EDGE)
+	pos=pos.clamp(EDGE,world_size-EDGE)
 	# Shed only the component pressing into a wall, so strafing still works.
-	if (pos.x<=EDGE.x and velocity.x<0) or (pos.x>=SIZE.x-EDGE.x and velocity.x>0): velocity.x=0
-	if (pos.y<=EDGE.y and velocity.y<0) or (pos.y>=SIZE.y-EDGE.y and velocity.y>0): velocity.y=0
+	if (pos.x<=EDGE.x and velocity.x<0) or (pos.x>=world_size.x-EDGE.x and velocity.x>0): velocity.x=0
+	if (pos.y<=EDGE.y and velocity.y<0) or (pos.y>=world_size.y-EDGE.y and velocity.y>0): velocity.y=0
 
 func dash_contact() -> void:
 	for i in range(trails.size()-1,-1,-1):
@@ -986,8 +1263,11 @@ func dash_contact() -> void:
 		dry=0
 		# Judge the crossing, not the launch. Several trails grant one shot.
 		var beat:=nearest_beat()
+		mark_downbeat()
 		if on_beat(beat):
-			var until:=beat_time(beat+charge_beats())+BEAT_WINDOW
+			var end:=beat
+			for pulse_index in charge_beats(): end=next_kick(end)
+			var until:=beat_time(end)+BEAT_WINDOW
 			if until>charged_until:
 				charged_until=until
 				recoil=0.
@@ -1003,7 +1283,7 @@ func dash_contact() -> void:
 		for m in mobs:
 			if m.tag!=dash_id and m.pos.distance_to(pos)<m.radius+18:
 				m.tag=dash_id
-				hit(m,2,false)
+				hit(m,2,false,dash_dir)
 
 func injure() -> void:
 	if god_mode or invulnerable>0: return
@@ -1131,7 +1411,7 @@ func flank(m: Actor, stride: float) -> Vector2:
 	if m.fire_at==0 and song_frame%BAR==2*QUARTER and offset.length()<245.:
 		m.fire_at=song_frame+2*QUARTER
 		var predicted:=pos+velocity.limit_length(RUN_SPEED)*.35
-		m.target=(predicted+m.pos.direction_to(predicted)*100.).clamp(EDGE,SIZE-EDGE)
+		m.target=(predicted+m.pos.direction_to(predicted)*100.).clamp(EDGE,world_size-EDGE)
 		m.facing=m.pos.direction_to(m.target)
 	if m.fire_at>0:
 		if song_frame<m.fire_at: return Vector2.ZERO
@@ -1145,10 +1425,12 @@ func flank(m: Actor, stride: float) -> Vector2:
 	return m.facing*m.speed*stride
 
 func enemy_beat() -> void:
-	var phase:=song_frame%BAR
+	var phase:=bar_tick()
 	for m in mobs:
 		match m.kind:
 			"boss": continue # Cued by the actual volley, including triplets.
+			"shifter":
+				if phase!=0: continue
 			"tank","shield","flanker":
 				if phase%(2*QUARTER)!=0: continue
 			"dart":
@@ -1162,6 +1444,11 @@ func enemies() -> void:
 	var stride:=base+.75*pulse(song_frame,QUARTER,23)
 	var dart:=base+1.55*pulse(song_frame+QUARTER,2*QUARTER,17)
 	var tank:=base+1.2*pulse(song_frame,2*QUARTER,39)
+	if odd_time:
+		var phase:=bar_tick()
+		stride=base+.75*pulse(song_frame-kick_start(),bar_length,23)
+		dart=base+1.55*pulse(phase+bar_length-QUARTER,bar_length,17)
+		tank=base+1.2*pulse(phase,2*QUARTER if bar_length==SEVEN else bar_length,39)
 	for m in mobs:
 		if m.hp<=0: continue
 		m.old=m.pos
@@ -1178,7 +1465,7 @@ func enemies() -> void:
 					var turn:=m.facing.angle_to(pos-m.pos)
 					m.facing=m.facing.rotated(clampf(turn,-.62*DT,.62*DT))
 					speed=m.speed*tank
-				"amp":
+				"amp","shifter":
 					if d<170: speed=0.
 				"gun":
 					if song_frame>=m.fire_at and song_frame%QUARTER==0:
@@ -1192,7 +1479,7 @@ func enemies() -> void:
 			if "slow" in build: m.vel*=.85
 			m.pos+=m.vel*DT
 			if m.kind!="flanker" or m.fire_at==0: separate(m)
-			m.pos=m.pos.clamp(Vector2(7,7),Vector2(793,418))
+			m.pos=m.pos.clamp(Vector2(7,7),world_size-Vector2(7,7))
 		if d<m.radius+9 and invulnerable<=0:
 			injure()
 			if m!=boss: m.hp=0
@@ -1202,10 +1489,14 @@ func enemies() -> void:
 		var s:=bullets[i]
 		s.old=s.pos
 		s.pos+=s.vel*DT
-		if s.pos.distance_to(pos)<15:
+		# Sweep in ship space, including the final partial step of the dash.
+		if breakbeat and Geometry2D.get_closest_point_to_segment(Vector2.ZERO,s.old-old,s.pos-pos).length_squared()<=BREAKBEAT_RADIUS*BREAKBEAT_RADIUS:
+			effect("spark",s.pos,GOLD,6)
+			bullets.remove_at(i)
+		elif s.pos.distance_to(pos)<15:
 			injure()
 			bullets.remove_at(i)
-		elif not Rect2(Vector2.ZERO,SIZE).has_point(s.pos):
+		elif not Rect2(Vector2.ZERO,world_size).has_point(s.pos):
 			bullets.remove_at(i)
 
 func separate(m: Actor) -> void:
@@ -1216,12 +1507,14 @@ func separate(m: Actor) -> void:
 			m.pos+=other.pos.direction_to(m.pos)*DT*49
 	if "gravity" in build:
 		for l in trails:
-			if posmod(l.beat-step,period())>4: continue
+			if posmod(l.beat-step,period())>period()/4: continue
 			var q:=l.nearest(m.pos)
 			if q.distance_to(m.pos)<81: m.pos=m.pos.lerp(q,5*DT)
 
 func resolve_completion() -> void:
-	if not boss:
+	if odd_time:
+		state="win"
+	elif not boss:
 		award_set()
 	elif practice or level==STANDARD_ROUTES.size():
 		state="win"
@@ -1279,11 +1572,22 @@ func tick() -> void:
 		# Let the shared synth run while combat, pickups and the spawn clock rest.
 		song_offset+=1
 		intermission()
-		if state!="win" and song_frame%STEP==0: synth_step(song_frame/STEP,2)
+		if state!="win" and song_frame%STEP==0:
+			if odd_time: music_step()
+			else: synth_step(song_frame/STEP,2)
 		return
 	if state!="play": return
+	if loop_test_beats:
+		combat_ticks+=1
+		if trails.size()==capacity: empty_rack_ticks+=1
 	frame+=1
-	recoil-=DT
+	# Open the core before any discs, burst tails or repeats on the downbeat.
+	if boss and level==SYNTH and song_frame%BAR==0:
+		encounter.full_damage_left=Encounter.GUARD_THRESHOLD
+	# An exact eighth-note delay must unlock on tick 30, not tick 31.
+	if recoil>0.:
+		recoil-=DT
+		if recoil<.000001: recoil=0.
 	if cooldown>0.:
 		cooldown-=DT
 		if cooldown<.000001:
@@ -1305,13 +1609,16 @@ func tick() -> void:
 		for l in trails:
 			var until:=posmod(l.beat-step,period())
 			if until==1 and "gravity" in build: sound("gravity")
-			if until==0 and l.flash<.03: strike(l,true)
+			# Ignore the nearby grid line for early inputs. Rattle flashes
+			# independently and must never cause a scheduled repeat to skip.
+			if until==0 and frame-l.last_strike>2*STEP: strike(l,true)
 	move()
 	if held and "auto" in build: fire(false)
 	pace_room()
 	enemies()
+	if dash_left<=0: breakbeat=false
 	land_arrivals()
-	if song_frame%QUARTER==0: enemy_beat()
+	if song_frame==kick_start(): enemy_beat()
 	if boss and boss.hp<=0:
 		state="burst"
 		finale=1

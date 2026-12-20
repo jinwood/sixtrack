@@ -1,10 +1,9 @@
 extends Node2D
-## Arena surface and the GPU spark pool. No dependency on the simulation RNG.
+## Oscilloscope grid, boss rotor, lane warnings and spark pool. No dependency on the simulation RNG.
 const Sim = preload("res://src/simulation.gd")
+const Shell = preload("res://phosphor/shell.gd")
 const CAPACITY := 3072
 const FLASH_GAIN := .84
-const LAMPS := [Color("64bcff"),Color("42e9d6"),Color("ac87ff"),Color("ffbd50"),Color("ff753e")]
-const VENTS := [Color("ff7424"),Color("61aaff"),Color("fa4371"),Color("9d55ff"),Color("ed2047")]
 var turbine:=Sprite2D.new()
 var reflections: Array[Sprite2D]=[]
 var reactor:=ShaderMaterial.new()
@@ -16,31 +15,28 @@ var strips: Array[ColorRect]=[]
 var stream:=ShaderMaterial.new()
 var slots:=MultiMesh.new()
 var index:=0
-var shock:=Vector3(0,0,-1)
 var simple:=false
+var beam_ink:=Sim.ICE
+var ship_ink:=Sim.ACID
 var rand:=RandomNumberGenerator.new()
 var paths:=PackedVector4Array()
 var rays:=PackedVector4Array()
 var pops:=PackedVector4Array()
 var tints:=PackedVector3Array()
-var marks: Array[Dictionary]=[]
-var age_clock:=0.0
 var lights: Array[Dictionary]=[]
 
 func _ready() -> void:
-	floor_plane.texture=preload("res://art/machined.png")
+	floor_plane.texture=preload("res://art/halo.png")
 	floor_plane.centered=false
-	floor_plane.scale=Vector2.ONE/3.0
+	floor_plane.scale=Sim.SIZE/floor_plane.texture.get_size()
 	floor_plane.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	surface.shader=preload("res://shaders/foundry.gdshader")
-	surface.set_shader_parameter("flow_tex",preload("res://art/vapour.png"))
+	surface.shader=preload("res://phosphor/field.gdshader")
 	floor_plane.material=surface
 	z_index=-2
 	floor_plane.z_index=-1
 	add_child(floor_plane)
 	lane_material.shader=preload("res://shaders/lanes.gdshader")
-	reactor.shader=preload("res://shaders/motor.gdshader")
-	reactor.set_shader_parameter("flow_tex",preload("res://art/vapour.png"))
+	reactor.shader=preload("res://phosphor/rotor.gdshader")
 	turbine.texture=preload("res://art/halo.png")
 	turbine.scale=Vector2.ONE*158./turbine.texture.get_width()
 	turbine.material=reactor
@@ -65,7 +61,7 @@ func _ready() -> void:
 	slots.use_custom_data=true
 	slots.mesh=chip
 	slots.instance_count=CAPACITY
-	slots.custom_aabb=AABB(Vector3(-180,-180,-1),Vector3(1160,785,2))
+	slots.custom_aabb=AABB(Vector3(-180,-180,-1),Vector3(Sim.OPEN_SIZE.x+360,Sim.OPEN_SIZE.y+360,2))
 	stream.shader=preload("res://shaders/sparks.gdshader")
 	sparks.multimesh=slots
 	sparks.material=stream
@@ -75,13 +71,16 @@ func _ready() -> void:
 
 func reset() -> void:
 	index=0
-	shock.z=-1.
 	lights.clear()
-	marks.clear()
-	queue_redraw()
 	slots.visible_instance_count=0
 
+func light_colour(tint: Color) -> Color:
+	if tint==Sim.ICE: return beam_ink
+	if tint==Sim.ACID: return ship_ink
+	return tint
+
 func shower(t: float, at: Vector2, tint: Color, count: int, axis:=Vector2.ZERO, speed:=320.0) -> void:
+	tint=light_colour(tint)
 	if simple: count=ceili(count*.28)
 	for j in count:
 		var v: Vector2
@@ -92,12 +91,39 @@ func shower(t: float, at: Vector2, tint: Color, count: int, axis:=Vector2.ZERO, 
 		v*=rand.randf_range(.12,1.35)*speed
 		var col:=tint.lerp(Color.WHITE,rand.randf_range(.0,.36))
 		if j%5==0: col=Color("ff9934")
-		slots.set_instance_transform_2d(index,Transform2D(0.,at))
-		slots.set_instance_color(index,col)
-		slots.set_instance_custom_data(index,Color(t,rand.randf_range(.19,.74),v.x,v.y))
-		index=(index+1)%CAPACITY
-		if slots.visible_instance_count!=CAPACITY:
-			slots.visible_instance_count=index if index>0 else CAPACITY
+		spark(t,at,col,v,rand.randf_range(.19,.74))
+
+func spark(t: float, at: Vector2, col: Color, v: Vector2, life: float) -> void:
+	slots.set_instance_transform_2d(index,Transform2D(0.,at))
+	slots.set_instance_color(index,col)
+	slots.set_instance_custom_data(index,Color(t,life,v.x,v.y))
+	index=(index+1)%CAPACITY
+	if slots.visible_instance_count!=CAPACITY:
+		slots.visible_instance_count=index if index>0 else CAPACITY
+
+func scatter(t: float, at: Vector2, tint: Color, pieces: Array[Shell.Shard], impulse: Vector2) -> void:
+	# A wide spray from the core, then a narrower fan from each broken edge.
+	# Negative lifetime selects streaks in the shared spark buffer.
+	var angle:=rand.randf()*TAU
+	const RADIAL_COUNT:=96
+	for i in RADIAL_COUNT:
+		var axis:=Vector2.from_angle(angle+(i+rand.randf())*TAU/RADIAL_COUNT)
+		var v:=axis*rand.randf_range(250.,1040.)+impulse*135.
+		var col:=tint if i%4 else ship_ink
+		spark(t,at,col,v,-rand.randf_range(.62,1.28))
+	for piece in pieces:
+		var axis:=piece.velocity.normalized()
+		for j in 10:
+			var v:=axis.rotated(rand.randfn(0.,.15))*rand.randf_range(470.,1280.)
+			var col:=tint.lerp(beam_ink,rand.randf()*.55)
+			if j%5==0: col=Sim.GOLD
+			spark(t,at+piece.centre,col,v,-rand.randf_range(.44,1.08))
+		# Schedule embers along the shard's flight without polling it every frame.
+		for j in 7:
+			var delay:=rand.randf_range(.06,.32)
+			var origin:=at+piece.centre+piece.velocity*piece.travel(delay)
+			var v:=axis.rotated(rand.randfn(0.,.62))*rand.randf_range(70.,260.)
+			spark(t+delay,origin,tint.lerp(Color.WHITE,.24),v,-rand.randf_range(.26,.64))
 
 func light(t: float, at: Vector2, color: Color, energy: float, radius: float) -> void:
 	lights.push_front({"pos":at,"start":t,"col":color,"power":energy,"width":1./(radius*radius)})
@@ -125,30 +151,45 @@ func update_lanes(g: Sim) -> void:
 	lane_material.set_shader_parameter("impact",1.+float(left)/Sim.STEP if left<=0 else 0.)
 	lane_material.set_shader_parameter("reduced",simple)
 
+# The boss introduction and the arena share one material. Reset the damage
+# and targeting uniforms when the core is on display between sets.
+func tune_rotor(g: Sim, timeline: float, portrait:=false) -> void:
+	var lamp:=g.accent()
+	var flash:=0.
+	var look:=Vector2.ZERO
+	if not portrait:
+		look=g.boss.pos.direction_to(g.pos)
+		flash=g.boss.flash/Sim.PRISM_HIT_TIME if g.level==Sim.TRANCE else g.boss.flash*9.
+	reactor.set_shader_parameter("clock",timeline)
+	reactor.set_shader_parameter("volley_phase",.5 if portrait and simple else g.volley_phase())
+	reactor.set_shader_parameter("genre",g.level)
+	reactor.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
+	reactor.set_shader_parameter("rage",1. if not portrait and g.raging() else 0.)
+	reactor.set_shader_parameter("strength",(.36 if simple else 1.)*FLASH_GAIN)
+	reactor.set_shader_parameter("look",look)
+	reactor.set_shader_parameter("flash",clampf(flash,0.,1.))
+
 func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	if not visible: return
 	position=origin
-	age_clock=t
-	if marks.size() and t-marks.back().start<1.7: queue_redraw()
+	floor_plane.scale=g.world_size/floor_plane.texture.get_size()
+	surface.set_shader_parameter("world_size",g.world_size)
 	var power:=.36 if simple else 1.
 	var timeline:=g.song_seconds+fraction*Sim.DT
 	var peak:=power*FLASH_GAIN
-	var percussion:=exp(-fposmod(timeline,.5)*10.)*peak
+	var percussion:=exp(-(g.song_frame-g.kick_start()+fraction)*Sim.DT*10.)*peak
 	surface.set_shader_parameter("clock",timeline)
+	surface.set_shader_parameter("rhythm_phase",Vector2(g.kick_phase(fraction),(g.bar_tick()+fraction)/g.bar_length))
 	surface.set_shader_parameter("kick",percussion)
-	surface.set_shader_parameter("shock",Vector3(shock.x,shock.y,1. if simple else t-shock.z))
 	surface.set_shader_parameter("intensity",power)
 	stream.set_shader_parameter("clock",t)
 	stream.set_shader_parameter("intensity",peak)
-	var room:=g.room_index()
-	var lamp: Color=LAMPS[room] if g.level==Sim.SYNTH else g.accent()
-	var side: Color=VENTS[room] if g.level==Sim.SYNTH else Sim.VENTS[g.level-1]
-	surface.set_shader_parameter("lamp",Vector3(lamp.r,lamp.g,lamp.b))
-	surface.set_shader_parameter("side",Vector3(side.r,side.g,side.b))
+	stream.set_shader_parameter("reduced",simple)
+	var lamp:=g.accent()
 	surface.set_shader_parameter("genre",g.level)
+	surface.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
 	surface.set_shader_parameter("density",g.arrangement*.25)
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
-	surface.set_shader_parameter("facing",g.pos.direction_to(g.aim))
 	var core:=Vector3.ZERO
 	turbine.visible=g.boss!=null and g.boss.hp>0
 	update_lanes(g)
@@ -162,22 +203,20 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	if turbine.visible:
 		var b:=g.boss
 		turbine.position=b.old.lerp(b.pos,fraction)
-		reactor.set_shader_parameter("clock",timeline)
-		reactor.set_shader_parameter("volley_phase",g.volley_phase())
-		reactor.set_shader_parameter("genre",g.level)
-		reactor.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
-		reactor.set_shader_parameter("rage",1. if g.raging() else 0.)
-		reactor.set_shader_parameter("strength",peak)
-		reactor.set_shader_parameter("look",b.pos.direction_to(g.pos))
-		var hit:=b.flash/Sim.PRISM_HIT_TIME if g.level==Sim.TRANCE else b.flash*9.
-		reactor.set_shader_parameter("flash",clampf(hit,0.,1.))
+		tune_rotor(g,timeline)
 		core=Vector3(turbine.position.x,turbine.position.y,1. if g.raging() else .15)
 	surface.set_shader_parameter("core",core)
-	surface.set_shader_parameter("danger",g.warning)
 	var ray_count:=0
 	for l in g.trails:
-		var col: Color=l.pattern.tint
-		var flash:=0. if l.pattern.discs else l.flash/.18
+		var col:=light_colour(l.pattern.tint)
+		if l.orbit:
+			# A soft light follows the lead record. Keep one slot per groove.
+			var point:=l.orbit.previous[0].lerp(l.orbit.points[0],fraction)
+			paths[ray_count]=Vector4(point.x,point.y,point.x,point.y)
+			rays[ray_count]=Vector4(col.r,col.g,col.b,(.28+l.flash)*peak)
+			ray_count+=1
+			continue
+		var flash:=l.flash/.18
 		var gain:=1./sqrt(l.ends.size())
 		for tip in (l.impacts if flash>0 and not l.impacts.is_empty() else l.ends):
 			paths[ray_count]=Vector4(l.origin.x,l.origin.y,tip.x,tip.y)
@@ -191,21 +230,8 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 		var hit:=lights[i]
 		var fade:=exp(-10.*(t-float(hit.start)))
 		pops[i]=Vector4(hit.pos.x,hit.pos.y,hit.power*fade*peak,hit.width)
-		tints[i]=Vector3(hit.col.r,hit.col.g,hit.col.b)
+		var tint:=light_colour(hit.col)
+		tints[i]=Vector3(tint.r,tint.g,tint.b)
 	surface.set_shader_parameter("pops",pops)
 	surface.set_shader_parameter("tints",tints)
 	surface.set_shader_parameter("impacts",lights.size())
-
-func _draw() -> void:
-	# Bake cooled marks into the cached draw list until the next kill.
-	for m in marks:
-		var heat:=maxf(0.,1.-(age_clock-float(m.start))*.64)
-		var width: float=m.radius*2.35
-		draw_set_transform(m.pos,m.angle)
-		draw_texture_rect(preload("res://art/scorch.png"),Rect2(-Vector2.ONE*width,Vector2.ONE*width*2.),false)
-		if heat>0.:
-			width=m.radius
-			draw_texture_rect(preload("res://art/halo.png"),Rect2(-Vector2.ONE*width,Vector2.ONE*width*2.),false,Color(Sim.PINK,heat*.45))
-			for j in 6:
-				var v:=Vector2.from_angle(j*2.31)*width
-				draw_line(v*.36,v*(.58+sin(j)*.25),Color(Sim.GOLD,heat),1.,true)

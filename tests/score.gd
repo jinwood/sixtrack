@@ -37,7 +37,7 @@ func check_weapons(scene: Main, capture: AudioEffectCapture) -> void:
 	capture.clear_buffer()
 	g.step=8
 	for slot in 6:
-		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,["fork","buckshot","rattle"])
+		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,["fork","buckshot","rattle"],false,false,g.world_size)
 		g.trails.append(trail)
 		g.strike(trail,true)
 	scene.consume()
@@ -67,6 +67,59 @@ func check_weapons(scene: Main, capture: AudioEffectCapture) -> void:
 	scene.set_process(true)
 	scene.set_physics_process(true)
 	await create_timer(.3).timeout
+
+func check_weapon_pitch(scene: Main) -> void:
+	var g:=scene.game
+	var bank:=scene.timbre
+	scene.action("odd")
+	g.events.clear()
+	g.modules.assign(["rattle"])
+	g.build.assign(["bore","heavy"])
+	bank.prepare(g.build)
+	g.xp=g.xp_goal()/2
+	var start:=bank.cursor
+	for slot in 6:
+		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,g.chamber_modules(slot))
+		g.trails.append(trail)
+		g.strike(trail,false)
+	scene.consume()
+	for slot in 6:
+		var shot:=bank.players[(start+slot*2)%bank.VOICES]
+		var layer:=bank.players[(start+slot*2+1)%bank.VOICES]
+		check(shot.stream==scene.music["shot%d00"%slot],"retain original chamber sample %d"%slot)
+		check(shot.pitch_scale==1. and layer.pitch_scale==1.,"XP leaves chamber and layer at their original pitches")
+	g.xp=g.xp_goal()-1
+	start=bank.cursor
+	g.strike(g.trails[3],true)
+	for i in g.STEP: g.advance_strike(g.trails[3])
+	scene.consume()
+	for i in 3:
+		var voice:=bank.players[(start+i)%bank.VOICES]
+		check(voice.pitch_scale==1.,"repeat, layer and Rattle keep their original pitches near full XP")
+		if i!=1: check(voice.stream==scene.music.shot301,"repeat keeps chamber four")
+	g.modules.assign(["fork","rail","vinyl"])
+	g.build.clear()
+	g.trails.clear()
+	for slot in [0,2,5]:
+		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,slot,0,g.chamber_modules(slot))
+		g.trails.append(trail)
+		for echo in [false,true]:
+			start=bank.cursor
+			g.strike(trail,echo)
+			scene.consume()
+			check(bank.players[start].stream==scene.music["shot%d0%d"%[slot,int(echo)]],"stack retains base pitch")
+			for i in g.modules.size():
+				var voice: AudioStreamWAV=bank.cache[g.modules[i]+str(slot)]
+				check(bank.players[(start+i+1)%bank.VOICES].stream==voice,"all module voices follow the selected pitch")
+	g.modules.assign(["buckshot","press"])
+	start=bank.cursor
+	g.strike(scene.Sim.Trail.new(g.pos,Vector2.UP,4,0,g.modules),true)
+	scene.consume()
+	check(bank.players[start].stream==scene.music.shot421 and bank.players[(start+1)%bank.VOICES].stream==scene.music.shot411,"Press and Buckshot keep both samples")
+	scene.action("again")
+	check(g.odd_time and g.xp==0,"replay restarts Odd Time")
+	scene.action("home")
+	scene.reset_effects()
 
 func check_enemy_mix(scene: Main, capture: AudioEffectCapture) -> void:
 	scene.set_physics_process(false)
@@ -100,6 +153,93 @@ func check_enemy_mix(scene: Main, capture: AudioEffectCapture) -> void:
 	scene.consume()
 	scene.set_physics_process(true)
 
+func check_shatter(scene: Main, capture: AudioEffectCapture) -> void:
+	scene.set_physics_process(false)
+	var g:=scene.game
+	var bank:=scene.timbre
+	g.start("standard",43)
+	g.events.clear()
+	var tank:=g.spawn(g.pos,"tank")
+	var before:=bank.cursor
+	g.hit(tank,1,false)
+	scene.consume()
+	check(bank.cursor==before,"surviving a hit does not trigger shatter")
+	for group in ["single","volley","muted"]:
+		scene.muted=group=="muted"
+		if group=="volley":
+			g.hit(tank,10,false)
+			for i in 19: g.hit(g.spawn(g.pos,"bug"),1,false)
+		else: g.hit(g.spawn(g.pos,"bug"),1,false)
+		before=bank.cursor
+		capture.clear_buffer()
+		scene.consume()
+		await create_timer(.5).timeout
+		var peak:=0.
+		var width:=0.
+		for frame in capture.get_buffer(capture.get_frames_available()):
+			peak=maxf(peak,maxf(absf(frame.x),absf(frame.y)))
+			width=maxf(width,absf(frame.x-frame.y))
+		print("Shatter %s mixer peak %.4f"%[group,peak])
+		if scene.muted:
+			check(peak<.0001 and bank.cursor==before,"muted kill stays silent")
+		else:
+			check(bank.cursor==(before+1)%bank.VOICES,"one impact per volley")
+			check(peak>.06 and peak<.3 and width>.01,"audible stereo shatter with headroom")
+			if group=="volley": check(bank.players[before].pitch_scale<1.,"heaviest enemy sets volley pitch")
+	scene.muted=false
+	scene.reset_effects()
+	scene.set_physics_process(true)
+
+func pop_cycles(clip: AudioStreamWAV) -> int:
+	# The last 40 ms of the audible pop are clear of the intake noise.
+	var pcm:=clip.data
+	var cycles:=0
+	for i in range(roundi(clip.mix_rate*.160),roundi(clip.mix_rate*.200)):
+		if pcm.decode_s16(2*i-2)<=0 and pcm.decode_s16(2*i)>0: cycles+=1
+	return cycles
+
+func check_xp_pitch(scene: Main) -> void:
+	var g:=scene.game
+	var bank:=scene.timbre
+	var pulls: Array=bank.xp_sounds.xp
+	check(pulls.size()==193 and pulls[0]==scene.music.xp,"16 XP pitch steps per semitone")
+	check(pop_cycles(pulls[-1])==2*pop_cycles(pulls[0]) and pop_cycles(pulls[0])>0,"full bar raises the pop one octave")
+	for key in bank.xp_sounds:
+		var clips: Array=bank.xp_sounds[key]
+		check(clips.size()==pulls.size() and clips[0].data!=clips[-1].data,"distinct pitches for "+key)
+		for clip in clips:
+			check(is_equal_approx(clip.get_length(),.212 if key=="xp" else .22),"fixed duration for "+key)
+	for mode in ["standard","classic"]:
+		g.start(mode,43)
+		g.events.clear()
+		g.build.assign(["pickup","sustain"])
+		var previous:=-1
+		for count in [1,2,g.xp_goal()-3]:
+			g.frame+=g.QUARTER/2
+			scene.now+=.25
+			for i in count: g.orbs.append(scene.Sim.XPOrb.new(g.pos,g.frame))
+			var start:=scene.voice_index
+			var tap:=scene.voices[start]
+			var overlay:=bank.cursor
+			g.collect_xp()
+			scene.consume()
+			var index:=roundi(float(g.xp-1)/(g.xp_goal()-1)*(pulls.size()-1))
+			check(scene.voice_index==(start+1)%scene.voices.size() and tap.stream==pulls[index],"one XP pickup sound per sweep")
+			check(index>previous and tap.pitch_scale==1.,"pitch follows XP at normal speed in "+mode)
+			for i in 2:
+				var key: String=["pickup","sustain"][i]
+				var voice:=bank.players[(overlay+i)%bank.VOICES]
+				check(voice.stream==bank.xp_sounds[key][index] and voice.pitch_scale==1.,key+" follows XP at normal speed")
+			previous=index
+			tap.stop()
+		check(previous==pulls.size()-1,"full bar reaches the octave")
+		var dash:=scene.voices[scene.voice_index]
+		dash.pitch_scale=2.
+		scene.play_voice("dash")
+		check(dash.pitch_scale==1.,"reused dash voice stays at original pitch")
+		dash.stop()
+		scene.reset_effects()
+
 func verify() -> void:
 	if FileAccess.file_exists("user://sixtrack.cfg"):
 		printerr("Use a fresh temporary XDG_DATA_HOME.")
@@ -110,21 +250,29 @@ func verify() -> void:
 	AudioServer.add_bus_effect(0,capture)
 	var scene:=Main.new()
 	root.add_child(scene)
-	check(scene.music.has("xp"),"XP tap imported")
+	check(scene.music.has("xp"),"XP pickup sound imported")
 	check(scene.music.has("trance_kick"),"trance kick imported")
 	check(scene.music.has("chip_kick"),"8-bit kick imported")
 	scene.muted=false
-	# Let the dummy mixer start before playing the short one-shot.
+	# Measure a real pickup without any other voices or music.
+	scene.set_physics_process(false)
+	scene.game.start("standard",43)
+	scene.game.events.clear()
 	await create_timer(.25).timeout
 	capture.clear_buffer()
-	scene.play_voice("xp")
+	scene.game.orbs.append(scene.Sim.XPOrb.new(scene.game.pos,scene.game.frame))
+	scene.game.collect_xp()
+	scene.consume()
 	await create_timer(.35).timeout
 	var tap_peak:=0.
 	for sample in capture.get_buffer(capture.get_frames_available()):
 		tap_peak=maxf(tap_peak,absf(sample.x))
-	print("XP tap mixer peak %.4f"%tap_peak)
-	check(tap_peak>.001 and tap_peak<.012,"XP tap stays quiet")
+	print("XP pickup sound mixer peak %.4f"%tap_peak)
+	check(scene.game.xp==1 and tap_peak>.05 and tap_peak<.07,"XP pickup sound audible below a single kill")
 	await check_enemy_mix(scene,capture)
+	await check_shatter(scene,capture)
+	check_xp_pitch(scene)
+	check_weapon_pitch(scene)
 	await check_weapons(scene,capture)
 	scene.action("soundcheck")
 	for level in range(1,7):

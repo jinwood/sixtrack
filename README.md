@@ -2,9 +2,37 @@
 
 Sixtrack Vol. 05 (0.6.0) for Godot 4.8. Import project.godot and press F5. The desktop version has its own local settings and saves independent of the browser playtest.
 
-**Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) or watch the [24-second gameplay clip](build/Sixtrack-gameplay.mp4). To try a combination right away, open **Boss Rush / Practice**, click up to three Pulse modules, then press **1** for The Conductor. Try Fork, Rattle and Buckshot together. **R** restarts that fight.
+**Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) for the four-beat campaign. The [24-second gameplay clip](build/Sixtrack-gameplay.mp4) shows the earlier version. Try **Boss Rush / Practice**, pick Fork, Vinyl and Buckshot, then press **1** for The Conductor. Every round launches six records. Use **1–6** in combat to choose the pitch. **R** restarts the fight.
+
+**Start Run** and **Quick Start** now open on a 1,600 × 850 stage. Click **Stage / Open** on the title screen to switch to the original fixed arena. The game remembers your selection. Both layouts share your personal best. Boss fights always use the fixed arena.
+
+Move with **WASD** or **arrows**. The camera looks a little ahead as you steer. **Drag with the middle mouse button** to pan while keeping the ship in view. Release to follow again. Combat continues while you pan. **F6** turns off camera lead along with the other reduced effects.
+
+The white rectangle on the map shows your view. Dots mark the ship, enemies and XP notes. Follow the arrows in your weapon colour to reclaim offscreen loops. Red arrows warn of incoming shots. Look for a record in the northwest, level meters in the northeast, an oscilloscope in the southwest and speakers in the southeast.
+
+**Phosphor** opens in Ultraviolet. Press **C** or click the palette name on the title or pause screen to cycle through Ultraviolet, Ember and Tidal. The game remembers your choice. Press **F6** for reduced effects.
+
+**HDR output** is automatic on supported [Wayland displays](https://docs.godotengine.org/en/stable/tutorials/rendering/hdr_output.html). Enable HDR for your monitor in the desktop display settings, launch Sixtrack and pause. The button shows your preference on the left and the current output on the right. **HDR AUTO / HDR** means HDR is active. **HDR AUTO / SDR** means the game is using SDR, including on X11. Click the button to switch between Auto and Off. The game saves your choice.
+
+Combat highlights can reach up to 3.5 times reference white, limited by the display’s available brightness. Menus, the HUD and reduced effects stay at or below reference white. The gameplay clip and PNG captures use SDR.
 
 See the [work list](TODO.md) for playtest priorities, planned content and release checks.
+
+## Loop length playtest
+
+Open **Playtests** and press **4** for the campaign’s full bar (two seconds) or **2** for the earlier half bar (one second). Both versions use Quick Start's six tracks and the same opening enemy layout. All six chambers start loaded so you can place every note yourself. The tempo stays at 120 BPM. Both stage sizes work and your personal best is safe.
+
+Try firing on all four kicks with two extra shots between them. Listen for the pattern on the next bar, then dash through one trail and listen for the missing note. The beat strip gives each chamber a row, with the lowest pitch at the bottom. The number beside it shows the current loop length, including Double Time. That relic changes four beats to two, or two beats to one.
+
+Press **R** to restart the same playtest. From Pause or results, press **2** or **4** to restart with that loop length. Compare loop kills and **Time Empty**, the percentage of combat time spent with all six rounds deployed. Pauses, rewards and transitions don't count.
+
+## Odd Time
+
+Choose **Playtests → Odd Time / 7/8 + 5/8** for a single Synth set with six rounds. Collect 30 XP to finish. Both stage sizes work, and the challenge leaves your personal best alone.
+
+Count **7/8** as **ONE two · ONE two · ONE two three**. Each group starts with a scoring kick. The gold hourglass enemy, the **Shifter**, cuts the next bar to **5/8** (2 + 3) while alive. Destroy it before the bar line to prevent the change, or during 5/8 to restore 7/8 on the next downbeat. A gold arrow points toward an offscreen Shifter.
+
+The beat strip shows the current meter and groups. An arrow under the meter previews a change at the next bar. The last group lasts three eighths, so wait an extra eighth before clicking again. Weapon loops keep their two-second period and drift across the bar lines. The campaign and Boss Rush stay in 4/4.
 
 ## Soundcheck
 
@@ -19,17 +47,42 @@ Choose **Soundcheck** from the main menu to audition the six tracks. Click a tra
 | 05 | Dubstep | Aftershock | A ring on the half-time snare and an aimed reply |
 | 06 | Orchestra | The Maestro | Alternating rings and fans over the opening harmony |
 
-Each genre has matching enemy shells, a movement rhythm, a boss housing and a turntable lighting pattern.
+Each track has a distinct grid and animated boss core. Look for record grooves in Synth, diamonds in Trance, stepped waves in 8-bit, saw teeth in Metal, speaker cones in Dubstep and overlapping petals in Orchestra. Enemy shells burst into glowing shards that tumble across the grid, trailing sparks in their wake. Dash through a shot to pull its branches back into the ship.
+
+## Weapon Lab
+
+Open **Playtests → Weapon Lab** or run [weapon_lab.tscn](weapon_lab.tscn) in Godot. Compare plain Pulse and all 41 module combinations against three stationary waves and the moving first boss. Select a column to rank by clear time, filter by module count and click any row to replay it. Toggle chips to make your own comparison. Negative percentages show time saved against plain Pulse.
+
+**Stacked / 4 Beats** uses the campaign rules. All equipped chips combine on every round. Click the mode button to cycle through two earlier versions. **Chambers / 4 Beats** assigns one chip per pitch in the listed order. **Stacked / 2 Beats** uses the original shorter loop, two-round early trial and earlier bug health. The table below shows the campaign settings.
+
+| Trial | Enemy health from | Targets | Total HP | Rounds |
+| --- | --- | ---: | ---: | ---: |
+| Early | Synth | 8 | 13 | 3 |
+| Mid | Industrial 8-bit | 16 | 30 | 5 |
+| Late | Orchestra | 24 | 78 | 6 |
+| Boss | The Conductor | 1 | 56 | 6 |
+
+**Space** plays or pauses, **R** restarts, **1–4** change trials and the left and right arrows turn pages. Replay speed leaves the measured time unchanged. **Focus** and **Eighth Notes / Rapid Fire** rerun the table. **Copy CSV** copies all 168 trials for the current settings, including shots, reloads, repeat kills, rounds reclaimed, hits taken and ticks spent out of ammo.
+
+**Early, Mid and Late** test crowd coverage. The pilot stays in the centre and aims at the nearest living target. Every target is within Buckshot range. The lab refills the rack one loop after the last shot, two seconds for either four-beat mode or one second for the two-beat version.
+
+**Boss** tests close-range damage under pressure. The pilot starts at the six-round Practice spawn, chases The Conductor, fires once in range and dashes toward a nearby trail when empty. The boss moves, fires and sweeps as usual. Reinforcements stay off. The pilot spends dashes on ammo and keeps fighting after five hits so every weapon gets a time. An asterisk marks runs that cost at least the starting five HP. Try **Boss Rush / Practice** to check whether you can survive with that build.
+
+Eighth Notes fires every 0.25 seconds. Rapid Fire pulls the trigger whenever the weapon is ready. Both use normal beat bonuses, hit detection, fractional damage and repeats. No upgrades or relics apply. The timer stops at the final kill. A trial still running at 90 seconds shows DNF and has blank time fields in the CSV.
+
+To refresh the full comparison from the Linux build, run `./build/Sixtrack.x86_64 --headless -- --weapon-csv="$PWD/build/Sixtrack-weapons.csv"`. Use the [Godot verification command](#verify-and-export) to measure source changes before rebuilding.
 
 ## Boss Rush
 
-Choose **Boss Rush / Practice** on the title screen. Press **Enter** for Full Rush or **1–6** to practise a single boss. For single fights, toggle modules under Boss Select before choosing a boss. Click a selected module again to remove it. Rounds cycles from one to six. Full Rush always starts with unmodified Pulse. F8 toggles God Mode. Both modes leave your campaign personal best alone.
+Choose **Boss Rush / Practice** on the title screen. **Starting Modules** apply to both Full Rush and Single Boss. Choose up to three chips by clicking them or using **Q / W / E** for Fork, Press and Rail, and **A / S / D** for Rattle, Vinyl and Buckshot. A double-click counts once. Toggle a lit chip off to free a slot. Leave all three slots empty to start with plain Pulse. Every round uses every selected chip, even in one-round practice. The bottom bar shows the next chamber to fire.
 
-Full Rush starts with three Pulse rounds. After each of the first five wins you choose an upgrade and a relic. Bosses 1, 3 and 5 also offer a Pulse module on a separate screen. Each new boss restores full health and adds one round up to six. Press **R** to retry the current fight with your starting build and score for that fight. Pause to return to Boss Select.
+Click a boss or press **1–6** for a single fight. **Rounds** cycles from one to six for Single Boss. F8 toggles God Mode. Both modes leave your campaign personal best alone.
+
+Click **Full Rush** or press **Enter** to start with your chosen modules and three rounds. After each of the first five wins you choose an upgrade and a relic. Bosses 1, 3 and 5 also offer a module if a slot is free. Each new boss restores full health and adds one round up to six. Press **R** to retry the current fight with your starting build and score for that fight. Pause to return to Boss Select.
 
 | Boss | What to watch for |
 | --- | --- |
-| The Conductor | Move out of the horizontal band before the downbeat. |
+| The Conductor | Move out of the horizontal band before the downbeat. The first six points of Pulse damage each bar land at full strength. A gold arc counts down the rest of the bar while Pulse deals 25% damage. |
 | Prism | Prism starts alone for at least four seconds. Two slightly translucent reflections split off for ten seconds, then fuse back into the core for four seconds. Look for a warm glint in the central triangle. Only the real core reacts to hits, sending a gold pulse out to its crystal tips. You can damage it throughout the fight. |
 | Blue Note | Clear the red lanes before the lights from both ends meet in the middle. At low health the grid alternates columns and rows. |
 | Shredder | The dashed amber path tracks you for one beat. Step aside when it turns solid red. The burning trail fires sideways from each pair of chevrons. Below half health, Shredder charges every bar. |
@@ -38,11 +91,15 @@ Full Rush starts with three Pulse rounds. After each of the first five wins you 
 
 ## Play
 
-Start Run drops straight into the arena with Pulse and one round. Every shot repeats until you dash across its trail. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six Pulse rounds and plays two sets per track.
+Start Run drops straight into the arena with Pulse and one round. Collect **8 XP** to unlock chamber two. Shots repeat every **four beats** (two seconds at 120 BPM) until you dash across the trail. The bright marker runs back to the muzzle during the last half of each cycle. A lit pip on the ship means a loaded round. A hollow one means that round is looping. Quick Start begins with six Pulse rounds and plays two sets per track.
 
 The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
 
 **Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. Antenna extends the radius to 54 units and Sustain gives you nine seconds. The ring around the note shows its remaining time and turns gold for the final 1.5 seconds. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
+
+The ship sucks in XP notes with a short rush of air and a soft pop. The pitch rises by an octave over each set while the sound stays 212 ms long. Collecting several notes in one sweep plays the sound once at the new pitch.
+
+Pulse cycles through loaded chambers in order. Click a loaded chamber in the bottom strip or press **1–6** to play a particular pitch next. The outline shows what will fire. Firing resumes the cycle from there. Each chamber keeps its pitch through repeats and reclaims. Loaded chambers show their pitches from A2 through E4. Pause to see the modules shared by every pitch.
 
 Each full XP bar triggers a one-second **Set Complete** splash showing the set name and XP total. The reward or boss introduction follows automatically. The first track of a standard run follows this sequence.
 
@@ -66,11 +123,20 @@ Pulse stays with you for the whole run. Each unmodified shot and repeat stops at
 | --- | --- | --- |
 | Basic upgrade | Seven set rewards in the campaign, or after bosses 1–5 in Full Rush | Record sleeve and upgrade icons |
 | Relic | After each of the first five bosses | Gold-marked record and a gold ring in Pause |
-| Weapon module | After the relic from The Conductor, Blue Note and Aftershock | **Modify Pulse** screen with chips and three sockets |
+| Weapon module | After the relic from The Conductor, Blue Note and Aftershock | **Modify Pulse** screen with equipped modules and three chip choices |
 
-Each module offer has three different unowned choices. Click a chip or press **1–3** to install it. Click **Pass** or press **0** to leave Pulse as it is. A pass spends that offer. The next module choice still comes at the usual boss. Your relic stays equipped either way.
+Each offer has three unowned chips. Click a chip or press **1–3** to add it to Pulse. **0** or **Pass** spends this offer and keeps your relic and current weapon.
 
-Fork, Press, Rail, Rattle, Vinyl and Buckshot can combine in any order. The sockets beside Pulse in the HUD and Pause show your current modules. Every trigger uses one round and kicks once. Each repeat keeps the original aim and focus. Dash across any branch to reclaim the whole round. A fresh run clears the sockets.
+**Each pickup changes every shot and repeat.** Stack up to three modules in any order. New chambers inherit the entire weapon. Repeats keep the original direction and focus. Dash through any branch to recover that whole round.
+
+For example, Fork splits Buckshot into two fans of three. Add Rattle and both fans fire three times per trigger. Each of the six pitches can play that pattern independently.
+
+- **Fork** fires two angled beams. Hold **Shift** to narrow the gap.
+- **Press** deals 2.5 damage within 180 units. A kick adds enough to drop a three-HP tank.
+- **Rail** fires a wider beam that pierces enemies.
+- **Rattle** follows the opening shot with two lighter waves of 0.75 damage each.
+- **Vinyl** sends one spinning record to the dashed circle. Only the moving record cuts. A lap takes one loop, or two with Press. Hold **Shift** for a tighter orbit. Dash through any part of the groove to reclaim it.
+- **Buckshot** fires three full-strength pellets up to 150 units. Overlapping pellets hit each enemy once per wave.
 
 For tuning, examples and interaction rules, see the [Pulse playtest notes](WEAPON_MODULES.md) (spoilers).
 
@@ -78,7 +144,7 @@ For tuning, examples and interaction rules, see the [Pulse playtest notes](WEAPO
 
 Seven campaign drafts each offer three basic upgrades you don't own. There are 16 basic upgrades and seven relics. Each can be taken once, including Shell. Full Rush omits the two XP cards.
 
-Each upgrade or relic card shows a record, a name and a cryptic line. Hover highlights the record. Pause shows the same lines for the rewards you own.
+Each card shows a one-line summary of its effect. Pause to review your upgrades, relics and equipped Pulse modules.
 
 <details>
 <summary>Upgrade and relic effects for playtesting (spoilers)</summary>
@@ -105,8 +171,8 @@ Each upgrade or relic card shows a record, a name and a cryptic line. Hover high
 | Relic | Effect |
 | --- | --- |
 | Bass Drop | On-beat shots damage nearby enemies and clear incoming bullets around you. |
-| Double Time | Every trail fires twice per bar, one second apart. |
-| Gravity | Trails pull nearby enemies into the firing line before each repeat. |
+| Double Time | Halve the loop length. Campaign repeats now come every two beats. |
+| Gravity | Trails pull nearby enemies into the firing line or Vinyl groove before each repeat. |
 | Backlash | Reclaim a round to blast nearby enemies and erase incoming shots. |
 | Fracture | Repeats add two piercing side beams that deal one damage each. |
 | Relay | The first direct hit on each enemy per strike arcs to a nearby enemy for one damage. |
@@ -120,7 +186,7 @@ Watch the muzzle for a gold tip when Lead In is ready, a split barrel for Fractu
 
 | Track | Standard XP goals | Quick Start XP goals | Standard run |
 | --- | --- | --- | --- |
-| 1 · Synth | 10, 22, 28, 32 | 6, 20 | Ammo, upgrade, ammo, upgrade, boss |
+| 1 · Synth | 8, 28, 36, 46 | 6, 24 | Ammo, upgrade, ammo, upgrade, boss |
 | 2 · Trance | 30, 32, 34, 36 | 96, 97 | Ammo, upgrade, ammo, fourth set, boss |
 | 3 · Industrial 8-bit | 100, 101 | 116, 117 | Upgrade, final round, boss |
 | 4 · Metal | 118, 119 | 136, 137 | Upgrade, second set, boss |
@@ -129,7 +195,7 @@ Watch the muzzle for a gold tip when Lead In is ready, a split barrel for Fractu
 
 Quick Start has two sets per track, with upgrades after both sets in Synth and after the first set in later tracks. Its faster spawns and six starting rounds support larger XP goals. Bars above 20 XP have dividers every five notes, or every ten above 60. Tracks 2–6 aim for roughly two to four minutes including the boss. Collection speed determines when each set ends.
 
-Ammo capacity, modules, upgrades, relics, health and score carry over.
+Ammo capacity, modules, upgrades, relics and score carry over. Each cleared XP set repairs one HP. Each new track starts at full health. The Conductor has 48 HP in Standard and 56 HP in Quick Start and Boss Rush.
 
 The basic synth keeps playing through boss collapses, completion screens, ammo rewards, card choices and boss introductions. It drops 4 dB in the menus. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
 
@@ -140,12 +206,15 @@ The opening mix follows the initial crowd. One living enemy calls for bass, then
 | WASD / arrows | Accelerate and steer |
 | Hold Shift | Brake, reduce recoil and tighten spread |
 | Mouse / left click | Aim / shoot |
+| Middle mouse drag in Open Stage | Pan the view. Release to follow the ship. |
 | Right click / Space | Dash toward cursor and reclaim trails |
 | F | Shoot nearest enemy |
+| 1–6 or click a loaded chamber | Select the next shot |
 | 1–3 on a choice screen | Pick an upgrade, relic or module |
 | 0 on Modify Pulse | Pass on this module offer |
 | P / Escape | Pause, resume or leave a menu |
 | M / G | Mute / fullscreen |
+| C | Cycle the saved colour palette |
 | F3 / F4 | FPS overlay / cycle frame limit |
 | F5 | Toggle VSync |
 | F6 | Toggle full or reduced visual effects |
@@ -162,7 +231,7 @@ Every dash travels up to 150 units, or 210 with Stretch. The base cooldown is 0.
 
 ### Movement and shooting
 
-Tap a direction to nudge the ship a short distance. Hold to reach cruising speed and coast on release. Steer up to 90 degrees to carry speed through a bend. Press the opposite direction to brake faster. The twin blue trails follow your path independently of where you aim. Keep steering along a dash as you land to carry extra speed, or release movement before landing to stop at the endpoint. Dashing cancels incoming momentum.
+Tap a direction to nudge the ship a short distance. Hold to reach cruising speed and coast on release. Steer up to 90 degrees to carry speed through a bend. Press the opposite direction to brake faster. The twin trails follow your path independently of where you aim. Keep steering along a dash as you land to carry extra speed, or release movement before landing to stop at the endpoint. Dashing cancels incoming momentum.
 
 Each shot kicks the ship away from the target. Buckshot increases recoil and Press has the strongest kick. Fire behind you for a burst of speed or shoot ahead to scrub speed. Repeats stay anchored and never push the ship.
 
@@ -174,49 +243,64 @@ Click on the kick for one extra damage on a shot and all its repeats, once per b
 
 The charge adds one damage to the initial hit, including a Latch shot. For example, reclaim on one kick and click Pulse on the next to deal three damage up front and two on each repeat. Holding the trigger spends the charge as soon as Latch can fire, so release it to save the shot for the beat.
 
-Both bonuses use the same ±85 ms timing window once beat scoring begins. Increase the offset in the pause menu if sound reaches you late. The crosshair highlights the adjusted timing window. The beat strip follows the music.
+**Fire halfway between kicks** for a wider repeat. The mint **&** marks the ±60 ms window. A manual shot in that window snaps its repeats to the eighth note and adds six units to their radius. Initial width and damage stay the same. Each eighth can earn this bonus once. Automatic follow-ups from Latch earn neither timing bonus.
+
+Shots and reclaims on the kick use a ±85 ms timing window once beat scoring begins. Increase the offset in the pause menu if sound reaches you late. The crosshair highlights the adjusted timing window. The beat strip follows the music.
+
+The first kick of each bar is the **downbeat**. Watch for gold on the beat strip and crosshair. From the first bar, including the tutorial, you can earn **one movement bonus per downbeat** within the same ±85 ms window. The first qualifying move wins.
+
+- **Snap** — Turn 90° or more while moving to redirect your momentum instantly and gain 25% speed for half a beat (0.25 seconds). The trails turn gold during the boost. Dashing ends it.
+- **Breakbeat** — Launch a dash on the downbeat to shatter enemy bullets within 30 units of your path. A bass hit and gold dash trail mark the bonus. It lasts through landing, even on a long dash with Stretch.
+
+Of the two movement bonuses, **Breakbeat** displays its name beside your ship. A manual shot or trail reclaim on its own shows **DOWNBEAT**. Shot damage and reclaim charges still use their own timing, so you can earn them alongside either movement bonus.
 
 ### Enemy rhythm
 
-Watch for a closing ring and listen for a rising chime. Enemies form at random points on the deck over half a beat (0.25 seconds). The ring is harmless and shots pass through it. If you’re within 168 units when the ring closes, it shows a pause symbol. The enemy appears at that same spot when you move clear. Reinforcements start on sixteenth notes. At peak density, new rings appear every three sixteenths (0.375 seconds) in both modes.
+Watch for a closing ring and listen for a rising chime. Enemies form over half a beat (0.25 seconds). On the open stage, reinforcements favour the direction you travel while still arriving from behind. Panning has no effect on their placement. The ring is harmless and shots pass through it. If you’re within 168 units when the ring closes, it shows a pause symbol. The enemy appears at that same spot when you move clear. Reinforcements start on sixteenth notes. At peak density, new rings appear every three sixteenths (0.375 seconds) in both modes.
 
 Each enemy has a quiet sound that pans with its position and gets louder near the ship. Bugs and gunners tick on every beat. Tanks, shields and flankers accent beats 1 and 3, darts answer on 2 and 4, and amplifiers pulse on 1 and 2. Bosses keep their own entrance paths and sound on each volley.
 
 Enemies glide between short pushes. Bugs push on every beat, tanks on beats 1 and 3, and darts on beats 2 and 4. Listen for extra accents from the track, especially the guitar in Metal and the half-time snare in Dubstep.
 
-Gunners move on the beat to find their preferred range. Watch the gold ring fill. A white aiming mark appears one beat before the shot and the gunner briefly stops moving. Each gunner fires every five beats. New gunners take the least crowded beat available. Projectiles travel at a steady speed after launch.
+Gunners move on the beat to find their preferred range. Watch the ring around the gunner fill. A white aiming mark appears one beat before the shot and the gunner briefly stops moving. Each gunner fires every five beats. New gunners take the least crowded beat available. Projectiles travel at a steady speed after launch.
 
 Bosses follow the accents in the [Soundcheck table](#soundcheck). Their ports wind up before each volley. Reduced effects keep the attack cues visible. Beat calibration adjusts player input timing only.
 
 ### Enemy progression
 
-Standard spaces out arrivals in Synth. Enemies move 20% slower in Synth sets and 10% slower in Trance sets than their Quick Start counterparts at the same pressure. Armour plates show the extra hits a basic enemy can take. Each kill still drops one XP note outside boss fights.
+Standard opens the four Synth sets with 1, 3, 5 and 7 enemies. Watch for pairs in Intake and Override. Feedback and Redline bring in a steady stream of reinforcements. Enemy speed rises from 85% of normal in Intake to 90% in Override, 95% in Feedback and full speed in Redline. Trance sets keep their 10% slowdown.
+
+Reinforcements speed up twice per Standard Synth set, at 10 and 20 seconds. Filling one third or two thirds of the XP bar early brings the corresponding speedup forward. Quick Start keeps its six bugs at the start, then opens Redline with eight enemies and uses the same XP thresholds for faster arrivals.
+
+Arcs around the shell show the extra hits a basic enemy can take. Each kill drops one XP note outside boss fights.
 
 | Track | Bug HP | Dart HP | Gunner HP | Tank HP | Encounter |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Synth | 1 | 1 | 2 | 3 | Start with bugs. Standard delays darts until 30 seconds into Intake and guns until 22 seconds into Override. |
+| Synth | 1 | 1 | 2 | 3 | In Standard, the eighth enemy announced in Intake is a dart. Override introduces a tank fifth and a gunner twelfth. |
 | Trance | 1 | 1 | 2 | 3 | Flankers circle the ship and lock a path two beats before charging. Change direction once the line appears. |
-| Industrial 8-bit | 2 | 1 | 2 | 4 | Shield carriers block incoming beams from the front for three beats per bar. Flank them, set a loop behind them or shoot on beat four. |
-| Metal | 2 | 1 | 3 | 4 | Amplifiers speed up linked attackers by 45% for the first two beats of each bar. Destroy the purple hub to break the links. |
-| Dubstep | 2 | 2 | 3 | 5 | Mix up to two specialist roles. Keep a path clear to reclaim shots around shields. |
-| Orchestra | 3 | 2 | 4 | 6 | The toughest armour makes beat bonuses and repeated hits particularly useful. |
+| Industrial 8-bit | 1 | 1 | 2 | 4 | Shield carriers block incoming beams from the front for three beats per bar. Flank them, set a loop behind them or shoot on beat four. |
+| Metal | 1 | 1 | 3 | 4 | Amplifiers speed up linked attackers by 45% for the first two beats of each bar. Destroy the purple hub to break the links. |
+| Dubstep | 1 | 2 | 3 | 5 | Mix up to two specialist roles. Keep a path clear to reclaim shots around shields. |
+| Orchestra | 2 | 2 | 4 | 6 | The toughest armour makes beat bonuses and repeated hits particularly useful. |
 
 Each new specialist starts alone for two seconds on its debut track. Later specialists replace bug spawns. Boss reinforcements use only the four basic types. After the first reinforcement, they arrive every 2.5 seconds in Standard and every 2 seconds in Quick Start.
 
 ## Simulation and rendering
 
-Open the pause menu to change video settings. The game saves each change immediately. The default is uncapped, with VSync off. The two settings are independent. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. One bar takes 240 ticks. Keep the physics project setting aligned with Sim.HZ.
+Open the pause menu to change video settings. The game saves each change immediately. The default is uncapped, with VSync off. The two settings are independent. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. A bar takes 240 ticks in 4/4, 210 in 7/8 and 150 in 5/8. Keep the physics project setting aligned with Sim.HZ.
 
 - src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
 - src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
-- src/pulse.gd resolves module combinations and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
+- src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
 - src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six tracks sequence the same individual samples rendered from the browser synth. src/score.gd mixes four additional looping stereo parts per later track. They run together for eight bars, including when a part is silent, and resynchronize after a stall. The scoring kick stays on the simulation clock. Playback is not sample accurate.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
-- src/lighting.gd manages up to 36 beam lights across six shots, six most recent flashes, up to 65 scorch marks, and a circular pool of 3,072 GPU sparks. shaders/foundry.gdshader shades the steel surface, moves the smoke and synchronizes the turntable lights to the kick. shaders/sparks.gdshader animates flying debris against a clock that freezes during pause.
-- F6 cuts spark density and peak brightness, disables shake, shock distortion, smoke puffs and loose fragments, and preserves warning bands, enemy shots and reload markers.
-- src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. The original samples and their new layers use a dedicated pool. Enemy sounds have a separate pool of positional players with lower gain for simultaneous cues. Simultaneous chain and crossing accents are grouped to leave room for warnings and the beat.
-- src/preview.gd draws record sleeves for upgrades and relics, plus the separate module sockets and chips. shaders/motor.gdshader drives the boss ports and tracking eye. src/turntable.gd drives the menu cylinder and pointer lighting.
+- The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
+- src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
+- phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections.
+- F6 reduces spark density and peak brightness. It disables bloom, shake, grid ripples, dash ribbons and loose fragments while preserving warning bands, enemy shots and reload markers.
+- src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
+- src/preview.gd draws record sleeves for upgrades and relics, plus the shared Pulse slots and module chips. src/turntable.gd steers the title screen’s six traces with the pointer.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
 
 ## Music sources
@@ -229,15 +313,7 @@ Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to
 
 ## Art sources
 
-The baked textures ship in art/. To rebuild the normal and material map, flow noise, scorch and plume textures, run the following optional step with a C++17 compiler and libpng development headers.
-
-```sh
-mkdir -p build
-g++ -std=c++17 -O3 tools/mill.cpp -lpng -o build/mill
-build/mill
-```
-
-The skiff and enemy shell are editable SVGs. The turntable texture stores normal components in red and green, reflectance in blue and enamel coverage in alpha.
+The ship, thrusters, weapons, shells and reward records are drawn in code. The palettes live in [phosphor/phosphor.gd](phosphor/phosphor.gd). The [art directory](art/) supplies the icon, wordmark, upgrade symbols, halo and fonts. The original industrial artwork and its generator in tools/mill.cpp remain available for reference. The Linux preset excludes the retired textures and shaders.
 
 ## Verify and export
 
@@ -249,23 +325,31 @@ export XDG_DATA_HOME="$work/data"
 godot --headless --import
 godot --headless --script tests/run.gd -- --pace
 godot --headless --script tests/score.gd
+godot --headless --script tests/phosphor.gd
+godot --headless --script tests/open_stage.gd
+godot --headless --script tests/weapon_lab.gd
+godot --headless res://weapon_lab.tscn -- --weapon-csv="$work/weapons.csv"
 godot --headless --export-release Linux "$work/Sixtrack.x86_64"
 "$work/Sixtrack.x86_64" --headless --quit-after 120
 ```
 
-To test persistent video settings on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
+The Weapon Lab export runs 504 wave trials and 168 boss trials across both trigger settings and both focus states. Compare the same loadout, stage, focus and trigger columns before and after tuning. Divide `clear_ticks` and `empty_ticks` by 120 to get seconds. [The trial script](src/weapon_trial.gd) uses the live campaign health, weapon code and boss encounter.
 
-Run rendering checks on an isolated display. Use `--resolution 1920x1080 -- --benchmark` on the candidate export for the stress test. Stage captures, renders and the new MP4 under the temporary directory. Verify the exported game, video and audio before updating both current files in build/. Keep build/.gdignore.
+The Phosphor tests check that fragments tile each shell across all six tracks, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
 
-For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and tries to dodge approaching bullets in boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup.
+To test persistent video settings and measure HDR highlight limits on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
+
+Run rendering checks on an isolated display. Use `--resolution 1920x1080 -- --benchmark` on the candidate export for the stress test. Verify the exported game before updating `build/Sixtrack.x86_64` for manual playtesting. For an optional gameplay preview, stage captures and renders in the temporary directory and verify the video and audio before updating `build/Sixtrack-gameplay.mp4`. Keep `build/.gdignore`.
+
+For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 10 | 20.39 s | 6 | 3.50 s |
-| 2 | 22 | 32.54 s | 20 | 13.18 s |
-| 3 | 28 | 33.58 s | — | — |
-| 4 | 32 | 45.71 s | — | — |
+| 1 | 8 | 11.33 s | 6 | 4.43 s |
+| 2 | 28 | 33.07 s | 24 | 15.29 s |
+| 3 | 36 | 35.58 s | — | — |
+| 4 | 46 | 36.48 s | — | — |
 
-The tests exercise all 42 loadouts with and without focus, reversed module order, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and 10 seeded runs. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and 10 seeded runs. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
 This build targets mouse and keyboard on Linux. Steamworks, Steam Input, controller navigation, and a Windows export preset are future milestones.

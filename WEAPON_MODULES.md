@@ -2,11 +2,25 @@
 
 Sixtrack Vol. 05 · 0.6.0
 
-**Pulse is the permanent weapon.** Modules occupy three dedicated sockets beside Pulse. Relics occupy none of them. You can take all five relics and all three modules in the same run.
+**Every module changes Pulse across the entire rack.** Collect up to three chips and five relics in one run. The six chambers keep their individual pitches and timing. They all play the same weapon.
+
+## Play a bar
+
+Open **Boss Rush / Practice**. Press **Q**, **S**, **D** to combine Fork, Vinyl and Buckshot. Press **1** for The Conductor. Every trigger launches two groups of three records spinning in opposite directions. With six rounds loaded, try this rhythm.
+
+| Count | 1 | & | 2 | & | 3 | & | 4 | & |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pitch | A2 | E3 | G3 | — | A3 | C4 | E4 | — |
+
+The same phrase returns every four beats. Dash through a groove to remove its note and recover that round. The next time you play it, it still launches all six records.
+
+The gun cycles through loaded pitches. Use **1–6** or click a loaded chamber to choose your next pitch. Pause to see the full weapon.
 
 ## Try a build
 
-Open **Boss Rush / Practice**. Under **Pulse Modules**, click up to three chips. Click a lit chip to remove it. Once all three sockets are full, remove one to try something else. Click **Rounds** to cycle from one to six. Select a boss with the mouse or **1–6**. **R** retries the same fight with the same loadout. Return to Boss Select to change it. **Enter** starts Full Rush with plain Pulse regardless of the practice selection.
+Open **Playtests → Weapon Lab** to [compare clear times](README.md#weapon-lab) across all 42 loadouts. Select a wave or **Boss** to sort the results, then click a row to see where the shots land. Try both trigger settings to see the effect of longer firing delays.
+
+Open **Boss Rush / Practice**. Under **Starting Modules**, click up to three chips or use the shortcut printed on each chip. Click a lit chip to remove it. Select a single boss with the mouse or **1–6**, or click **Full Rush** or press **Enter** to play all six. Both modes use the selected modules. Full Rush starts with three rounds. **Rounds** sets the ammo count for single fights. Even a single round uses all three chips. **R** retries the current fight with the same loadout. Return to Boss Select to change it.
 
 To test the offers quickly, start a run and press **F9** during each set or boss. Pick the rewards normally. Skipping disables the personal best for that run.
 
@@ -15,23 +29,23 @@ To test the offers quickly, start a run and press **F9** during each set or boss
 | Mode | Bosses 1, 3 and 5 | Bosses 2 and 4 |
 | --- | --- | --- |
 | Standard and Quick Start | Relic, then module | Relic |
-| Full Rush | Upgrade, then relic, then module | Upgrade, then relic |
+| Full Rush | Upgrade, then relic, then module if there is room for a chip | Upgrade, then relic |
 | Single-boss practice | Fight ends | Fight ends |
 
 The Maestro ends the run. Campaign upgrades remain set rewards.
 
-**Choose a Relic** shows records with gold markings. **Modify Pulse** shows circuit boards with the current sockets above them. After the half-second input delay, click a chip or press **1–3** to install it. **0** or **Pass** spends this offer and keeps your current setup. Each deal draws three distinct unowned modules. Its random draw is independent of the relic and enemy rolls.
+**Choose a Relic** shows records with gold markings. **Modify Pulse** shows the current stack above three chips. After the half-second input delay, click a chip or press **1–3** to add it to all rounds. The order you pick chips makes no difference.
 
-Picks last for the run. Installation order determines the socket order only. Check Pause to see the installed names separately from the upgrade and relic list. During combat there is no weapon switching.
+**0** or **Pass** spends this offer and keeps your current setup. Each deal draws three distinct unowned modules independently of relics and enemies. Installed chips last for the run and apply to newly unlocked rounds.
 
-| Chip | Inscription |
+| Chip | Card description |
 | --- | --- |
-| Fork | The road disagrees. |
-| Press | All that heat, so close. |
-| Rail | No stops on this line. |
-| Rattle | A loose screw in the drum. |
-| Vinyl | Watch the rim. |
-| Buckshot | A fistful of thunder. |
+| Fork | Fire two angled shots. |
+| Press | 2.5 damage at short range. |
+| Rail | Fire wide piercing shots. |
+| Rattle | Fire a three-shot burst. |
+| Vinyl | Discs orbit where you aim. |
+| Buckshot | 3 short-range pellets. |
 
 Hover highlights a chip. The first shot in the arena is the demonstration.
 
@@ -40,45 +54,109 @@ Hover highlights a chip. The first shot in the arena is the demonstration.
 
 ## One round, one kick, one reclaim
 
-Plain Pulse fires one straight beam to the arena edge. It hits the first living target for one damage. Repeats check the line again, so removing the front enemy exposes the next. The whole trail remains reclaimable beyond a hit or a shield. Crossing any branch with a dash returns one round and cancels its pending waves and moving discs.
+Plain Pulse fires a straight beam up to 1,000 units or to the arena edge. It hits the first living target for one damage. Repeats check the line again, so removing the front enemy exposes the next. The whole trail remains reclaimable beyond a hit or a shield. Crossing any branch with a dash returns one round and cancels its pending waves and moving discs.
 
-A shot saves its origin, aim, focus and pattern. Repeats use those values and the original beat, even after the ship moves. The normal period is one bar (two seconds at 120 BPM). Repeats consume no ammo and cause no recoil.
+A shot saves its origin, aim, focus and pattern. Repeats use those values and the original beat, even after the ship moves. The normal period is four beats (two seconds at 120 BPM). The return marker crosses the trail in the final half of the cycle. Repeats consume no ammo and cause no recoil.
+
+A manual shot within ±85 ms of the kick adds one damage to its opening wave and each repeat. Aim for the **&** halfway between kicks within ±60 ms to add six units to repeat radius instead. The initial shot stays the same width. Each bonus is available once per corresponding note. A mint flash and a short chime mark an offbeat.
+
+In [Playtests](README.md#loop-length-playtest), **2 Beats** halves the normal repeat period, Vinyl lap time and spacing between cuts. Double Time halves those intervals again. Trigger delays, Rattle’s follow-ups and the kick stay at their usual timings.
 
 | Module | Behaviour |
 | --- | --- |
 | Fork | Two lanes at ±9°. Hold Shift to halve the angle. |
-| Press | Three base damage, 180 units of reach and a heavier kick. |
-| Rail | Each lane continues through bodies. The front face of an active shield blocks it. |
-| Rattle | Full pattern at ticks 0, 15 and 30 at 120 Hz. The last two waves each deal one damage per target. |
-| Vinyl | Discs travel at 1,400 units/s. Their radius is three times the normal hit radius, starting at 18 units. Each tick checks the space travelled. |
-| Buckshot | Five lanes at 0°, ±10° and ±20°, up to 245 units. Two or more pellets on one target add one damage to the first wave. |
+| Press | 2.5 base damage, 180 units of reach and a heavier kick. |
+| Rail | Adds 3 units to the hit radius of its beam. Shots pierce enemies. The front face of an active shield still blocks them. |
+| Rattle | Fires at ticks 0, 15 and 30 at 120 Hz. The last two waves each deal 0.75 damage per target. |
+| Vinyl | Place a spinning record at the cursor. It travels around a groove of radius 40 every four beats. Hold Shift to shrink the radius to 30. |
+| Buckshot | Three full-strength lanes at 0° and ±14°, up to 150 units. Each wave hits a target once. |
 
-Fork with Buckshot makes six lanes at ±4°, ±12° and ±20°. Focus halves every angle. Press sets the shorter range even with Buckshot. Rail cannot extend that range.
+Enemies retain fractional health between hits. An offbeat Press shot leaves a three-HP tank with half a hit point. On the kick, Press deals 3.5 damage. A Buckshot round can hit three separate enemies.
 
-Pulse starts with 135 recoil and a 0.112 s trigger delay. Buckshot raises those to 215 and 0.225 s. Press sets them to 285 and 0.25 s. Rattle enforces at least 0.25 s between shots. Focus and Anchor reduce recoil as usual.
+Pulse starts with 135 recoil and a 0.112 s trigger delay. Buckshot raises those to 215 and 0.15 s. Press sets them to 285 and 0.25 s. Rattle enforces at least 0.25 s between shots. Focus and Anchor reduce recoil as usual.
 
-## Combinations to try
+## Layering examples
 
-| Combination | What to check |
+| Combination | Result on every pitch |
 | --- | --- |
-| Press + Rail | A short lance hits every enemy in reach for three. |
-| Fork + Rail + Vinyl | Two spinning discs travel down diverging lanes and pass through crowds. |
-| Press + Buckshot + Rattle | A stationary target catching several pellets takes 4 + 1 + 1 before other bonuses. |
-| Fork + Buckshot + Rattle | Six branches and three waves share one round. Try it with and without Shift. |
-| Rattle + Vinyl | Three discs can be in flight together. Reclaim during the burst or pause before impact. |
+| Press + Rail | A short, piercing lance with 2.5 base damage. |
+| Fork + Buckshot | Two fans at ±8°, ±19° and ±30°. Focus halves each angle. |
+| Fork + Buckshot + Rattle | Six lanes fire on the opening wave and both follow-ups. All three waves cost one round. |
+| Fork + Vinyl + Rail | Two piercing records circle the groove in opposite directions. |
+| Vinyl + Rattle | Three records travel around the same groove a third of a lap apart. |
+
+## Vinyl orbits
+
+Aim using the dashed circle. The centre stays within weapon range and shifts inward near walls to fit the groove. The record travels to the centre at 4,200 units/s and starts cutting on arrival. It opens out to the rim over 0.1 seconds. The launch path is harmless. Dash across the groove anywhere to reclaim all its records. A timed crossing still charges the next shot.
+
+A plain record has a 14-unit hit radius. Press doubles the lap time and raises that radius to 18. Buckshot limits placement to 150 units and gives each record a radius of 10, even with Press. Rail adds three units and removes the sixteenth-note delay after a hit.
+
+Each record can cut a target once per repeat cycle. The first cut gets the full damage bonus. Additional records can cut the same target for one damage at intervals of at least a quarter cycle. A repeat refreshes damage without restarting motion. Double Time doubles rotation speed. Gravity draws enemies toward the groove and Fracture fires from the moving record.
 
 ## Upgrades and relics
 
-- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. These width increases also scale discs.
+- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. Both upgrades add the same radius to records as to beams, 8 units for Overdrive and 3 for Aperture.
 - Latch starts another round when ready. The manual trigger earns the beat bonus. Additional automatic rounds can still spend a reclaim charge.
-- Double Time repeats the pattern every second. Fracture adds two independent piercing side beams once per repeat. Gravity uses the nearest branch.
+- Double Time repeats a campaign pattern every two beats (one second). Fracture adds two independent piercing side beams once per repeat. Gravity uses the nearest branch.
 - Crossfire can trigger once per other round crossed by a repeating strike. Branches of one round never trigger each other. Backlash triggers once per reclaimed round.
 - Tap and Relay each get one opportunity per target per strike, shared by all branches, waves, discs and Fracture beams. Simultaneous rounds keep independent hit records.
 
+## Four-beat comparison
+
+The [Weapon Lab](README.md#weapon-lab) starts in **Stacked / 4 Beats**. Click the mode button to compare it with individual chambers or the previous two-beat stack.
+
+The pilot uses six rounds, Focus and Rapid Fire against the moving 56 HP Conductor. Each row covers 42 loadouts including plain Pulse. The timer continues through lethal hits.
+
+| Rules | Fastest | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| Stacked, four beats (campaign weapon) | 8.00 s | 12.38 s | 19.37 s |
+| Individual chambers, four beats | 11.83 s | 14.10 s | 15.30 s |
+| Stacked, two beats | 8.00 s | 10.40 s | 16.99 s |
+
+With the campaign weapon, Fork + Press + Rattle cleared in 8.00 seconds with three hits taken. Vinyl alone took 19.37 seconds and ten hits. Try these in Practice to check how much a player gains by placing grooves ahead of the boss or closing to Press range.
+
+## Stacked reference · 19 December 2026
+
+The figures below describe the earlier gun, available under **Stacked / 2 Beats** in Weapon Lab. That version applies the full chip set to every round. Fork splits Buckshot into two three-pellet fans and makes Vinyl spin in opposite directions. Rattle triples Vinyl’s record count. Press doubles the lap time. Rail lets records pierce.
+
+
+
+Each cell shows the percentage of clear time saved by adding one module, before → after tuning. Negative values mean the module slowed the clear. For each wave, compare all 16 eligible starting builds with and without the module at both focus settings and both trigger settings. Take the geometric mean of the 64 ratios of clear ticks with the module to ticks without it, then subtract that mean from one.
+
+| Module | Early | Mid | Late |
+| --- | ---: | ---: | ---: |
+| Fork | 10.2% → 9.5% | 21.9% → 22.1% | 27.9% → 28.2% |
+| Press | 17.8% → 15.4% | 22.5% → 19.7% | 34.0% → 30.4% |
+| Rail | 6.9% → 8.6% | 9.8% → 10.6% | 16.3% → 22.6% |
+| Rattle | 19.7% → 20.0% | 15.0% → 21.1% | 24.0% → 19.5% |
+| Vinyl | 10.1% → 15.8% | 12.4% → 24.5% | −2.2% → 10.4% |
+| Buckshot | −17.4% → 8.1% | −3.0% → 25.8% | −11.1% → 23.1% |
+
+The original build sometimes locked the trigger for 31 ticks instead of 30. Fixing that alone raised Press and Rattle's late gains to 39.9% and 30.5%. The damage changes bring both down from those levels. Fork kept its original angles and damage. Its results shift because its partners changed.
+
+These comparisons measure coverage against stationary crowds within reach of every weapon. They miss the damage a player can sustain by chasing a boss and repeatedly dashing through spent rounds.
+
+### The Conductor · six rounds, Focus and Rapid Fire
+
+The Boss trial opens fire as each weapon comes into range. The pilot chases the moving core, takes incoming fire and reclaims rounds by dashing. No reinforcements, upgrades or relics apply. The table compares the same pilot before and after adding The Conductor’s guard. Times include runs where the pilot would have died at five hits.
+
+| Loadout | Before (s) | With guard (s) | Hits taken before → after |
+| --- | ---: | ---: | ---: |
+| Plain Pulse | 5.567 | 13.583 | 2 → 5 |
+| Fork | 5.567 | 13.583 | 2 → 5 |
+| Press | 3.808 | 10.533 | 2 → 4 |
+| Rail | 5.567 | 13.583 | 2 → 5 |
+| Rattle | 4.250 | 10.017 | 2 → 4 |
+| Vinyl | 10.258 | 16.992 | 4 → 8 |
+| Buckshot | 6.825 | 13.575 | 3 → 6 |
+| Press + Rattle + Buckshot | 3.508 | 8.008 | 1 → 4 |
+
+Overlapping Buckshot pellets already hit the core once per wave. The fast kills also occurred with plain Pulse, Press and Rattle. The Conductor now takes the first six points of direct Pulse damage each two-second bar at full strength and 25% of the excess. Shots, repeats, burst tails and records share that allowance. The guard drops before hits on the next downbeat. Dashes, blasts and chain damage bypass it. Other bosses and all 504 stationary trials keep their previous damage rules.
+
 ## Verification
 
-[Pulse](src/pulse.gd) resolves the module set. [Simulation](src/simulation.gd) handles rewards, travel, collisions and repeats. [The catalog](src/catalog.json) stores the chip names and inscriptions separately from the basic and relic records.
+[Pulse](src/pulse.gd) combines every installed chip into each shot. [Simulation](src/simulation.gd) handles rewards, travel, collisions and repeats. [The catalog](src/catalog.json) stores the chip names and descriptions separately from the basic and relic records.
 
-The [combat tests](tests/run.gd) cover 42 loadouts (plain Pulse, six singles, fifteen pairs and twenty triples), normal and focused fire, reversed pick order and repeats. [Menu tests](tests/video.gd) cover input guards, passing, installation and Practice. [Audio tests](tests/score.gd) check six simultaneous upgraded rounds. The benchmark fills all 36 paths. See the [verification commands](README.md#verify-and-export).
+The [combat tests](tests/run.gd) cover timing, offbeat width, installation, cycling, persistence and stacked combinations. [Lab tests](tests/weapon_lab.gd) run all 42 weapon combinations at both focus and trigger settings. [Menu tests](tests/video.gd) cover mouse and keyboard selection, input guards, passing and Practice. [Audio tests](tests/score.gd) check chamber voices and six simultaneous upgraded rounds. See the [verification commands](README.md#verify-and-export).
 
 </details>

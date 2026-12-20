@@ -2,21 +2,23 @@
 
 ## Next playtest
 
+- [x] Make four beats the default, unlock the second chamber at 8 XP and reward manual offbeats with wider repeats.
+- [ ] Listen for a four-kick pattern with two extra offbeats. Check whether players notice the mint cue and can reclaim one pitch deliberately.
 - [ ] **Check the opening with a new player.** Watch whether they discover how to reclaim shots, collect expiring notes and use Shift without opening Controls. Note where they get stuck.
 - [x] **Measure each XP bar separately.** The [pacing check](README.md#verify-and-export) reports opening set medians for Standard and Quick Start. The minimum after the first bar is 20 XP.
 - [ ] **Check later pacing with God Mode off.** Record set times, missed orbs and boss times for both modes. Use roughly 2–4 minutes per track as a starting point. Flag long stretches spent collecting the last few notes.
-- [ ] **Compare Pulse builds.** Pass on all three module offers in one run. In another, install a chip after each of bosses 1, 3 and 5. Record when players spot that each module is an extra reward after the relic.
+- [ ] **Compare Pulse builds.** Pass on all three module offers in one run. In another, install a chip after each of bosses 1, 3 and 5. Check that each pickup changes the full rack, including rounds unlocked later. Compare automatic cycling with choosing the next round by number.
 - [ ] **Tune movement from playtest feedback.** Check short taps, tight turns, wall slides and dash exits. Pay particular attention to Press recoil and focused Buckshot.
 - [x] **Clarify progression labels.** Filling the XP bar shows “Set Complete” and defeating a boss shows “Track Complete.”
 
 ## Next content phase
 
-- [x] Implement [Pulse modules](WEAPON_MODULES.md) with a dedicated pool, three sockets and a separate reward screen. Test passing and persistence in the campaign and Full Rush.
-- [x] Cover all 42 loadouts in combat tests, including reversed install order and focus.
-- [ ] Playtest whether players can predict a repeat after seeing a combination fire once. Check if the last module comes early enough to enjoy it.
+- [x] Implement [Pulse modules](WEAPON_MODULES.md) with a dedicated pool, one shared weapon, a three-chip limit and a separate reward screen. Test passing and persistence in the campaign and Full Rush.
+- [x] Cover all 42 loadouts in combat tests, including focus and reversed install order for the four-beat campaign.
+- [ ] Playtest whether players can predict a repeat after hearing one bar of a layered weapon. Check if the last module comes early enough to enjoy it.
 - [x] **Expand basic upgrades.** All seven campaign picks offer three unowned cards from [16 basic upgrades](README.md#reward-cards). Latch stays in the opening draft and Shell is unique.
 - [ ] **Expand relics.** Five rewards draw from seven relics. Test new combinations with Double Time, Fracture and Crossfire in a six-round build.
-- [x] Give each reward a name and a cryptic line. Check that both fit on the sleeve and in Pause.
+- [x] Give each reward a name and a one-line effect. Check that both fit on the sleeve and in Pause.
 
 ### Basic upgrade playtests
 
@@ -31,15 +33,15 @@
 - [x] Give Pulse a bright core, Fork moving barrel tips and Press a first-hit ring. Draw the reclaimable portion beyond a blocked hit as a faint line.
 - [x] Keep reward hover silent and remove the before-and-after diagrams.
 - [ ] Ask players what changed after trying their new reward. Look for rewards that still feel indistinguishable after a full set.
-- [x] Check 36 paths across six Fork + Buckshot + Rattle rounds with stacked upgrades and enemy bullets in full and reduced effects. Capture both scenes with the game's screenshot tool.
+- [x] Check the stress scene with 36 paths across six Fork + Buckshot + Rattle rounds with stacked upgrades and enemy bullets in full and reduced effects. Capture both scenes with the game's screenshot tool.
 - [x] Synthesize chamber-specific weapon sounds and check the mixer peak with six simultaneous upgraded repeats.
 - [ ] Ask playtesters to identify the repeat, the kick and danger cues by ear when several upgrades are active.
 
 ### Module balance
 
-- [ ] Compare plain Pulse, all six single modules and selected triples against the same crowd, armoured targets and boss. Record clear times, damage taken, rounds reclaimed and time spent empty.
+- [x] Compare all 42 loadouts against stationary crowds with tanks and the moving Conductor in [Weapon Lab](README.md#weapon-lab). Record clear times, hits taken, rounds reclaimed and time spent empty.
 - [ ] Check whether Fork rewards careful aim, Rail keeps a niche against crowds and Press remains useful when a boss moves away. Repeat with Shift held.
-- [ ] Test Rattle + Vinyl with Double Time and Fracture. Test Fork + Buckshot with Crossfire in reduced effects. Check audio and bullet visibility at six rounds.
+- [ ] Stack Rattle and Vinyl with Double Time and Fracture. Test Fork and Buckshot together with Crossfire in reduced effects. Check audio and bullet visibility at six rounds.
 - [ ] Tune one variable at a time in [Pulse](src/pulse.gd) or [combat](src/simulation.gd). Check that passing can still be a reasonable choice.
 
 ### Enemy variety
@@ -94,10 +96,10 @@ One continuous, score-driven survival run. Keep the arena, music and build in mo
 
 ### Visual pass on all assets
 
-- [ ] Build a contact sheet of [art assets](art/) and capture every arena, boss phase and menu in game. Mark each asset for retention, revision or replacement. Include procedural effects and [shaders](shaders/).
+- [ ] Build a contact sheet of [art assets](art/) and capture every arena, boss phase and menu in game. Mark each asset for retention, revision or replacement. Include the [Phosphor renderer](phosphor/) and [shared effects](shaders/).
 - [ ] Review the ship, thrusters, movement trails, module icons and firing effects together. Keep movement direction, aim and the installed modules easy to read during a dash.
-- [ ] Review every enemy and boss at gameplay size. Check silhouettes, animation frames, hit flashes, damage states and defeat effects. Revisit the brass imagery left over from the Jazz version of track 3.
-- [ ] Compare the six arena floors, lighting, smoke, debris and scorch marks. Preserve the shared industrial look while giving each track a recognisable visual cue.
+- [ ] Review every enemy and boss at gameplay size. Check silhouettes, attack warnings, hit flashes, armour arcs and shattering in all three palettes.
+- [ ] Compare the six grids and animated cores at full mix. Check how the patterns and overlapping ripples affect projectile visibility.
 - [ ] Review the logo, app icon, typography, HUD, record sleeves, menus, splashes and results screens. Check alignment, contrast and clipping at multiple window sizes.
 - [ ] Check crowded fights with reduced effects on and off. Make sure bullets, XP notes, looping trails and boss warnings remain easy to distinguish.
 

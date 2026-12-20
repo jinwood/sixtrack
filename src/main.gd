@@ -2,12 +2,12 @@ extends "res://src/preview.gd"
 
 func _draw() -> void:
 	buttons.clear()
+	if game.state=="lab": return
 	if game.state=="soundcheck": soundcheck()
-	elif game.state in ["home","guide"]: title()
-	elif game.state=="rush_menu": draw_texture_rect(images.veil,Rect2(0,0,840,525),false)
-	else: arena()
+	elif game.state=="home": title()
+	elif game.state in ["play","burst","paused"]: arena()
 	if game.state not in ["home","play","burst","soundcheck"]:
-		box(0,0,840,525,Color("04070bf2"))
+		interlude()
 		buttons.clear()
 		match game.state:
 			"reward": chamber_reward()
@@ -17,6 +17,7 @@ func _draw() -> void:
 			"module": module_selection()
 			"paused": pause_menu()
 			"guide": guide()
+			"playtests": playtests_menu()
 			"rush_menu": rush_menu()
 			"win","lost": results()
 	var live:=game.state=="play"
@@ -26,53 +27,109 @@ func _draw() -> void:
 	button("screen",Rect2(x+39,y,31,26),"[ ]")
 	if live: button("pause",Rect2(x+75,y,26,26),"II")
 	if show_fps:
-		text("%d FPS"%Engine.get_frames_per_second(),562 if live or game.state=="soundcheck" else 705,26 if live else 38,10,LIME,RIGHT)
+		var fps_x:=582 if game.state in ["play","burst","soundcheck","rush_menu","playtests","paused"] else 705
+		var fps_y:=26 if live else 38
+		if live and game.world_size!=Sim.SIZE:
+			fps_x=314
+			fps_y=35
+		text("%d FPS"%Engine.get_frames_per_second(),fps_x,fps_y,10,LIME,RIGHT)
 
 func title() -> void:
-	draw_texture_rect(images.veil,Rect2(0,0,840,525),false)
-	for i in 68:
-		box(365+fmod(i*231.1+now*7,490),525-fmod(i*94.61+now*(2+i%5),525),1,1,Color(LIME,.52))
-	for i in 3: draw_line(Vector2(42+7*i,42),Vector2(46+7*i,29),LIME,4,true)
-	text("SIXTRACK   /   ARCADE",70,36,10)
-	box(54,156,25,2,LIME)
-	text("LOOP SHOOTER   //   120 BPM",89,157,10,LIME)
-	draw_texture_rect(images.logo,Rect2(49,174,419,75),false)
-	button("start",Rect2(54,290,193,38),"START RUN",true,LIME)
-	button("classic",Rect2(54,334,193,27),"QUICK START  /  SIX ROUNDS")
-	button("rush_menu",Rect2(54,367,193,27),"BOSS RUSH  /  PRACTICE",false,GOLD)
-	button("guide",Rect2(54,400,193,27),"CONTROLS      >")
-	button("soundcheck",Rect2(54,433,193,27),"SOUNDCHECK  /  SIX TRACKS")
-	text("PERSONAL BEST",43,490,10,GREY)
-	text("%06d"%record,145,490,13)
-	if game.god_mode: text("F8  /  GOD MODE ON",799,490,10,GOLD,RIGHT)
-	else: text("VOL. 05   /   V%s"%ProjectSettings.get_setting("application/config/version"),799,490,10,GREY,RIGHT)
+	bars(Vector2(55,38),10.)
+	text("SIXTRACK    /    VOL. 05",91,38,10,PAPER)
+	text("P H O S P H O R",54,132,11,palette.beam)
+	box(171,131,155,1.,DIM)
+	# Offset ink passes on the original wordmark.
+	for offset in [-2,2,0]:
+		var col: Color=PAPER if offset==0 else (palette.enemy if offset>0 else palette.beam)
+		draw_texture_rect(images.logo,Rect2(49+offset,155+offset,335,60),false,col)
+	text("LOOP SHOOTER   /   120 BPM",54,237,11,palette.beam)
+	button("colour",Rect2(508,477,196,28),"[C]   "+palette.name,false,palette.beam)
+	button("start",Rect2(54,259,224,37),"START RUN",true,palette.beam)
+	button("classic",Rect2(54,302,224,27),"QUICK START  /  SIX ROUNDS")
+	button("rush_menu",Rect2(54,333,224,27),"BOSS RUSH  /  PRACTICE")
+	button("playtests",Rect2(54,364,224,27),"PLAYTESTS",false,GOLD)
+	button("guide",Rect2(54,395,224,27),"CONTROLS")
+	button("soundcheck",Rect2(54,426,224,27),"SOUNDCHECK")
+	button("stage_size",Rect2(54,457,224,27),"STAGE  /  "+("OPEN" if game.open_stage else "FIXED"),false,palette.ship)
+	text("PERSONAL BEST",54,507,10,GREY)
+	text("%06d"%record,156,507,13,PAPER)
+	if game.god_mode: text("F8  /  GOD MODE ON",253,507,10,GOLD)
+
+func playtests_menu() -> void:
+	text("SIXTRACK   /   120 BPM",80,48,11,palette.ship)
+	headline("PLAYTESTS",78,92,50,LEFT)
+	button("home",Rect2(593,42,120,28),"MAIN MENU")
+	text("LOOP LENGTH",80,147,18,PAPER,LEFT,true)
+	text("QUICK START   /   SIX ROUNDS   /   SAME OPENING",760,147,11,GREY,RIGHT)
+	loop_card("loop2",80,palette.beam)
+	loop_card("loop4",428,palette.ship)
+	text("R restarts the run. Pause to try the other loop length.",420,312,11,PAPER,MID)
+	box(80,337,680,1,DIM)
+	button("odd",Rect2(80,358,184,35),"ODD TIME  /  7/8 + 5/8",false,GOLD)
+	text("Destroy the Shifter to keep the next bar in 7/8.",286,376,12,PAPER)
+	button("lab",Rect2(80,406,184,35),"WEAPON LAB",false,LIME)
+	text("Compare all 42 loadouts against crowds and a boss.",286,424,12,PAPER)
+	text("Playtests leave your personal best unchanged.",420,483,11,GREY,MID)
+
+func loop_card(key: String, x: int, tint: Color) -> void:
+	var beats: int=Sim.LOOP_TESTS[key]
+	var rect:=Rect2(x,169,332,119)
+	var active:=rect.has_point(pointer)
+	buttons.append({"key":key,"rect":rect})
+	sleeve(rect,tint,active)
+	text("%d BEATS"%beats,x+18,197,26,tint,LEFT,true)
+	text("[%d]   PLAY  >"%beats,x+314,197,11,PAPER,RIGHT)
+	text("Half bar   /   1 second" if beats==2 else "Full bar   /   2 seconds   /   DEFAULT",x+18,224,12,PAPER)
+	# Two bars of the same three notes. Only the distance between repeats changes.
+	for i in 32:
+		var phase:=i%(4*beats)
+		var h:=18. if phase==0 else (11. if phase in [3,5] else 4.)
+		var col:=tint if h>4. else DIM
+		if not rig.simple and i==int(now*8.)%32: col=PAPER
+		box(x+18+i*9+10*(i/16),257-h*.5,6,h,col)
 
 func rush_menu() -> void:
 	text("SIXTRACK   /   PRACTICE",64,50,11,GOLD)
-	text("BOSS RUSH",62,96,54,PAPER,LEFT,true)
+	headline("BOSS RUSH",62,96,54,LEFT)
 	button("home",Rect2(593,42,120,28),"MAIN MENU")
 	text("ALL SIX BOSSES",64,166,19,LIME,LEFT,true)
-	text("Six headliners. One set.",64,199,12,PAPER)
+	text("3 ROUNDS",287,166,11,GREY,RIGHT)
+	var names:=PackedStringArray()
+	for key in practice_modules: names.append(game.catalog.modules[key].title)
+	text("Plain Pulse" if names.is_empty() else " + ".join(names),64,199,12,PAPER)
+	for i in 6:
+		var at:=Vector2(78+39*i,241)
+		var col: Color=Sim.ACCENTS[i]
+		if i<5: draw_line(at+Vector2(14,0),at+Vector2(25,0),DIM,1.5,true)
+		ring(at,13,col,1.25)
+		for j in i+3:
+			var a:=j*TAU/(i+3)+(0. if rig.simple else now*.47)
+			draw_line(at+Vector2.from_angle(a)*5.,at+Vector2.from_angle(a+.3)*10.,col,1.6,true)
+		dot(at,2.1,PAPER)
 	button("rush",Rect2(64,282,223,38),"FULL RUSH",true,LIME)
 	text("R   /   Retry current boss",64,360,11,PAPER)
 	text("No personal bests in Boss Rush.",64,381,11,GREY)
 	god_option(64,415)
-	box(326,147,1,304,Color("33404a"))
-	text("BOSS SELECT",365,130,19,PAPER,LEFT,true)
-	text("1–6   /   Single fight",776,130,11,GREY,RIGHT)
+	box(326,147,1,304,DIM)
+	text("SINGLE BOSS",365,130,19,PAPER,LEFT,true)
+	text("Click or press 1–6",505,130,11,GREY)
+	button("rounds",Rect2(648,116,128,27),"ROUNDS  /  %d"%practice_rounds)
 	for i in Sim.GENRES.size():
 		var r:=Rect2(365,150+i*35,411,31)
 		var col: Color=Sim.ACCENTS[i]
 		buttons.append({"key":"boss%d"%(i+1),"rect":r})
-		draw_rect(r,Color(col,.22 if r.has_point(pointer) else .075))
+		draw_rect(r,palette.night.lerp(col,.23 if r.has_point(pointer) else .08))
+		if r.has_point(pointer): draw_rect(r,col,false,1.)
 		box(r.position.x,r.position.y,3,31,col)
 		var y:=r.get_center().y
 		text("%02d"%(i+1),379,y,11,col)
 		text(Sim.HEADLINERS[i],412,y,16,PAPER,LEFT,true)
 		text(Sim.GENRES[i]+"    >",761,y,11,col,RIGHT)
-	text("PULSE MODULES   %d / 3"%practice_modules.size(),365,382,12,BLUE)
-	button("rounds",Rect2(648,368,128,27),"ROUNDS  /  %d"%practice_rounds)
+	text("STARTING MODULES   %d / %d"%[practice_modules.size(),Sim.Pulse.LIMIT],365,382,12,BLUE)
+	text("APPLY TO EVERY ROUND",776,382,10,GREY,RIGHT)
 	var keys: Array=game.catalog.modules.keys()
+	var hint:="Combine up to three modules. Every shot uses the full set."
 	for i in keys.size():
 		var key: String=keys[i]
 		var entry: Dictionary=game.catalog.modules[key]
@@ -81,11 +138,14 @@ func rush_menu() -> void:
 		var enabled:=on or practice_modules.size()<Sim.Pulse.LIMIT
 		var col:=Color(entry.color) if enabled else Color("53616b")
 		if enabled: buttons.append({"key":"socket_"+key,"rect":r})
-		draw_rect(r,col if on else Color("141e26"))
-		draw_rect(r,col if on or r.has_point(pointer) else Color("37434b"),false,1.)
+		draw_rect(r,col if on else palette.night.lerp(palette.beam,.09))
+		draw_rect(r,col if on or r.has_point(pointer) else DIM,false,1.)
 		module_icon(key,r.position+Vector2(17,15),9,INK if on else col)
 		text(entry.title.to_upper(),r.position.x+34,r.position.y+15,11,INK if on else col)
-		if enabled and r.has_point(pointer): text(entry.description,570,490,11,col,MID)
+		text(OS.get_keycode_string(PRACTICE_KEYS[i]),r.end.x-10,r.position.y+15,11,INK if on else col,RIGHT)
+		if enabled and r.has_point(pointer):
+			hint=("Remove " if on else "Equip ")+entry.title+"   /   "+entry.description
+	text(hint,570,490,11,PAPER,MID)
 
 func soundcheck() -> void:
 	var g:=game
@@ -96,9 +156,15 @@ func soundcheck() -> void:
 		var angle:=i*TAU/count+(0. if rig.simple else g.seconds*TAU/16.)
 		var radial:=Vector2.UP.rotated(angle)
 		paint_enemy(m,OFFSET,Sim.CENTER+radial*112.)
-	box(0,0,840,74,INK)
-	box(0,451,840,74,INK)
-	text("SOUNDCHECK",40,38,22,PAPER,LEFT,true)
+	box(0,0,840,74,palette.night)
+	box(0,451,840,74,palette.night)
+	headline("SOUNDCHECK",39,38,23,LEFT)
+	for i in 64:
+		var u:=i/63.
+		var phase:=0. if rig.simple else g.song_seconds
+		var h:=2.+absf(sin(11.*u-phase*3.)+sin(29.*u+phase*6.))*(2.+g.arrangement*1.5)
+		box(260+i*4,38-h,2,2*h,Color(col.lerp(palette.beam,u),.76))
+	ring(Vector2(420,262),140,Color(col,.46),1.,fposmod(g.song_seconds,2.)*.5 if not rig.simple else 1.)
 	text("120 BPM",192,39,11,GREY)
 	button("home",Rect2(607,25,110,26),"MAIN MENU")
 	text("TRACK  %02d / 06"%g.level,62,219,11,col)
@@ -117,15 +183,18 @@ func soundcheck() -> void:
 		var active:=g.level==i+1
 		var r:=Rect2(x,468,125,38)
 		buttons.append({"key":"track%d"%(i+1),"rect":r})
-		draw_rect(r,col if active else Color("1d252d") if r.has_point(pointer) else Color("10161c"))
+		draw_rect(r,col if active else palette.night.lerp(palette.beam,.21 if r.has_point(pointer) else .063))
 		text("%02d"%(i+1),x+10,488,10,INK if active else Sim.ACCENTS[i])
 		text(Sim.GENRES[i],x+31,487,13,INK if active else PAPER,LEFT,true)
 
 func headliner_intro() -> void:
 	var g:=game
+	var phase:=1.-float(g.reward_left)/Sim.REWARD_TICKS
+	image("halo",portrait.position,120,Color(g.accent(),.43))
+	ring(portrait.position,56,Color(g.accent(),.48),1.,1. if rig.simple else phase)
 	heading("TRACK %02d   /   %s   /   BOSS"%[g.level,g.genre()],g.headliner(),201)
-	box(276,304,288,1.5,Color("303a41"))
-	box(276,304,288*(1.-float(g.reward_left)/Sim.REWARD_TICKS),1.5,g.accent())
+	box(276,304,288,1.5,DIM)
+	box(276,304,288*phase,1.5,g.accent())
 
 func completion_screen() -> void:
 	var g:=game
@@ -139,14 +208,14 @@ func completion_screen() -> void:
 		ring(center,r,Color(tint,.1),1.)
 	ring(center,194,Color(tint,.55),2.,1. if rig.simple else smoothstep(0.,.94,elapsed))
 	text("TRACK %02d / %02d    •    %s"%[g.level,Sim.GENRES.size(),g.genre()],420,169,13,tint,MID)
-	text(g.completion_title(),420,229,64,PAPER,MID,true)
+	headline(g.completion_title(),420,229,64)
 	if not g.boss:
 		text("SET %02d   /   %s"%[g.wave+1,g.room_name()],420,284,13,GREY,MID)
 		text("%d / %d XP"%[g.xp,g.xp_goal()],420,333,14,MINT,MID)
 		xp_bar(300,352,240,7)
 		return
 	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
-	box(300,349,240,2,Color("35434e"))
+	box(300,349,240,2,DIM)
 	box(300,349,48*(g.level-1),2,tint)
 	for i in Sim.GENRES.size():
 		var at:=Vector2(300+48*i,350)
@@ -165,12 +234,12 @@ func chamber_reward() -> void:
 	var charge:=1. if rig.simple else smoothstep(.05,.26,elapsed)
 	var pulse:=0. if rig.simple else sin(PI*smoothstep(.12,.64,elapsed))
 	text(g.stage_label()+" COMPLETE",420,150,13,LIME,MID)
-	text("CHAMBER",420,209,68,PAPER,MID,true)
+	headline("CHAMBER",420,209,68)
 	for i in 6:
 		var at:=Vector2(420+(i-2.5)*49,281)
 		var added:=i==g.capacity-1
 		var filled:=i<g.capacity
-		var tint:=LIME if filled else Color("37434b")
+		var tint:=LIME if filled else DIM
 		if added:
 			image("halo",at,37.+16.*pulse,Color(LIME,.56*charge))
 			ring(at,19.+pulse*4.,Color(LIME,.8*charge),1.5)
@@ -180,9 +249,12 @@ func chamber_reward() -> void:
 			dot(at,10.*charge if added else 10.,tint)
 			dot(at,4.5,INK)
 			dot(at,2.5,PAPER)
-	text("Another mouth in the choir.",420,331,13,LIME,MID)
+	var hint:="Another mouth in the choir."
+	if g.capacity==2: hint="Fire halfway between kicks for wider repeats."
+	elif g.capacity==3: hint="Press 1–3 to choose a loaded chamber."
+	text(hint,420,331,13,LIME,MID)
 	text("NEXT  /  "+g.next_name(),420,404,11,GREY,MID)
-	box(276,370,288,1.5,Color("303a41"))
+	box(276,370,288,1.5,DIM)
 	box(276,370,288*elapsed,1.5,LIME)
 
 func guide() -> void:
@@ -192,18 +264,23 @@ func guide() -> void:
 		["SHIFT  (HOLD)","Brake and focus","ENTER","Start or resume"],
 		["MOUSE  /  CLICK","Aim and fire","M","Sound"],
 		["SPACE  /  RMB","Dash","G","Fullscreen"],
-		["F","Fire at nearest","F3","FPS counter"],
+		["F","Fire at nearest","1 – 6","Select loaded chamber"],
 		["1 – 3","Choose a card","F4","Frame limit"],
 		["R  /  BOSS RUSH","Retry","F5","VSync"],
-		["[  /  ]","Beat offset","F6","Effects"]
+		["[  /  ]","Beat offset","F6","Effects"],
+		["C","Cycle palette","0","Pass module"],
+		["DASH THROUGH LOOP","Reclaim a round","F3","FPS counter"],
+		["MIDDLE DRAG","Pan in Open Stage","RELEASE","Follow ship"]
 	]
 	for i in rows.size():
-		var y:=132+i*31
+		var y:=105+i*21
 		for j in 2:
 			var x:=117+316*j
-			box(x,y+12,284,1,Color("29313a"))
+			box(x,y+10,284,1,DIM)
 			text(rows[i][j*2],x+4,y,11,LIME)
 			text(rows[i][j*2+1],x+280,y,11,PAPER,RIGHT)
+	text("ON THE KICK   /   +1 DAMAGE        HALFWAY BETWEEN KICKS   /   WIDER REPEATS",420,346,11,MINT,MID)
+	text("DOWNBEAT   /   Turn 90° or more to boost   /   Dash to clear bullets",420,369,11,GOLD,MID)
 	dash_option(217,392)
 	god_option(429,392)
 	button("start",Rect2(217,433,194,40),"START RUN",true,LIME)
@@ -219,16 +296,22 @@ func god_option(x: int, y: int) -> void:
 func pause_menu() -> void:
 	var g:=game
 	heading(g.stage_label()+"   /   "+g.genre()+"   /   "+g.room_name(),"PAUSED",32)
-	text("ON BEAT   %d / %d"%[g.perfects,g.attempts],420,111,10,GREY,MID)
-	module_slots(g.modules,136)
+	var stats:="KICKS  %d   /   OFFBEATS  %d   /   SHOTS  %d"%[g.perfects,g.offbeats,g.attempts]
+	if g.loop_test_beats:
+		stats+="     •     LOOP KILLS   %d / %d     •     "%[g.loops,g.kills]+loop_stats()
+	text(stats,420,110,10,GREY,MID)
+	if g.odd_time:
+		text("7/8   2 + 2 + 3       /       5/8   2 + 3",420,189,14,GOLD,MID)
+		text("Destroy the gold hourglass to bring back 7/8 at the next bar.",420,218,12,PAPER,MID)
+	module_slots(136)
 	var rows:=ceili(g.build.size()*.5)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
 		var x:=118+324*(i/rows)
 		var y:=210+18*(i%rows)-(rows-1)*9
 		if m.relic: ring(Vector2(x,y),9,GOLD,1.)
-		mod_icon(g.build[i],Vector2(x,y),7.,Color(m.color))
-		text(m.title.to_upper(),x+16,y,10,Color(m.color))
+		mod_icon(g.build[i],Vector2(x,y),7.,upgrade_ink(g.build[i]))
+		text(m.title.to_upper(),x+16,y,10,upgrade_ink(g.build[i]))
 		text(m.description,x+105,y,10,GREY)
 	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
 	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
@@ -239,28 +322,61 @@ func pause_menu() -> void:
 	button("earlier",Rect2(512,313,30,29),"-")
 	text("BEAT OFFSET  %+d ms"%g.offset_ms,621,328,11,PAPER,MID)
 	button("later",Rect2(700,313,30,29),"+")
-	if g.test_run:
+	if g.loop_test_beats:
+		text("PLAYTEST  /  %d BEATS     •     R  /  RESTART RUN     •     PERSONAL BEST OFF"%g.loop_test_beats,420,359,10,GOLD,MID)
+	elif g.test_run:
 		text("TEST RUN  /  Personal best disabled for this run",420,359,10,GOLD,MID)
-	text("F9  /  Skip set or boss during play. Disables personal best.",420,490,10,GREY,MID)
+	else:
+		text("1–6   /   Select a loaded chamber      •      &   /   Wider repeats between kicks",420,359,10,MINT,MID)
+	button("colour",Rect2(110,386,194,33),"[C]   "+palette.name,false,palette.beam)
+	var output:="HDR" if DisplayServer.window_is_hdr_output_enabled() else "SDR"
+	button("hdr",Rect2(536,386,194,33),"HDR "+("AUTO" if hdr_auto else "OFF")+"   /   "+output,false,palette.ship if output=="HDR" else PAPER)
+	if g.world_size!=Sim.SIZE:
+		text("OPEN STAGE   /   Drag with middle mouse to pan. Release to follow.",420,490,10,palette.beam,MID)
+	else:
+		text("F9  /  Skip set or boss during play. Disables personal best.",420,490,10,GREY,MID)
 	button("pause",Rect2(323,384,194,40),"RESUME",true,LIME)
 	if g.rush:
 		button("retry",Rect2(217,432,194,32),"R  /  RETRY BOSS")
 		button("rush_menu",Rect2(429,432,194,32),"BOSS SELECT")
+	elif g.loop_test_beats:
+		loop_retry_buttons(432)
+	elif g.odd_time:
+		button("playtests",Rect2(217,432,194,32),"PLAYTESTS")
+		button("home",Rect2(429,432,194,32),"MAIN MENU")
 	else: button("home",Rect2(323,432,194,32),"MAIN MENU")
+
+func loop_stats() -> String:
+	var seconds:=game.combat_ticks/Sim.HZ
+	var empty:=roundi(100.*game.empty_rack_ticks/maxi(1,game.combat_ticks))
+	return "TIME EMPTY   %d%%     •     COMBAT   %d:%02d"%[empty,seconds/60,seconds%60]
+
+func loop_retry_buttons(y: int) -> void:
+	button("loop2",Rect2(110,y,194,32),"[2]  RESTART  /  2 BEATS",false,palette.beam)
+	button("loop4",Rect2(323,y,194,32),"[4]  RESTART  /  4 BEATS",false,palette.ship)
+	button("playtests",Rect2(536,y,194,32),"PLAYTESTS")
 
 func results() -> void:
 	var g:=game
 	var won:=g.state=="win"
 	var title:="ALL TRACKS CLEARED" if won and not g.practice else g.stage_label()+"   /   "+g.room_name()
-	heading(title,"CORE DESTROYED" if won else "SIGNAL LOST",92)
-	text(("TEST RUN" if g.test_run else "RUN SCORE")+"    /    %06d"%g.score,420,192,14,PAPER,MID)
-	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),"%d / %d"%[g.perfects,g.attempts]]
+	if g.odd_time: title="ODD TIME   /   %d OF %d XP"%[g.xp,g.xp_goal()]
+	heading(title,("SET CLEARED" if g.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
+	var label:="TEST RUN" if g.test_run else "RUN SCORE"
+	if g.loop_test_beats: label="PLAYTEST  /  %d BEATS"%g.loop_test_beats
+	text(label+"    /    %06d"%g.score,420,192,14,PAPER,MID)
+	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),"%d / %d"%[g.perfects,g.offbeats]]
 	for i in 4:
 		var x:=116+154*i
-		box(x,220,144,79,Color("151a20"))
-		box(x,220,144,2,LIME)
-		text(["KILLS","LOOP KILLS","RECLAIMED","ON BEAT"][i],x+72,242,11,LIME,MID)
+		sleeve(Rect2(x,220,144,79),palette.ship if won else palette.enemy,false)
+		text(["KILLS","LOOP KILLS","RECLAIMED","KICKS / OFFBEATS"][i],x+72,242,11,palette.ship if won else palette.enemy,MID)
 		text(stats[i],x+72,272,24,PAPER,MID,true)
+	if g.loop_test_beats:
+		text(loop_stats(),420,322,11,GREY,MID)
+		loop_retry_buttons(346)
+		button("home",Rect2(323,392,194,32),"MAIN MENU")
+		return
 	button("again",Rect2(323,336,194,40),"RETRY BOSS" if g.rush and (not won or g.practice) else "PLAY AGAIN",true,LIME)
 	if g.rush: button("rush_menu",Rect2(323,384,194,32),"BOSS SELECT")
-	button("home",Rect2(323,424 if g.rush else 384,194,32),"MAIN MENU")
+	if g.odd_time: button("playtests",Rect2(323,384,194,32),"PLAYTESTS")
+	button("home",Rect2(323,424 if g.rush or g.odd_time else 384,194,32),"MAIN MENU")

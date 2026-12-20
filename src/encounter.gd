@@ -3,6 +3,9 @@ extends RefCounted
 ## their duration, and the renderer reads the same geometry used for hits.
 const SOLO_BARS:=2
 const SPLIT_BARS:=5
+const GUARD_THRESHOLD:=6.
+const GUARDED_SCALE:=.25
+var full_damage_left:=GUARD_THRESHOLD
 var reflections: Array[Vector2]=[]
 var separation:=0.
 var split_at:=-1
@@ -21,6 +24,13 @@ var double_wave:=false
 const FIRE_RADIUS:=14.
 const RING_WIDTH:=12.
 const RING_GAP:=94.
+
+func conductor_damage(amount: float) -> float:
+	# Split the hit that raises the guard. A heavy hit and multiple lighter
+	# hits with the same total damage should have the same result.
+	var full:=minf(full_damage_left,amount)
+	full_damage_left-=full
+	return full+(amount-full)*GUARDED_SCALE
 
 func prism(g) -> void:
 	# Even after a mid-bar campaign entry, show two full bars before splitting.

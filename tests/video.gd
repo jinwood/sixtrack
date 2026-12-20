@@ -47,9 +47,11 @@ func check_damage(scene: Main) -> void:
 	scene.set_physics_process(false)
 	scene.reset_effects()
 	var g:=scene.game
+	g.open_stage=false
 	for reduced in [false,true]:
 		scene.rig.simple=reduced
 		g.start("classic",123)
+		scene.reset_view()
 		scene._process(0.)
 		var before:=await combat_pixels(scene)
 		g.cooldown=g.dash_cooldown()*.5
@@ -66,6 +68,7 @@ func check_damage(scene: Main) -> void:
 func check_lanes(scene: Main) -> void:
 	scene.set_physics_process(false)
 	scene.action("boss3")
+	scene._process(0.) # Sync arena visibility even when the last rendered frame was a menu.
 	var g:=scene.game
 	g.invulnerable=6.
 	g.boss.hp=1
@@ -126,6 +129,7 @@ func check_cards(scene: Main) -> void:
 		var label: String=entry.get("title",entry.get("name",""))
 		check(not label.is_empty() and scene.HEAD.get_string_size(label.to_upper(),scene.LEFT,-1,54).x<=392,"card title fits "+label)
 		check(not entry.description.is_empty() and scene.MONO.get_string_size(entry.description,scene.LEFT,-1,24).x<=392,"card hint fits "+label)
+		check(scene.MONO.get_string_size(entry.description,scene.LEFT,-1,20).x<=316,"pause hint fits "+label)
 	for reduced in [false,true]:
 		scene.rig.simple=reduced
 		for i in range(0,cards.size(),3):
@@ -148,8 +152,129 @@ func check_cards(scene: Main) -> void:
 		check(g.build==original and g.modules.is_empty(),"module preview preserves both loadouts")
 		scene.pointer=Vector2(420,440)
 		check(scene.hovered()=="pass_module","module pass available")
+	check(not scene.buttons.any(func(b): return b.key.begins_with("chamber_")),"module deals modify the whole weapon")
 	scene.key_press(KEY_0)
 	check(g.state=="play" and g.level==scene.Sim.METAL and g.modules.is_empty() and g.build==original,"pass keeps relics and leaves slot empty")
+
+# Exercise the floating-point canvas even when the test display is SDR.
+# Hold the same frame while changing only the available highlight range.
+func check_hdr(scene: Main) -> void:
+	if RenderingServer.get_rendering_device()==null: return
+	scene.set_process(false)
+	scene.set_physics_process(false)
+	scene.muted=true
+	scene.action("boss2")
+	scene.game.aim=scene.game.boss.pos
+	scene.game.fire()
+	scene.consume()
+	scene._process(.01)
+	scene.set_linear_canvas(true)
+	for limit: float in [1.,2.,8.]:
+		scene.update_glow(true,limit)
+		await RenderingServer.frame_post_draw
+		var image:=root.get_texture().get_image()
+		check(image.get_format() in [Image.FORMAT_RGBH,Image.FORMAT_RGBAH],"16-bit floating point canvas")
+		var peak:=0.
+		var hud:=0.
+		for y in range(0,image.get_height(),4):
+			for x in range(0,image.get_width(),4):
+				var c:=image.get_pixel(x,y)
+				var intensity:=maxf(c.r,maxf(c.g,c.b))
+				peak=maxf(peak,intensity)
+				if y<image.get_height()*.09 or y>image.get_height()*.91:
+					hud=maxf(hud,intensity)
+		check(hud<=1.001,"HUD stays within SDR white")
+		check(peak<=minf(limit,scene.MAX_HIGHLIGHT)+.001,"honour display and game limits")
+		if limit>1.: check(peak>1.1,"combat uses HDR highlights")
+	scene.rig.simple=true
+	scene.update_glow(true,4.)
+	check(scene.bloom.material.get_shader_parameter("highlight_limit")==1.,"reduced effects limit highlights")
+	scene.rig.simple=false
+	scene.update_glow(false,4.)
+	check(scene.bloom.material.get_shader_parameter("highlight_limit")==1.,"menus limit highlights")
+	scene.set_linear_canvas(false)
+	scene.set_process(true)
+	scene.set_physics_process(true)
+
+func click_practice(scene: Main, key: String, double_click:=false) -> void:
+	scene.queue_redraw()
+	await RenderingServer.frame_post_draw
+	for button in scene.buttons:
+		if button.key!=key: continue
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.double_click=double_click
+		click.position=scene.get_global_transform()*button.rect.get_center()
+		click.pressed=true
+		scene._input(click)
+		click.pressed=false
+		scene._input(click)
+		return
+	check(false,"missing practice button "+key)
+
+func check_practice_picker(scene: Main) -> void:
+	var g:=scene.game
+	var track:=1
+	for key in g.catalog.modules:
+		await click_practice(scene,"socket_"+key)
+		await click_practice(scene,"socket_"+key,true)
+		check(scene.practice_modules==[key],"selected chip "+key)
+		await click_practice(scene,"boss%d"%track)
+		check(g.practice and g.level==track and g.modules==[key],"single boss equips "+key)
+		var shot:=InputEventMouseButton.new()
+		shot.button_index=MOUSE_BUTTON_LEFT
+		shot.position=scene.get_global_transform()*Vector2(620,245)
+		shot.pressed=true
+		scene._input(shot)
+		shot.pressed=false
+		scene._input(shot)
+		check(g.trails.size()==1,"first practice shot "+key)
+		if not g.trails.is_empty():
+			var trail:=g.trails[0]
+			match key:
+				"fork": check(trail.ends.size()==2,"Fork fires two beams")
+				"press": check(trail.pattern.damage==2.5,"Press fires a heavy shot")
+				"rail": check(trail.pattern.piercing,"Rail pierces")
+				"rattle": check(trail.pattern.waves==3,"Rattle fires a burst")
+				"vinyl": check(trail.orbit!=null,"Vinyl fires an orbit")
+				"buckshot": check(trail.ends.size()==3,"Buckshot fires three pellets")
+		scene.key_press(KEY_R)
+		check(g.modules==[key],"practice retry retains "+key)
+		scene.key_press(KEY_ESCAPE)
+		await click_practice(scene,"rush_menu")
+		await click_practice(scene,"socket_"+key)
+		check(scene.practice_modules.is_empty(),"chip toggles off "+key)
+		track+=1
+
+func check_loop_picker(scene: Main) -> void:
+	scene.set_physics_process(false)
+	var g:=scene.game
+	var best:=scene.record
+	await click_practice(scene,"loop4")
+	check(g.classic and g.capacity==6 and g.trails.is_empty() and g.timed(),"six loaded rounds with beat scoring")
+	check(g.loop_test_beats==4 and g.period()==16 and g.test_run,"full-bar playtest")
+	var opening:=g.incoming.map(func(m): return m.pos)
+	g.aim=g.pos+Vector2.RIGHT
+	g.fire()
+	scene.key_press(KEY_R)
+	check(g.loop_test_beats==4 and g.trails.is_empty() and g.attempts==0,"retry keeps the loop setting")
+	scene.key_press(KEY_ESCAPE)
+	await click_practice(scene,"loop2")
+	check(g.loop_test_beats==2 and g.period()==8 and g.test_run,"pause restarts with a half bar")
+	check(not opening.is_empty() and opening==g.incoming.map(func(m): return m.pos),"both versions share the opening formation")
+	g.score=best+100
+	g.state="lost"
+	scene.consume()
+	check(scene.record==best,"loop playtests leave the record alone")
+	scene.key_press(KEY_4)
+	check(g.loop_test_beats==4 and g.state=="play" and g.score==0,"compare from results")
+	scene.key_press(KEY_ESCAPE)
+	await click_practice(scene,"playtests")
+	scene.key_press(KEY_2)
+	check(g.loop_test_beats==2,"keyboard starts the reference version")
+	scene.key_press(KEY_ESCAPE)
+	await click_practice(scene,"playtests")
+	scene.set_physics_process(true)
 
 func verify() -> void:
 	if FileAccess.file_exists("user://sixtrack.cfg") or DisplayServer.get_name()=="headless":
@@ -158,7 +283,19 @@ func verify() -> void:
 		return
 	var scene:=Main.new()
 	root.add_child(scene)
+	check(scene.hdr_auto,"HDR defaults to automatic")
+	check(scene.game.open_stage,"open stage on first launch")
+	scene.action("stage_size")
+	check(root.hdr_output_requested==DisplayServer.window_is_hdr_output_supported(),"match display capability")
+	scene.action("hdr")
+	check(not root.hdr_output_requested and not root.use_hdr_2d,"force SDR")
+	await check_hdr(scene)
+	check(scene.palette.name=="ULTRAVIOLET","default palette")
+	scene.key_press(KEY_C)
+	check(scene.palette.name=="EMBER","palette shortcut")
 	check(Engine.max_fps==0 and not scene.vsync,"default uncapped")
+	# A compositor can force FIFO even with VSync disabled in the game.
+	var initial_vsync:=DisplayServer.window_get_vsync_mode()
 	scene.key_press(KEY_F5)
 	await process_frame
 	check(DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_ENABLED,"VSync on")
@@ -171,12 +308,22 @@ func verify() -> void:
 	scene.free()
 	scene=Main.new()
 	root.add_child(scene)
+	check(not scene.hdr_auto and not root.hdr_output_requested,"restore SDR preference")
+	check(not scene.game.open_stage,"restore fixed layout")
+	scene.action("stage_size")
+	scene.action("hdr")
+	check(scene.hdr_auto and root.hdr_output_requested==DisplayServer.window_is_hdr_output_supported(),"restore automatic HDR")
+	check(scene.palette.name=="EMBER","restore palette on launch")
+	scene.key_press(KEY_C)
+	check(scene.palette.name=="TIDAL","third palette")
+	scene.action("colour")
+	check(scene.palette.name=="ULTRAVIOLET","palette button wraps to default")
 	check(scene.vsync and scene.rig.simple and Engine.max_fps==200,"restored settings")
 	check(scene.game.dash_to_cursor,"restored cursor dash preference")
 	check(not scene.game.god_mode,"god mode resets on launch")
 	scene.key_press(KEY_F5)
 	await process_frame
-	check(DisplayServer.window_get_vsync_mode()==DisplayServer.VSYNC_DISABLED and Engine.max_fps==200,"VSync off, cap retained")
+	check(not scene.vsync and DisplayServer.window_get_vsync_mode()==initial_vsync and Engine.max_fps==200,"VSync off, cap retained")
 	for i in 3: scene.key_press(KEY_F4)
 	check(Engine.max_fps==0,"cap wraps to uncapped")
 	scene.muted=true
@@ -184,7 +331,7 @@ func verify() -> void:
 	scene.pointer=Vector2(740,210)+scene.OFFSET
 	scene.game.aim=Vector2(250,120)
 	var start:=scene.game.pos
-	var capped:=start+start.direction_to(Vector2(740,210))*150.
+	var capped:=start+start.direction_to(Vector2(740,210)+scene.view_corner)*150.
 	scene.key_press(KEY_SPACE)
 	for i in 26: scene._physics_process(scene.Sim.DT)
 	check(scene.game.pos.distance_to(capped)<.01,"Space aims at the cursor after auto-aim but stays capped")
@@ -215,6 +362,7 @@ func verify() -> void:
 	await RenderingServer.frame_post_draw
 	scene._input(click)
 	check(scene.game.wave==2 and scene.game.state=="play" and scene.game.build.size()==1,"pick begins third set")
+	scene.game.capacity=3 # Include the round normally earned in the skipped third set.
 	scene.game.wave=scene.game.set_count()
 	scene.game.start_room()
 	scene.game.hit(scene.game.boss,100,true)
@@ -247,6 +395,10 @@ func verify() -> void:
 	var selected:=scene.game.offers[2]
 	scene._input(click)
 	check(scene.game.level==2 and scene.game.state=="play" and scene.game.modules==[selected],"card installs module")
+	scene.key_press(KEY_3)
+	check(scene.game.next_slot()==2,"number key selects a loaded chamber")
+	await click_practice(scene,"chamber_1")
+	check(scene.game.next_slot()==1 and scene.game.trails.is_empty(),"HUD selection does not fire")
 	scene.key_press(KEY_1)
 	scene.key_press(KEY_Q)
 	click.button_index=MOUSE_BUTTON_WHEEL_UP
@@ -274,18 +426,40 @@ func verify() -> void:
 	check(scene.game.state=="win" and scene.record==1000,"final splash advances to victory and updates personal best")
 	scene.action("home")
 	await process_frame
+	await click_practice(scene,"playtests")
+	await check_loop_picker(scene)
+	await click_practice(scene,"odd")
+	check(scene.game.odd_time and scene.game.test_run and not scene.game.loop_test_beats,"Odd Time opens from Playtests")
+	scene.key_press(KEY_ESCAPE)
+	await click_practice(scene,"playtests")
+	await click_practice(scene,"lab")
+	var lab:=scene.get_node("WeaponLab")
 	await RenderingServer.frame_post_draw
+	check(scene.game.state=="lab" and lab.zones.has("play"),"open Weapon Lab from Playtests")
 	click.button_index=MOUSE_BUTTON_LEFT
-	click.position=Vector2(258,760)
-	scene._input(click)
+	click.position=lab.get_global_transform()*lab.zones.stage2.get_center()
+	lab._input(click)
+	check(lab.stage==2 and lab.trial.total==24,"select late wave with the mouse")
+	click.position=lab.get_global_transform()*lab.zones.stage3.get_center()
+	lab._input(click)
+	check(lab.trial.boss!=null and lab.trial.practice,"select the moving boss trial")
+	lab.action("play")
+	await RenderingServer.frame_post_draw
+	lab.action("exit")
+	await process_frame
+	check(scene.game.state=="playtests" and not scene.has_node("WeaponLab"),"lab returns to Playtests")
+	scene.key_press(KEY_ESCAPE)
+	check(scene.game.state=="home","leave Playtests")
+	await click_practice(scene,"rush_menu")
 	check(scene.game.state=="rush_menu","boss rush opens from title")
-	for key in ["fork","rattle","buckshot","vinyl"]: scene.action("socket_"+key)
+	await check_practice_picker(scene)
+	for key in [KEY_Q,KEY_A,KEY_D,KEY_S]: scene.key_press(key)
 	check(scene.practice_modules==["fork","rattle","buckshot"],"three practice modules maximum")
-	scene.action("socket_rattle")
-	scene.action("socket_vinyl")
+	scene.key_press(KEY_A)
+	scene.key_press(KEY_S)
 	scene.action("rounds")
 	scene.key_press(KEY_2)
-	check(scene.game.practice and scene.game.level==2 and scene.game.capacity==1 and scene.game.modules==["fork","buckshot","vinyl"],"numbered boss with chosen loadout")
+	check(scene.game.practice and scene.game.level==2 and scene.game.capacity==1 and scene.game.modules==["fork","buckshot","vinyl"],"one-round practice uses the whole stack")
 	scene.game.invulnerable=10.
 	for i in scene.Sim.BAR: scene._physics_process(scene.Sim.DT)
 	await process_frame
@@ -315,8 +489,20 @@ func verify() -> void:
 	for i in 365: scene._physics_process(scene.Sim.DT)
 	check(scene.game.state=="win" and scene.record==1000,"practice leaves personal best unchanged")
 	scene.action("rush_menu")
+	await click_practice(scene,"rush")
+	check(scene.game.rush and not scene.game.practice and scene.game.modules==["fork","buckshot","vinyl"],"Full Rush button equips selected modules")
+	scene.game.aim=scene.game.pos+Vector2.RIGHT*150
+	scene.game.fire()
+	check(scene.game.trails.size()==1 and scene.game.trails[0].orbit.points.size()==6,"Full Rush first shot stacks all three modules")
+	scene.key_press(KEY_3)
+	scene.game.recoil=0.
+	scene.game.fire()
+	check(scene.game.trails[1].slot==2 and scene.game.trails[1].orbit.points.size()==6,"changing pitch keeps all six discs")
+	await click_practice(scene,"chamber_0")
+	check(scene.game.next_slot()==1 and not scene.game.held,"spent chambers ignore clicks")
+	scene.action("rush_menu")
 	scene.key_press(KEY_ENTER)
-	check(scene.game.boss!=null and scene.game.rush and not scene.game.practice and scene.game.level==1,"enter starts full rush")
+	check(scene.game.boss!=null and scene.game.rush and not scene.game.practice and scene.game.level==1 and scene.game.modules==["fork","buckshot","vinyl"] and scene.game.capacity==3,"Enter starts Full Rush with the same selections")
 	scene.action("home")
 	scene.action("start")
 	check(not scene.game.test_run and not scene.game.rush and not scene.game.boss,"campaign restores record eligibility")

@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
+#include "res://phosphor/canvas.gdshaderinc"
 
 uniform vec2 lane_size;
 uniform float charge;
@@ -51,5 +52,5 @@ void fragment() {
 	float beam = glow(y/(1.+3.*impact));
 	light += hit*(red*.27 + amber*(.2+glow(y*.1)) + hot*(beam*1.5+.22*bars));
 	float opacity = max(max(rail,cap), fill+.21+hit*.4);
-	COLOR = vec4(light, min(1.,opacity));
+	COLOR = vec4(canvas_ink(light), min(1.,opacity));
 }
