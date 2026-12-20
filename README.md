@@ -2,6 +2,8 @@
 
 Sixtrack Vol. 05 (0.6.0) for Godot 4.8. Import project.godot and press F5. The desktop version has its own local settings and saves independent of the browser playtest.
 
+**[Play Sixtrack in your browser](https://sixtrack-7365dcab.jinw-44f.workers.dev/)** with a mouse and keyboard. Choose **Quick Start** to begin with six rounds.
+
 **Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) for the four-beat campaign. The [24-second gameplay clip](build/Sixtrack-gameplay.mp4) shows the earlier version. Try **Boss Rush / Practice**, pick Fork, Vinyl and Buckshot, then press **1** for The Conductor. Every round launches six records. Use **1–6** in combat to choose the pitch. **R** restarts the fight.
 
 **Start Run** and **Quick Start** now open on a 1,600 × 850 stage. Click **Stage / Open** on the title screen to switch to the original fixed arena. The game remembers your selection. Both layouts share your personal best. Boss fights always use the fixed arena.
@@ -362,4 +364,18 @@ For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It r
 
 The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and 10 seeded runs. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
-This build targets mouse and keyboard on Linux. Steamworks, Steam Input, controller navigation, and a Windows export preset are future milestones.
+## Web playtest
+
+Run `tools/web.sh` with Godot 4.8 and its Web export templates installed. The script looks for `godot` on PATH, then checks the default Linux Steam installation. Set `GODOT` to override the executable path. The script packages the release in `build/web/` and compresses the engine to fit Cloudflare's per-file limit. The loader uses WebGL 2 and streaming gzip decompression in modern browsers.
+
+Serve the packaged directory locally with `python3 -m http.server --bind 127.0.0.1 --directory build/web`. Open [localhost](http://127.0.0.1:8000/) and try Quick Start.
+
+### Deploy to Cloudflare
+
+Run `tools/deploy.sh` from the repository root to build and publish the live playtest to the Worker in `wrangler.toml`. It uses Wrangler 4 on PATH or falls back to `npx --yes wrangler@4`. If needed, sign in first with `npx wrangler@4 login`.
+
+Use `tools/deploy.sh --dry-run` to check the build locally without uploading. Each build runs a headless startup check and stages only the new web files in a temporary directory, leaving `build/web/` untouched.
+
+To test a release before going live, run `tools/deploy.sh --preview` and try Quick Start at the preview URL. Then run `tools/deploy.sh --promote <version-id>` with the ID printed by Wrangler to publish that exact version without rebuilding.
+
+The Linux and web builds target mouse and keyboard. Steamworks, Steam Input, controller navigation, and a Windows export preset are future milestones.
