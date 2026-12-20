@@ -5,6 +5,12 @@ const SOLO_BARS:=2
 const SPLIT_BARS:=5
 const GUARD_THRESHOLD:=6.
 const GUARDED_SCALE:=.25
+var rng:=RandomNumberGenerator.new()
+var swing_sign:=1.
+var drift_from:=0.
+var drift_to:=0.
+var orbit_start:=0.
+var orbit_direction:=1.
 var full_damage_left:=GUARD_THRESHOLD
 var reflections: Array[Vector2]=[]
 var separation:=0.
@@ -13,6 +19,7 @@ var lanes: Array[Rect2]=[]
 var lane_hit:=-1
 var charge_start:=Vector2.ZERO
 var charge_end:=Vector2.ZERO
+var overshoot:=0.
 var teeth: Array[Vector2]=[]
 var launch:=-1
 var fire_until:=-1
@@ -20,10 +27,24 @@ var wave_center:=Vector2.ZERO
 var wave_at:=-1
 var wave_radius:=0.
 var pulling:=false
+var reverse_next_wave:=false
 var double_wave:=false
 const FIRE_RADIUS:=14.
 const RING_WIDTH:=12.
 const RING_GAP:=94.
+
+func begin(seed_value: int) -> void:
+	rng.seed=seed_value
+	swing_sign=-1. if rng.randf()<.5 else 1.
+
+# Shift the centre of the boss's path smoothly over each bar. Pick a
+# destination once, so rendering and the number of ticks per beat don't matter.
+func path_center(g) -> float:
+	var tick: int=(g.frame-1)%g.BAR
+	if tick==0:
+		drift_from=drift_to
+		drift_to=rng.randf_range(-96.,96.)
+	return g.CENTER.x+lerpf(drift_from,drift_to,smoothstep(0.,g.BAR,tick+1))
 
 func conductor_damage(amount: float) -> float:
 	# Split the hit that raises the guard. A heavy hit and multiple lighter
@@ -32,25 +53,28 @@ func conductor_damage(amount: float) -> float:
 	full_damage_left-=full
 	return full+(amount-full)*GUARDED_SCALE
 
-func prism(g) -> void:
+func prism(g, center_x: float) -> void:
 	# Even after a mid-bar campaign entry, show two full bars before splitting.
 	var elapsed: int=g.frame-SOLO_BARS*g.BAR-posmod(-g.song_offset,g.BAR)
 	var phase: int=elapsed%((SOLO_BARS+SPLIT_BARS)*g.BAR)
 	var duration: int=SPLIT_BARS*g.BAR
-	var solo:=Vector2(400+126*sin(g.seconds*PI/2.),151-32*cos(g.seconds*PI))
+	var solo:=Vector2(center_x+swing_sign*126*sin(g.seconds*PI/2.),151-32*cos(g.seconds*PI))
 	if elapsed<0 or phase>=duration:
 		separation=0.
 		reflections.clear()
 		g.boss.pos=solo
 		return
 
-	# Fan out over two beats and converge over the last two. The original
-	# actor follows the same orbit throughout, including across half health.
+	# Choose the orbit while all three cores coincide. Keep the real core
+	# on that path until they merge, including across half health.
+	if phase==0:
+		orbit_start=rng.randf_range(0.,TAU)
+		orbit_direction=-1. if rng.randf()<.5 else 1.
 	separation=smoothstep(0.,2*g.QUARTER,mini(phase,duration-phase))
 	reflections.resize(2)
 	for i in 3:
-		var angle:=TAU*(float(phase)/duration+i/3.)
-		var orbit:=Vector2(400+245*cos(angle),168+76*sin(angle))
+		var angle:=orbit_start+TAU*(orbit_direction*phase/duration+i/3.)
+		var orbit:=Vector2(g.CENTER.x+245*cos(angle),168+76*sin(angle))
 		var at:=solo.lerp(orbit,separation)
 		if i==0: g.boss.pos=at
 		else: reflections[i-1]=at
@@ -60,8 +84,10 @@ func mark_lanes(g, horizontal: bool) -> void:
 	var count:=5 if horizontal else 8
 	var pitch: float=(g.SIZE.y if horizontal else g.SIZE.x)/count
 	var selected:=floori((g.pos.y if horizontal else g.pos.x)/pitch)
-	for i in count:
-		if posmod(i-selected,3)!=0: continue
+	# Target the player and leave at least one clear lane on either side.
+	var stride:=rng.randi_range(2,3)
+	for i: int in [selected-stride,selected,selected+stride]:
+		if i<0 or i>=count: continue
 		var left:=pitch*(i+.12)
 		var span:=pitch*.76
 		lanes.append(Rect2(0,left,g.SIZE.x,span) if horizontal else Rect2(left,0,span,g.SIZE.y))
@@ -70,6 +96,7 @@ func mark_lanes(g, horizontal: bool) -> void:
 func mark_charge(g) -> void:
 	launch=g.frame+2*g.QUARTER
 	fire_until=launch+2*g.QUARTER
+	overshoot=rng.randf_range(60.,140.)
 	g.sound("warn")
 
 func tracking(g) -> bool:
@@ -77,7 +104,7 @@ func tracking(g) -> bool:
 
 func aim_charge(g) -> void:
 	charge_start=g.boss.pos
-	var through: Vector2=g.pos+charge_start.direction_to(g.pos)*95.
+	var through: Vector2=g.pos+charge_start.direction_to(g.pos)*overshoot
 	charge_end=through.clamp(Vector2(45,45),g.SIZE-Vector2(45,45))
 
 func lock_teeth(g) -> void:
@@ -103,7 +130,9 @@ func shred(g) -> void:
 func mark_wave(g) -> void:
 	wave_at=g.frame+2*g.QUARTER
 	wave_center=g.boss.pos
-	pulling=not pulling
+	# Each pair contains a push and a pull, in either order.
+	pulling=not pulling if reverse_next_wave else rng.randf()<.5
+	reverse_next_wave=not reverse_next_wave
 	double_wave=g.raging() and g.level==g.DUBSTEP
 	g.sound("warn")
 

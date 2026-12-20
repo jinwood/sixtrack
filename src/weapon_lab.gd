@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://src/layout.gd"
 ## Standalone scene or opened through Playtests. No player save or score.
 signal closed
 const Trial=preload("res://src/weapon_trial.gd")
@@ -48,7 +48,7 @@ func _ready() -> void:
 			set_process(false)
 			get_tree().quit(export_all(arg.trim_prefix("--weapon-csv=")))
 			return
-	if get_parent()==get_tree().root: scale=Vector2(2,2)
+	if get_parent()==get_tree().root: fit_screen()
 	reset_table()
 	replay(false)
 
@@ -246,7 +246,7 @@ func button(key: String,rect: Rect2,s: String,on:=false,col:=CYAN,enabled:=true)
 
 func _draw() -> void:
 	zones.clear()
-	draw_rect(Rect2(0,0,840,525),INK)
+	draw_rect(SCREEN,INK)
 	for i in 5:
 		var h: int=[8,17,26,12,19][i]
 		draw_rect(Rect2(23+i*5,31-h*.5,3,h),CYAN)
@@ -264,7 +264,7 @@ func _draw() -> void:
 
 func draw_info() -> void:
 	zones.clear()
-	draw_rect(Rect2(0,0,840,525),Color(INK,.85))
+	draw_rect(SCREEN,Color(INK,.85))
 	draw_rect(Rect2(118,64,604,397),PANEL)
 	draw_rect(Rect2(118,64,604,397),LINE,false,1.)
 	text("RANGE RULES",146,99,23,PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -296,7 +296,7 @@ func draw_trial() -> void:
 		draw_line(Vector2(31+20*i,127),Vector2(31+20*i,356),Color(LINE,.29))
 	for i in 11:
 		draw_line(Vector2(23,141+20*i),Vector2(360,141+20*i),Color(LINE,.29))
-	var ratio:=.40 if g.boss else .65
+	var ratio:=320./Trial.SIZE.x if g.boss else .65
 	var origin:=rect.get_center()-Trial.CENTER*ratio
 	var c:=origin+g.pos*ratio
 	if g.boss:

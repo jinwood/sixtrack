@@ -105,15 +105,15 @@ Each record can cut a target once per repeat cycle. The first cut gets the full 
 
 The [Weapon Lab](README.md#weapon-lab) starts in **Stacked / 4 Beats**. Click the mode button to compare it with individual chambers or the previous two-beat stack.
 
-The pilot uses six rounds, Focus and Rapid Fire against the moving 56 HP Conductor. Each row covers 42 loadouts including plain Pulse. The timer continues through lethal hits.
+The pilot uses six rounds, Focus and Rapid Fire against the moving 64 HP Conductor. Each row covers 42 loadouts including plain Pulse. All trials use the same seeded boss pattern. The timer continues through lethal hits.
 
 | Rules | Fastest | Median | Slowest |
 | --- | ---: | ---: | ---: |
-| Stacked, four beats (campaign weapon) | 8.00 s | 12.38 s | 19.37 s |
-| Individual chambers, four beats | 11.83 s | 14.10 s | 15.30 s |
-| Stacked, two beats | 8.00 s | 10.40 s | 16.99 s |
+| Stacked, four beats (campaign weapon) | 10.23 s | 14.09 s | 26.23 s |
+| Individual chambers, four beats | 12.67 s | 16.40 s | 20.53 s |
+| Stacked, two beats | 10.23 s | 14.02 s | 24.76 s |
 
-With the campaign weapon, Fork + Press + Rattle cleared in 8.00 seconds with three hits taken. Vinyl alone took 19.37 seconds and ten hits. Try these in Practice to check how much a player gains by placing grooves ahead of the boss or closing to Press range.
+With the campaign weapon, Fork + Press + Rattle cleared in 10.23 seconds with two hits taken. Vinyl alone took 26.23 seconds and eleven hits. Try these in Practice to check how much a player gains by placing grooves ahead of the boss or closing to Press range.
 
 ## Stacked reference · 19 December 2026
 

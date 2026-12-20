@@ -38,8 +38,6 @@ void vertex(){
 		fade=(1.-h*h)*intensity;
 	}
 	VERTEX=offset+mat2(dir,vec2(-dir.y,dir.x))*(VERTEX*stretch);
-	vec2 world=(MODEL_MATRIX*vec4(VERTEX,0.,1.)).xy*.5-vec2(20.,50.);
-	if(world.x<0.||world.y<0.||world.x>800.||world.y>425.) fade=0.;
 	if(age<0.||age>=life||(reduced && streak>0.)) VERTEX=vec2(0.);
 }
 void fragment(){

@@ -156,8 +156,8 @@ func soundcheck() -> void:
 		var angle:=i*TAU/count+(0. if rig.simple else g.seconds*TAU/16.)
 		var radial:=Vector2.UP.rotated(angle)
 		paint_enemy(m,OFFSET,Sim.CENTER+radial*112.)
-	box(0,0,840,74,palette.night)
-	box(0,451,840,74,palette.night)
+	box(SCREEN.position.x,SCREEN.position.y,SCREEN.size.x,74-SCREEN.position.y,palette.night)
+	box(SCREEN.position.x,451,SCREEN.size.x,SCREEN.end.y-451,palette.night)
 	headline("SOUNDCHECK",39,38,23,LEFT)
 	for i in 64:
 		var u:=i/63.

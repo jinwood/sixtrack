@@ -623,8 +623,8 @@ func particles(off: Vector2) -> void:
 					draw_line(at,end,color,5*a,true)
 					draw_line(at,end,Color(PAPER,a),1.6,true)
 			"pulse":
-				box(20,at.y-21,800,42,Color(RED,.32*a))
-				box(20,at.y-4*a,800,8*a,Color(PAPER,a*rig.FLASH_GAIN))
+				box(OFFSET.x,at.y-21,Sim.SIZE.x,42,Color(RED,.32*a))
+				box(OFFSET.x,at.y-4*a,Sim.SIZE.x,8*a,Color(PAPER,a*rig.FLASH_GAIN))
 
 func collapse(at: Vector2, t: float) -> void:
 	# Keep the central flare short so the split rotor stays visible.
@@ -916,18 +916,18 @@ func arena() -> void:
 	if g.warning>=0:
 		var y:=off.y+g.warning
 		var charge:=1.-float(2*Sim.BAR-g.song_frame%(2*Sim.BAR))/Sim.WARNING_TICKS
-		box(20,y-27,800,54,Color(RED,.16+.19*charge))
+		box(OFFSET.x,y-27,Sim.SIZE.x,54,Color(RED,.16+.19*charge))
 		for direction in [-1.,1.]:
 			var rail: float=y+27.*direction
-			box(20,rail,800,1.45,RED)
+			box(OFFSET.x,rail,Sim.SIZE.x,1.45,RED)
 			var bound: float=y+direction*26.*(1.-charge)
-			box(20,bound,800,1.,Color(PAPER,.65*charge))
+			box(OFFSET.x,bound,Sim.SIZE.x,1.,Color(PAPER,.65*charge))
 			for i in 40:
-				var x:=22.+i*20.
+				var x:=OFFSET.x+2.+i*Sim.SIZE.x/40.
 				if i%10==0 or (i>4 and i<35 and i%2==0): continue
 				draw_line(Vector2(x,rail),Vector2(x+5,rail-direction*5),Color(RED,.89),1.9,true)
 		for i in 2:
-			var x:=23 if i==0 else 816
+			var x:=OFFSET.x+(3. if i==0 else Sim.SIZE.x-4.)
 			star(Vector2(x,y),18+charge*29,RED,.68+charge*.31)
 	if g.boss and g.boss.hp>0: boss_cues(off)
 	if g.state=="play" and "vinyl" in g.modules and g.trails.size()<g.capacity and g.dash_left<=0:
@@ -964,8 +964,10 @@ func arena() -> void:
 		dot(q,5.1,RED)
 		dot(q,3,Color("fff6c1"))
 	if g.world_size!=Sim.SIZE: offscreen_cues()
-	box(0,50,20,425,INK)
-	box(820,50,20,425,INK)
+	# Mask the scrolling world and sparks at the same edges as the camera.
+	var margin:=OFFSET.x-SCREEN.position.x
+	box(SCREEN.position.x,OFFSET.y,margin,Sim.SIZE.y,INK)
+	box(OFFSET.x+Sim.SIZE.x,OFFSET.y,margin,Sim.SIZE.y,INK)
 	paint_player(player,off)
 	if g.charged():
 		for side in 2:
@@ -975,8 +977,6 @@ func arena() -> void:
 	else: downbeat_label(player)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
-	box(0,0,840,50,INK)
-	box(0,475,840,50,INK)
 	hud(hurt_age)
 	if g.state=="play" and hovered()=="":
 		var q:=g.aim+OFFSET-view_corner
@@ -1060,8 +1060,9 @@ func health_meter(hurt_age: float) -> void:
 
 func hud(hurt_age: float) -> void:
 	var g:=game
-	box(0,0,840,50,palette.night)
-	box(0,475,840,50,palette.night)
+	var height:=OFFSET.y-SCREEN.position.y
+	box(SCREEN.position.x,SCREEN.position.y,SCREEN.size.x,height,palette.night)
+	box(SCREEN.position.x,OFFSET.y+Sim.SIZE.y,SCREEN.size.x,height,palette.night)
 	health_meter(hurt_age)
 	text("%02d  /  %s  /  %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],149,16,10,palette.beam if g.level==Sim.SYNTH else g.accent())
 	if now<palette_until:

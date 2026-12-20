@@ -3,8 +3,9 @@ const Encounter = preload("res://src/encounter.gd")
 ## Pure fixed-step combat. The renderer only reads snapshots and drains events.
 const HZ := 120
 const DT := 1.0 / HZ
-const SIZE := Vector2(800,425) # Visible playfield and boss arena.
-const OPEN_SIZE := SIZE * 2.
+const SIZE := Vector2(920,425) # Visible playfield and boss arena.
+const OPEN_SIZE := Vector2(1600,850)
+const SPAWN_AREA := OPEN_SIZE*.5 # Keep open-stage encounter distances independent of camera width.
 const CENTER := SIZE * 0.5
 const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","REDLINE"]
 enum { SYNTH=1, TRANCE, CHIP, METAL, DUBSTEP, ORCHESTRA }
@@ -21,14 +22,15 @@ const STANDARD_ROUTES := [[0,1,2,3,BOSS],[0,1,2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2
 const QUICK_ROUTES := [[1,3,BOSS],[1,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS]]
 const MAX_ROUNDS := 6
 const STATS := {"bug":[12,1,36],"dart":[9,1,83],"tank":[18,3,31],"gun":[14,2,35],
-	"flanker":[13,2,110],"shield":[16,3,38],"amp":[14,2,46],"shifter":[17,4,48],"boss":[41,56,0]}
+	"flanker":[13,2,110],"shield":[16,3,38],"amp":[14,2,46],"shifter":[17,4,48],"boss":[41,64,0]}
 const DEBUT := {TRANCE:"flanker",CHIP:"shield",METAL:"amp"}
 const SHIELD_DEPTH := 34.
 const SHIELD_SPAN := 56.
 const BOOST_RANGE := 155.
 const PRISM_HIT_TIME := .2
 const HURT_TIME := 1.14
-const HEALTH := {"bug":[1,1,1,1,1,2],"dart":[1,1,1,1,2,2],"tank":[3,3,4,4,5,6],"gun":[2,2,2,3,3,4]}
+const HEALTH := {"bug":[1,1,1,1,1,2],"dart":[1,1,1,1,2,2],"tank":[3,3,4,4,5,6],"gun":[2,2,2,3,3,4],
+	"boss":[64,88,104,120,135,151]}
 const QUARTER := 60
 const STEP := 15
 const LOOP_TESTS := {"loop2":2,"loop4":4}
@@ -272,6 +274,7 @@ var hurt := 0.0
 var dry := 0.0
 var boss: Actor
 var encounter:=Encounter.new()
+var boss_attempt:=0
 var shield: Actor
 var amplifier: Actor
 var warning := -1.0
@@ -323,8 +326,8 @@ func headliner() -> String:
 
 func boss_health() -> int:
 	# Standard reaches the first guard with only three plain chambers.
-	if level==SYNTH and not classic and not rush: return 48
-	return STATS.boss[1]+12*(level-1)
+	if level==SYNTH and not classic and not rush: return 55
+	return HEALTH.boss[level-1]
 
 func raging() -> bool:
 	return boss!=null and boss.hp*2<boss_health()
@@ -493,6 +496,7 @@ func reset_run(opening: String, seed_value: int) -> void:
 	empty_rack_ticks=0
 	test_run=god_mode or rush or odd_time or loop_test_beats>0
 	checkpoint.clear()
+	boss_attempt=0
 	rng.seed=seed_value
 	heal_rng.seed=seed_value ^ 0x51A7
 	sound_rng.seed=seed_value ^ 0x5F58
@@ -526,7 +530,8 @@ func start_rush(track: int, loadout: Array, rounds: int, seed_value: int) -> voi
 		if key in catalog.modules and key not in modules: modules.append(key)
 	enter_boss()
 
-func enter_boss() -> void:
+func enter_boss(attempt:=0) -> void:
+	boss_attempt=attempt
 	wave=set_count()
 	hp=max_hp
 	checkpoint={"score":score,"kills":kills,"loops":loops,"reclaims":reclaims,
@@ -542,7 +547,7 @@ func retry_boss() -> void:
 	heal_rng.state=checkpoint.heal_seed
 	sound_rng.state=checkpoint.sound_seed
 	sound_modules=checkpoint.sounds.duplicate(true)
-	enter_boss()
+	enter_boss(boss_attempt+1)
 
 func start_room(continue_song:=false) -> void:
 	encounter=Encounter.new()
@@ -605,12 +610,12 @@ func start_room(continue_song:=false) -> void:
 	bullets.clear()
 	boss=null
 	world_size=OPEN_SIZE if open_stage and room_index()!=BOSS else SIZE
-	var offset:=(world_size-SIZE)*.5
-	pos=world_size*.5 if open_stage else Vector2(397,268)
+	var offset:=(world_size-SPAWN_AREA)*.5
+	pos=world_size*.5 if open_stage else Vector2(CENTER.x-3,268)
 	if room_index()==BOSS:
-		pos=Vector2(397,340)
-		boss=spawn(Vector2(400,119),"boss")
-		boss.hp=boss_health()
+		encounter.begin(hash([rng.seed,level,boss_attempt]))
+		pos=Vector2(CENTER.x-3,340)
+		boss=spawn(Vector2(CENTER.x,119),"boss")
 		enemy_sound(boss,true)
 		if level!=SYNTH: sound("boss_accent")
 		spawn_in=2.9 if classic else 4.5
@@ -648,6 +653,7 @@ func spawn(at: Vector2, kind: String) -> Actor:
 	return m
 
 func enemy_health(kind: String) -> int:
+	if kind=="boss": return boss_health()
 	return HEALTH[kind][level-1] if kind in HEALTH else STATS[kind][1]
 
 func activate(m: Actor) -> void:
@@ -691,12 +697,13 @@ func spawn_point() -> Vector2:
 	# Keep the same local pressure even when the player is near a wall.
 	# Spawn independently of camera pan and render frame rate.
 	var bias:=travel_direction()*Vector2(86,46) if world_size!=SIZE else Vector2.ZERO
-	var corner:=(pos+bias-CENTER).clamp(Vector2.ZERO,world_size-SIZE)
+	var area:=SPAWN_AREA if world_size==OPEN_SIZE else SIZE
+	var corner:=(pos+bias-area*.5).clamp(Vector2.ZERO,world_size-area)
 	var best:=Vector2.ZERO
 	var space:=-INF
 	for i in 32:
-		var at:=corner+Vector2(rng.randf_range(SPAWN_MARGIN.x,SIZE.x-SPAWN_MARGIN.x),
-			rng.randf_range(SPAWN_MARGIN.y,SIZE.y-SPAWN_MARGIN.y))
+		var at:=corner+Vector2(rng.randf_range(SPAWN_MARGIN.x,area.x-SPAWN_MARGIN.x),
+			rng.randf_range(SPAWN_MARGIN.y,area.y-SPAWN_MARGIN.y))
 		if at.distance_to(pos)<SPAWN_CLEARANCE or at.distance_to(ahead)<SPAWN_CLEARANCE: continue
 		var gap:=INF
 		for group in [mobs,incoming]:
@@ -708,8 +715,8 @@ func spawn_point() -> Vector2:
 			space=gap
 	if space>-INF: return best
 	# Even if every sample was inside the exclusion circle, the far corner is safe.
-	return corner+Vector2(SPAWN_MARGIN.x if pos.x>corner.x+CENTER.x else SIZE.x-SPAWN_MARGIN.x,
-		SPAWN_MARGIN.y if pos.y>corner.y+CENTER.y else SIZE.y-SPAWN_MARGIN.y)
+	return corner+Vector2(SPAWN_MARGIN.x if pos.x>corner.x+area.x*.5 else area.x-SPAWN_MARGIN.x,
+		SPAWN_MARGIN.y if pos.y>corner.y+area.y*.5 else area.y-SPAWN_MARGIN.y)
 
 func announce(kind: String) -> void:
 	var m:=Actor.new(spawn_point(),kind,STATS[kind])
@@ -1387,10 +1394,17 @@ func projectile_at(origin: Vector2, velocity: Vector2) -> void:
 	shot.vel=velocity
 	bullets.append(shot)
 
-func volley(count: int, angle: float, speed: float, spacing:=0.) -> void:
-	if spacing==0.: spacing=TAU/count
+func radial_volley(count: int, speed: float) -> void:
+	# Rotate the entire ring together so the gaps always stay dodgeable.
+	var spacing:=TAU/count
+	var angle:=encounter.rng.randf_range(0.,spacing)
 	for i in count:
 		projectile(boss,Vector2.from_angle(angle+spacing*i)*speed)
+
+func fan(wings: int, aim_angle: float, speed: float, spread: float) -> void:
+	var spacing:=spread*encounter.rng.randf_range(.8,1.2)
+	for i in range(-wings,wings+1):
+		projectile(boss,Vector2.from_angle(aim_angle+spacing*i)*speed)
 
 func volley_ready(at: int) -> bool:
 	if at<=song_offset: return false
@@ -1416,16 +1430,16 @@ func volley_phase() -> float:
 	return progress
 
 func perform() -> void:
-	# Ease along the same path between kicks without accumulating phase drift.
-	var beat:=float(song_frame)/QUARTER
-	var motion:=beat+.05*sin(TAU*beat)
+	# Start at the entrance even when the campaign song is already in progress.
+	var motion:=(float(frame)/QUARTER+.05*sin(TAU*song_frame/QUARTER))*PI*encounter.swing_sign
+	var x:=encounter.path_center(self)
 	match level:
-		SYNTH: boss.pos=Vector2(400+sin(motion*PI/8)*205,145-cos(motion*PI/5)*42)
-		TRANCE: encounter.prism(self)
-		CHIP: boss.pos=Vector2(400+sin(motion*PI/6)*187,147-34*cos(motion*PI/2))
-		METAL: boss.pos=boss.pos.move_toward(Vector2(400+sin(motion*PI/5)*176,133+39*pow(sin(motion*PI/2),2)),185.*DT)
-		DUBSTEP: boss.pos=Vector2(400+sin(motion*PI/8)*217,133+46*sin(motion*PI/2))
-		ORCHESTRA: boss.pos=boss.pos.move_toward(Vector2(400+sin(motion*PI/7)*212,158-64*cos(motion*PI/4)),185.*DT)
+		SYNTH: boss.pos=Vector2(x+sin(motion/8)*205,145-cos(motion/5)*42)
+		TRANCE: encounter.prism(self,x)
+		CHIP: boss.pos=Vector2(x+sin(motion/6)*187,147-34*cos(motion/2))
+		METAL: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/5)*176,133+39*pow(sin(motion/2),2)),185.*DT)
+		DUBSTEP: boss.pos=Vector2(x+sin(motion/8)*217,133+46*sin(motion/2))
+		ORCHESTRA: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/7)*212,158-64*cos(motion/4)),185.*DT)
 	encounter.advance(self)
 	var can_sweep:=level==SYNTH or (level==ORCHESTRA and frame>=QUARTER)
 	if can_sweep and song_frame%(2*BAR)==2*BAR-WARNING_TICKS:
@@ -1447,31 +1461,29 @@ func perform() -> void:
 		return
 	match level:
 		SYNTH:
-			volley(16 if rage else 12,song_seconds*.25,104 if rage else 86)
+			radial_volley(16 if rage else 12,104 if rage else 86)
 		TRANCE:
-			volley(4 if rage else 3,beat*.41,112 if rage else 94)
+			radial_volley(4 if rage else 3,112 if rage else 94)
 		CHIP:
-			var wings:=2 if rage else 1
-			volley(2*wings+1,aim_angle-wings*.27,126,.27)
+			fan(2 if rage else 1,aim_angle,126,.27)
 		METAL:
 			if phase==2*QUARTER:
 				# Catch a continuous strafe, but leave room to reverse or brake.
-				var lead:=boss.pos.angle_to_point(pos+(velocity*.72).limit_length(145.))
-				var wings:=2 if rage else 1
-				volley(2*wings+1,lead-wings*.34,236,.34)
+				var lead:=boss.pos.angle_to_point(pos+(velocity*encounter.rng.randf_range(.35,.8)).limit_length(145.))
+				fan(2 if rage else 1,lead,236,.34)
 			else:
-				volley(7 if rage else 6,floorf(step/2.)*.37,175 if rage else 152)
+				radial_volley(7 if rage else 6,175 if rage else 152)
 		DUBSTEP:
-			if phase==2*QUARTER: volley(14 if rage else 11,beat*.22,83)
-			else: volley(3,aim_angle-.28,144,.28)
+			if phase==2*QUARTER: radial_volley(14 if rage else 11,83)
+			else: fan(1,aim_angle,144,.28)
 		ORCHESTRA:
-			if phase%(2*QUARTER)==0: volley(8 if rage else 6,beat*.32,103)
+			if phase%(2*QUARTER)==0: radial_volley(8 if rage else 6,103)
 			elif not encounter.reflections.is_empty():
 				# Split the usual three-shot fan across the three cores.
 				projectile(boss,Vector2.from_angle(aim_angle)*138.)
 				for at in encounter.reflections:
 					if at.distance_to(pos)>64.: projectile_at(at,at.direction_to(pos)*138.)
-			else: volley(3,aim_angle-.32,138,.32)
+			else: fan(1,aim_angle,138,.32)
 
 # A brief push followed by a slower glide. Subtract the pulse's average
 # over the cycle so changing its width doesn't change distance travelled.

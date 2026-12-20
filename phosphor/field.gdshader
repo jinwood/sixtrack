@@ -9,6 +9,7 @@ uniform float kick;
 uniform float intensity;
 uniform vec2 pilot;
 uniform vec2 world_size;
+uniform bool open_stage;
 uniform vec3 core;
 uniform int genre;
 uniform vec3 accent;
@@ -126,7 +127,7 @@ void fragment(){
 		color+=tint*pops[i].z*.26/(1.+dot(v,v)*pops[i].w*3.);
 	}
 	// Fixed landmarks remain legible while the grid flexes underneath.
-	if(world_size.x>800.){
+	if(open_stage){
 		vec2 hub=mod(p,world_size*.5)-world_size*.25;
 		if(max(abs(hub.x),abs(hub.y))<90.){
 			float dial=length(hub);

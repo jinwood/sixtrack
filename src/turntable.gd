@@ -7,7 +7,6 @@ func _ready() -> void:
 	z_index=-1
 	centered=false
 	texture=preload("res://art/halo.png")
-	scale=Vector2(840,525)/texture.get_size()
 	drum.shader=preload("res://phosphor/record.gdshader")
 	material=drum
 

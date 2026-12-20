@@ -4,13 +4,13 @@ render_mode unshaded, blend_disabled;
 uniform float clock;
 uniform float strength;
 uniform vec2 pan;
+uniform vec2 screen_size;
 
 float glow(float d) {return 1./(1.+d*d);}
 float line(float d,float w){return 1.-smoothstep(w-.39,w+.39,abs(d));}
 float cell(float d,float n){return abs(fract(d*n+.5)-.5);}
 void fragment(){
-	vec2 p=UV*vec2(840.,525.);
-	vec2 q=p-vec2(606.,255.)-pan*10.;
+	vec2 q=(UV-.5)*screen_size-vec2(204.,-7.5)-pan*10.;
 	float r=length(q);
 	float a=atan(q.y,q.x+.001);
 	float u=a/TAU;

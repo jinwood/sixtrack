@@ -6,7 +6,9 @@ Sixtrack Vol. 05 (0.6.0) for Godot 4.8. Import project.godot and press F5. The d
 
 **Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) for the four-beat campaign. The [24-second gameplay clip](build/Sixtrack-gameplay.mp4) shows the earlier version. Try **Boss Rush / Practice**, pick Fork, Vinyl and Buckshot, then press **1** for The Conductor. Every round launches six records. Use **1–6** in combat to choose the pitch. **R** restarts the fight.
 
-**Start Run** and **Quick Start** now open on a 1,600 × 850 stage. Click **Stage / Open** on the title screen to switch to the original fixed arena. The game remembers your selection. Both layouts share your personal best. Boss fights always use the fixed arena.
+The desktop game opens at **1280 × 720**. Press **G** or **F11** for fullscreen. The 16:9 layout scales uniformly, so other aspect ratios can show bars.
+
+**Start Run** and **Quick Start** open on a 1,600 × 850 stage. Click **Stage / Open** on the title screen to switch to the 920 × 425 fixed arena. The game remembers your selection. Both layouts share your personal best. Boss fights always use the fixed arena.
 
 Move with **WASD** or **arrows**. The camera looks a little ahead as you steer. **Drag with the middle mouse button** to pan while keeping the ship in view. Release to follow again. Combat continues while you pan. **F6** turns off camera lead along with the other reduced effects.
 
@@ -62,13 +64,13 @@ Open **Playtests → Weapon Lab** or run [weapon_lab.tscn](weapon_lab.tscn) in G
 | Early | Synth | 8 | 13 | 3 |
 | Mid | Industrial 8-bit | 16 | 30 | 5 |
 | Late | Orchestra | 24 | 78 | 6 |
-| Boss | The Conductor | 1 | 56 | 6 |
+| Boss | The Conductor | 1 | 64 | 6 |
 
 **Space** plays or pauses, **R** restarts, **1–4** change trials and the left and right arrows turn pages. Replay speed leaves the measured time unchanged. **Focus** and **Eighth Notes / Rapid Fire** rerun the table. **Copy CSV** copies all 168 trials for the current settings, including shots, reloads, repeat kills, rounds reclaimed, hits taken and ticks spent out of ammo.
 
 **Early, Mid and Late** test crowd coverage. The pilot stays in the centre and aims at the nearest living target. Every target is within Buckshot range. The lab refills the rack one loop after the last shot, two seconds for either four-beat mode or one second for the two-beat version.
 
-**Boss** tests close-range damage under pressure. The pilot starts at the six-round Practice spawn, chases The Conductor, fires once in range and dashes toward a nearby trail when empty. The boss moves, fires and sweeps as usual. Reinforcements stay off. The pilot spends dashes on ammo and keeps fighting after five hits so every weapon gets a time. An asterisk marks runs that cost at least the starting five HP. Try **Boss Rush / Practice** to check whether you can survive with that build.
+**Boss** tests close-range damage under pressure. The pilot starts at the six-round Practice spawn, chases The Conductor, fires once in range and dashes toward a nearby trail when empty. The lab uses the same boss pattern for every loadout and keeps reinforcements off. The pilot spends dashes on ammo and keeps fighting after five hits so every weapon gets a time. An asterisk marks runs that cost at least the starting five HP. Try **Boss Rush / Practice** to check whether you can survive with that build.
 
 Eighth Notes fires every 0.25 seconds. Rapid Fire pulls the trigger whenever the weapon is ready. Both use normal beat bonuses, hit detection, fractional damage and repeats. No upgrades or relics apply. The timer stops at the final kill. A trial still running at 90 seconds shows DNF and has blank time fields in the CSV.
 
@@ -82,14 +84,16 @@ Click a boss or press **1–6** for a single fight. **Rounds** cycles from one t
 
 Click **Full Rush** or press **Enter** to start with your chosen modules and three rounds. After each of the first five wins you choose an upgrade and a relic. Bosses 1, 3 and 5 also offer a module if a slot is free. Each new boss restores full health and adds one round up to six. Press **R** to retry the current fight with your starting build and score for that fight. Pause to return to Boss Select.
 
-| Boss | What to watch for |
-| --- | --- |
-| The Conductor | Move out of the horizontal band before the downbeat. The first six points of Pulse damage each bar land at full strength. A gold arc counts down the rest of the bar while Pulse deals 25% damage. |
-| Prism | Prism starts alone for at least four seconds. Two slightly translucent reflections split off for ten seconds, then fuse back into the core for four seconds. Look for a warm glint in the central triangle. Only the real core reacts to hits, sending a gold pulse out to its crystal tips. You can damage it throughout the fight. |
-| Blue Note | Clear the red lanes before the lights from both ends meet in the middle. At low health the grid alternates columns and rows. |
-| Shredder | The dashed amber path tracks you for one beat. Step aside when it turns solid red. The burning trail fires sideways from each pair of chevrons. Below half health, Shredder charges every bar. |
-| Aftershock | Watch the pull and push arrows and dash through the expanding ring. A second ring follows at low health. |
-| The Maestro | Prism's copies fire alongside the centre core as Blue Note's lanes charge. Below two-thirds health, dodge Shredder's dash and slip between the trail shots before the Conductor's horizontal sweep. In the last third, Aftershock's waves push or pull you as the lanes fire. |
+Each attempt gives the boss a new path and changes the gaps between incoming shots. Attacks still land on their musical cues. Watch the warnings to see where to dodge.
+
+| Boss | Rush HP | What to watch for |
+| --- | ---: | --- |
+| The Conductor | 64 | Watch for a new opening in each ring of shots. Move out of the horizontal band before the downbeat. The first six points of Pulse damage each bar land at full strength. A gold arc counts down the rest of the bar while Pulse deals 25% damage. |
+| Prism | 88 | Prism starts alone for at least four seconds. Two slightly translucent reflections split off for ten seconds, then fuse back into the core for four seconds. The orbit can turn either way. Look for a warm glint in the central triangle. Only the real core reacts to hits, sending a gold pulse out to its crystal tips. You can damage it throughout the fight. |
+| Blue Note | 104 | Lane spacing varies. Clear the red lanes before the lights from both ends meet in the middle. At low health the grid alternates columns and rows. |
+| Shredder | 120 | The dashed amber path tracks you for one beat. The charge distance varies. Step aside when the path turns solid red. The burning trail fires sideways from each pair of chevrons. Below half health, Shredder charges every bar. |
+| Aftershock | 135 | Each pair of attacks can start with a push or a pull. Watch the arrows and dash through the expanding ring. A second ring follows at low health. |
+| The Maestro | 151 | Prism's copies fire alongside the centre core as Blue Note's lanes charge. Below two-thirds health, dodge Shredder's dash and slip between the trail shots before the Conductor's horizontal sweep. In the last third, Aftershock's waves push or pull you as the lanes fire. |
 
 ## Play
 
@@ -207,7 +211,7 @@ Watch the muzzle for a gold tip when Lead In is ready, a split barrel for Fractu
 
 Quick Start has two sets per track, with upgrades after both sets in Synth and after the first set in later tracks. Its faster spawns and six starting rounds support larger XP goals. Bars above 20 XP have dividers every five notes, or every ten above 60. Tracks 2–6 aim for roughly two to four minutes including the boss. Collection speed determines when each set ends.
 
-Ammo capacity, modules, upgrades, relics and score carry over. Each cleared XP set repairs one HP. Each new track starts at full health. The Conductor has 48 HP in Standard and 56 HP in Quick Start and Boss Rush.
+Ammo capacity, modules, upgrades, relics and score carry over. Each cleared XP set repairs one HP. Each new track starts at full health. The Conductor has 55 HP in Standard and 64 HP in Quick Start and Boss Rush. Later bosses have the same [health in every mode](#boss-rush).
 
 The title theme plays through Controls, Playtests and Boss Select. During a run, the basic synth continues through XP rewards and boss introductions at a 4 dB lower volume. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
 
@@ -306,7 +310,7 @@ Each new specialist starts alone for two seconds on its debut track. Later speci
 Open the pause menu to change video settings. The game saves each change immediately. The default is uncapped, with VSync off. The two settings are independent. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. A bar takes 240 ticks in 4/4, 210 in 7/8 and 150 in 5/8. Keep the physics project setting aligned with Sim.HZ.
 
 - src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
-- src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd.
+- src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
 - src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six tracks use the same individual samples rendered from the browser synth. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and adds four stereo parts per later track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Beat scoring stays on the simulation clock.

@@ -284,6 +284,12 @@ func verify() -> void:
 	var scene:=Main.new()
 	root.add_child(scene)
 	await RenderingServer.frame_post_draw
+	check(root.content_scale_size==Vector2i(1920,1080),"16:9 game viewport")
+	check(ProjectSettings.get_setting("display/window/size/window_width_override")==1280 and
+		ProjectSettings.get_setting("display/window/size/window_height_override")==720,"16:9 launch window")
+	if root.size.x*9==root.size.y*16:
+		var canvas:=scene.get_viewport_transform()*scene.global_transform*scene.SCREEN
+		check(canvas.is_equal_approx(Rect2(Vector2.ZERO,Vector2(root.size))),"16:9 display filled without bars")
 	check(scene.score.menu.playing,"the first title frame starts the menu theme")
 	check(scene.hdr_auto,"HDR defaults to automatic")
 	check(scene.game.open_stage,"open stage on first launch")
@@ -348,7 +354,7 @@ func verify() -> void:
 	var click:=InputEventMouseButton.new()
 	click.button_index=MOUSE_BUTTON_LEFT
 	click.pressed=true
-	click.position=Vector2(400,450)
+	click.position=scene.to_global(Vector2(200,225))
 	await RenderingServer.frame_post_draw
 	scene._input(click)
 	scene.key_press(KEY_1)
@@ -394,7 +400,7 @@ func verify() -> void:
 	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
 	scene.key_press(KEY_1)
 	check(scene.game.state=="module" and scene.game.build.size()==2,"keep relic before choosing module")
-	click.position=Vector2(1308,450)
+	click.position=scene.to_global(Vector2(654,225))
 	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)

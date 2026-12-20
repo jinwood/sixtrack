@@ -1,4 +1,4 @@
-extends Node2D
+extends "res://src/layout.gd"
 ## Shared Phosphor materials, colour settings and the effects clock.
 const Sim=preload("res://src/simulation.gd")
 const LIME:=Sim.ACID
@@ -48,6 +48,9 @@ var view_rng:=RandomNumberGenerator.new()
 func setup_phosphor() -> void:
 	add_child(rig)
 	add_child(cylinder)
+	cylinder.position=SCREEN.position
+	cylinder.scale=SCREEN.size/cylinder.texture.get_size()
+	cylinder.drum.set_shader_parameter("screen_size",SCREEN.size)
 	portrait.texture=rig.turbine.texture
 	portrait.scale=rig.turbine.scale*.92
 	portrait.material=rig.reactor
@@ -57,7 +60,8 @@ func setup_phosphor() -> void:
 	ink.shader=preload("res://phosphor/ink.gdshader")
 	material=ink
 	ripples.resize(8)
-	bloom.size=Vector2(840,525)
+	bloom.position=SCREEN.position
+	bloom.size=SCREEN.size
 	bloom.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bloom.z_index=5
 	var mat:=ShaderMaterial.new()

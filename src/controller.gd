@@ -1,5 +1,5 @@
 extends "res://phosphor/phosphor.gd"
-const OFFSET := Vector2(20,50)
+const OFFSET := SCREEN_CENTER-Sim.CENTER
 const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 var game := Sim.new()
 var images: Dictionary = {}
@@ -42,7 +42,7 @@ const PRACTICE_KEYS:=[KEY_Q,KEY_W,KEY_E,KEY_A,KEY_S,KEY_D]
 const LOOP_TEST_SEED:=120 # Same opening formation on every retry and comparison.
 
 func _ready() -> void:
-	scale=Vector2(2,2)
+	fit_screen()
 	pointer=get_local_mouse_position()
 	add_child(score)
 	add_child(timbre)
@@ -532,7 +532,7 @@ func _input(e: InputEvent) -> void:
 		key_press(e.keycode)
 	elif e is InputEventMouse:
 		var previous:=pointer
-		pointer=e.position*.5
+		pointer=to_local(e.position)
 		if game.state=="play":
 			pointer_aim=true
 			if panning and e is InputEventMouseMotion: update_view(0.,pointer-previous)
@@ -560,7 +560,7 @@ func _input(e: InputEvent) -> void:
 					game.fire()
 				MOUSE_BUTTON_RIGHT: game.dash()
 	elif e is InputEventScreenTouch:
-		pointer=e.position*.5
+		pointer=to_local(e.position)
 		if e.pressed and hovered()!="":
 			action(hovered())
 		elif e.pressed and game.track_complete():
@@ -581,7 +581,7 @@ func _input(e: InputEvent) -> void:
 				finger=-1
 				game.held=false
 	elif e is InputEventScreenDrag and finger==e.index:
-		pointer=e.position*.5
+		pointer=to_local(e.position)
 		game.aim=cursor_target()
 
 func _notification(what: int) -> void:

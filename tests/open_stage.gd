@@ -19,6 +19,10 @@ func exercise() -> void:
 	scene.set_process(false)
 	scene.muted=true
 	scene.rig.simple=false
+	var screen:=scene.global_transform*scene.SCREEN
+	check(screen==Rect2(0,0,1920,1080),"wide layout covers the viewport")
+	check(scene.SCREEN.get_center()==scene.OFFSET+Sim.CENTER,"arena and menus share a centre")
+	check(scene.bloom.get_rect()==scene.SCREEN,"glow reaches all four edges")
 	scene.pointer=scene.OFFSET+Sim.CENTER
 	scene.action("start")
 	var g:=scene.game
@@ -52,7 +56,7 @@ func exercise() -> void:
 	g.velocity=Vector2.ZERO
 	scene.reset_view()
 	var press:=InputEventMouseButton.new()
-	press.position=scene.pointer*2.
+	press.position=scene.to_global(scene.pointer)
 	press.button_index=MOUSE_BUTTON_MIDDLE
 	press.pressed=true
 	scene._input(press)
@@ -74,7 +78,7 @@ func exercise() -> void:
 	scene.update_view(1.)
 	check(scene.timbre.position==scene.OFFSET-scene.view_corner,"positional audio follows view")
 	press.button_index=MOUSE_BUTTON_LEFT
-	press.position=(scene.OFFSET+g.pos-scene.view_corner+Vector2(110,0))*2.
+	press.position=scene.to_global(scene.OFFSET+g.pos-scene.view_corner+Vector2(110,0))
 	press.pressed=true
 	scene._input(press)
 	check(g.trails.size()==1 and g.trails[0].ends[0]==Vector2(1595,614),"click fires up to actual right wall")
@@ -122,6 +126,15 @@ func exercise() -> void:
 	scene.action("home")
 	scene.action("classic")
 	check(not g.open_stage and not g.test_run and g.world_size==Sim.SIZE and scene.view_corner==Vector2.ZERO,"fixed Quick Start available")
+	var touch:=InputEventScreenTouch.new()
+	touch.position=scene.to_global(scene.OFFSET+Vector2(10,200))
+	touch.pressed=true
+	scene._input(touch)
+	check(g.aim==Vector2(10,200),"touch aims in the left extension")
+	var swipe:=InputEventScreenDrag.new()
+	swipe.position=scene.to_global(scene.OFFSET+Vector2(Sim.SIZE.x-10,200))
+	scene._input(swipe)
+	check(g.aim==Vector2(Sim.SIZE.x-10,200),"drag aims in the right extension")
 	scene.free()
 	print("Open Stage failures: ",failures)
 	quit(int(failures>0))

@@ -1075,7 +1075,7 @@ func mechanics() -> void:
 	advance(g,Sim.PICK_DELAY)
 	check(g.state=="draft" and not g.relic and g.next_name()=="THE CONDUCTOR","second upgrade before boss")
 	g.choose(0)
-	check(g.boss!=null and g.boss.hp==48 and g.capacity==3 and g.build.size()==2,"three rounds at the boss")
+	check(g.boss!=null and g.boss.hp==55 and g.capacity==3 and g.build.size()==2,"three rounds at the boss")
 	g.invulnerable=40
 	g.aim=g.pos+Vector2.DOWN
 	g.held=true
@@ -1340,7 +1340,7 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 						g.aim=g.pos+(g.aim-g.pos).rotated(deg_to_rad(angle))
 					g.fire()
 			var destination:=g.world_size*.5+Vector2.from_angle(tick/120.0*1.4)*Vector2(180,128)
-			if g.boss: destination=Vector2(400+265*sin(g.seconds*1.1),320+sin(g.seconds*2.5)*65)
+			if g.boss: destination=Vector2(Sim.CENTER.x+265*sin(g.seconds*1.1),320+sin(g.seconds*2.5)*65)
 			if g.boss and ("press" in g.modules or "buckshot" in g.modules):
 				destination=g.boss.pos+Vector2(145*sin(g.seconds*2.),98.)
 			var distance:=INF
@@ -1349,6 +1349,16 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 				if d<distance:
 					distance=d
 					destination=orb.pos
+			# Read the same sweep and lane warnings as the player.
+			if g.warning>=0. and absf(g.pos.y-g.warning)<50.:
+				destination=g.pos+(Vector2.DOWN if g.warning<Sim.CENTER.y else Vector2.UP)
+			for lane in g.encounter.lanes:
+				if not lane.grow(10.).has_point(g.pos): continue
+				var away:=g.pos-lane.get_center()
+				if lane.size.x<lane.size.y:
+					destination=g.pos+(Vector2.RIGHT if away.x>0 else Vector2.LEFT)
+				else:
+					destination=g.pos+(Vector2.DOWN if away.y>0 else Vector2.UP)
 			g.moving=g.pos.direction_to(destination)
 			advance(g,1)
 			# The room clock stops at the final pickup. Sample once as the splash starts.
@@ -1442,6 +1452,42 @@ func rush_modes() -> void:
 	check(g.state=="win" and g.kills==6 and g.build.size()==10,"full rush victory")
 	g.start("standard",7)
 	check(not g.rush and not g.test_run and not g.boss and g.capacity==1,"back to campaign")
+
+func opening_pattern(g: Sim) -> Array:
+	var streams:=[g.rng.state,g.heal_rng.state,g.sound_rng.state]
+	g.spawn_in=99.
+	g.invulnerable=10.
+	advance(g,Sim.BAR)
+	check(streams==[g.rng.state,g.heal_rng.state,g.sound_rng.state],"boss decisions leave other random streams alone")
+	var shots: Array[Vector2]=[]
+	for shot in g.bullets: shots.append(shot.vel)
+	return [g.boss.pos,shots]
+
+func boss_variations() -> void:
+	var g:=Sim.new()
+	var health:=[64,88,104,120,135,151]
+	for mode in ["standard","classic"]:
+		g.start(mode,82)
+		for level in range(1,7):
+			g.level=level
+			g.wave=g.set_count()
+			g.start_room()
+			var expected: int=55 if level==1 and mode=="standard" else health[level-1]
+			check(g.boss.hp==expected and g.boss_health()==expected,"campaign health "+g.headliner())
+	for level in range(1,7):
+		g.start_rush(level,[],6,82)
+		check(g.boss.hp==health[level-1],"practice health "+g.headliner())
+		var first:=opening_pattern(g)
+		g.retry_boss()
+		var retry:=opening_pattern(g)
+		check(first!=retry,"retry varies the pattern "+g.headliner())
+		g.start_rush(level,[],6,82)
+		check(first==opening_pattern(g),"same seed replays opening "+g.headliner())
+		g.retry_boss()
+		check(retry==opening_pattern(g),"same seed replays retry "+g.headliner())
+		g.start_rush(level,[],6,83)
+		var other:=opening_pattern(g)
+		check(first[0]!=other[0] and first[1]!=other[1],"path and shots vary by seed "+g.headliner())
 
 func conductor_guard() -> void:
 	var g:=Sim.new()
@@ -1574,11 +1620,13 @@ func signatures() -> void:
 	g.invulnerable=10.
 	advance(g,10*Sim.QUARTER)
 	e=g.encounter
+	var pull:=e.pulling
 	var distance:=g.pos.distance_to(e.wave_center)
 	advance(g,Sim.QUARTER)
-	check(e.double_wave and e.wave_radius>0. and g.pos.distance_to(e.wave_center)<distance,"paired rings and pull")
+	var change:=g.pos.distance_to(e.wave_center)-distance
+	check(e.double_wave and e.wave_radius>0. and (change<0 if pull else change>0),"paired rings follow the warning")
 	advance(g,5*Sim.QUARTER)
-	check(not e.pulling and e.wave_at==18*Sim.QUARTER,"next wave pushes")
+	check(e.pulling!=pull and e.wave_at==18*Sim.QUARTER,"next wave reverses direction")
 
 func maestro_layers() -> void:
 	var g:=Sim.new()
@@ -1613,11 +1661,12 @@ func maestro_layers() -> void:
 	check(g.warning<0 and e.launch<0,"trail and sweep clear together")
 	g.boss.hp=1
 	advance(g,2*Sim.QUARTER)
-	check(e.pulling and e.wave_at>g.frame and e.reflections.size()==2 and not e.lanes.is_empty(),"final movement layers pull, split and lanes")
+	var pull:=e.pulling
+	check(e.wave_at>g.frame and e.reflections.size()==2 and not e.lanes.is_empty(),"final movement layers wave, split and lanes")
 	advance(g,2*Sim.QUARTER)
 	check(e.wave_radius>0. and e.lane_hit==g.frame and e.tracking(g),"wave crosses the lane strike and dash warning")
 	advance(g,5*Sim.QUARTER)
-	check(not e.pulling and e.wave_at==g.frame+Sim.WARNING_TICKS,"next phrase reverses the wave")
+	check(e.pulling!=pull and e.wave_at==g.frame+Sim.WARNING_TICKS,"next phrase reverses the wave")
 	g.retry_boss()
 	check(g.encounter.wave_at<0 and g.encounter.reflections.is_empty() and g.warning<0 and g.bullets.is_empty(),"retry clears pending attacks")
 
@@ -2224,6 +2273,7 @@ func _initialize() -> void:
 	arrivals()
 	enemy_audio()
 	rush_modes()
+	boss_variations()
 	conductor_guard()
 	prism_cycle()
 	signatures()

@@ -174,6 +174,7 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	position=origin
 	floor_plane.scale=g.world_size/floor_plane.texture.get_size()
 	surface.set_shader_parameter("world_size",g.world_size)
+	surface.set_shader_parameter("open_stage",g.world_size!=Sim.SIZE)
 	var power:=.36 if simple else 1.
 	var timeline:=g.song_seconds+fraction*Sim.DT
 	var peak:=power*FLASH_GAIN

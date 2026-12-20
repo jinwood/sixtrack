@@ -3,21 +3,21 @@ extends "res://src/arena.gd"
 # The two bundles of traces leave a quiet band through the centre for text.
 func interlude() -> void:
 	var time:=0. if rig.simple else now
-	box(0,0,840,525,Color(palette.night,.92 if game.state=="paused" else 1.))
+	draw_rect(SCREEN,Color(palette.night,.92 if game.state=="paused" else 1.))
 	for side in [-1.,1.]:
 		var col: Color=palette.rim if side<0 else palette.enemy
-		image("halo",Vector2(420+side*395,265),270,Color(col,.42))
+		image("halo",Vector2(420+side*(SCREEN.size.x*.5-25),265),270,Color(col,.42))
 		for i in 6:
 			var path:=PackedVector2Array()
 			for j in 81:
 				var y:=j/80.
 				var u:=y*TAU+time*.36+i*.22
 				var width:=33.+24.*cos(u)+22.*sin(u*2.+i*.29)+i*3.
-				path.append(Vector2(420.+side*(420.-width),525.*y))
+				path.append(Vector2(420.+side*(SCREEN.size.x*.5-width),SCREEN.position.y+SCREEN.size.y*y))
 			draw_polyline(path,Color(col.lerp(palette.beam,i*.14),.14+i*.034),1.,true)
 	for i in 72:
-		var x:=fposmod(i*157.71,830.)+5.
-		var y:=fposmod(i*71.592-time*(1.+i%5),525.)
+		var x:=SCREEN.position.x+fposmod(i*157.71,SCREEN.size.x-10.)+5.
+		var y:=SCREEN.position.y+fposmod(i*71.592-time*(1.+i%5),SCREEN.size.y)
 		box(x,y,1.,1.,Color(palette.beam,.26))
 	if game.state in ["complete","intro","reward","lost","win"]:
 		var at:=Vector2(420,262)
