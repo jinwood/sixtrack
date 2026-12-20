@@ -47,6 +47,19 @@ func check_weapons(scene: Main, capture: AudioEffectCapture) -> void:
 		peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
 	print("Six stacked repeats mixer peak %.4f"%peak)
 	check(peak>.01 and peak<1.,"unclipped six chamber mix")
+	for stack in [{"Delay":1},{"Chorus":1},{"Reverb":1},{"Delay":1000,"Chorus":1000,"Reverb":1000}]:
+		bank.stop()
+		capture.clear_buffer()
+		for trail in g.trails:
+			g.sound_modules[trail.slot]=stack
+			g.strike(trail,true)
+		scene.consume()
+		await create_timer(.52).timeout
+		peak=0.
+		for sample in capture.get_buffer(capture.get_frames_available()):
+			peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+		print("Six stacked repeats with %s mixer peak %.4f"%[stack,peak])
+		check(peak>.01 and peak<1.,"unclipped six chamber mix with "+str(stack))
 	check(bank.cache.size()==count,"cached voices remain available")
 	# Hovering must never audition a reward or consume simulation state.
 	scene.reset_effects()
@@ -120,6 +133,91 @@ func check_weapon_pitch(scene: Main) -> void:
 	check(g.odd_time and g.xp==0,"replay restarts Odd Time")
 	scene.action("home")
 	scene.reset_effects()
+
+func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
+	var g:=scene.game
+	var bank:=scene.timbre
+	scene.set_physics_process(false)
+	g.start("loop4",31)
+	g.events.clear()
+	g.select_chamber(3)
+	# A plain mono shot only gains stereo width from the selected processor.
+	var bus:=AudioServer.get_bus_index("Pulse 4")
+	for key in scene.Sim.SOUND_MODULES:
+		g.sound_modules.clear()
+		g.sound_drops.append(scene.Sim.SoundDrop.new(g.pos,g.frame,key))
+		g.collect_sounds()
+		var start:=bank.cursor
+		scene.consume()
+		check(bank.players[start].bus=="Pulse 4","installation chime previews "+key)
+		for i in 3:
+			check(AudioServer.is_bus_effect_enabled(bus,i)==(scene.Sim.SOUND_MODULES.keys()[i]==key),"only the collected effect is enabled")
+		bank.stop()
+		await create_timer(.08).timeout
+		capture.clear_buffer()
+		start=bank.cursor
+		g.strike(scene.Sim.Trail.new(g.pos,Vector2.RIGHT,3,0),false)
+		scene.consume()
+		var player:=bank.players[start]
+		check(player.stream==scene.music.shot300 and player.bus=="Pulse 4" and player.pitch_scale==1.,"process the original voice through "+key)
+		await create_timer(.5).timeout
+		var width:=0.
+		for sample in capture.get_buffer(capture.get_frames_available()):
+			width=maxf(width,absf(sample.x-sample.y))
+		print("%s stereo difference %.4f"%[key,width])
+		check(width>.002 and width<1.,"audible stereo effect from "+key)
+		bank.stop()
+	g.build.assign(["bore","heavy"])
+	g.sound_modules.clear()
+	for pass_index in 2:
+		for key in scene.Sim.SOUND_MODULES:
+			g.sound_drops.append(scene.Sim.SoundDrop.new(g.pos,g.frame,key))
+		g.collect_sounds()
+		var cursor:=bank.cursor
+		scene.consume()
+		check(bank.cursor==(cursor+1)%bank.VOICES,"overlapping pickups preview the new stack once")
+		check(AudioServer.get_bus_effect_count(bus)==3,"duplicate pickups reuse processors")
+		for i in 3: check(AudioServer.is_bus_effect_enabled(bus,i),"all three effects layer together")
+		var delay: AudioEffectDelay=AudioServer.get_bus_effect(bus,0)
+		var chorus: AudioEffectChorus=AudioServer.get_bus_effect(bus,1)
+		var reverb: AudioEffectReverb=AudioServer.get_bus_effect(bus,2)
+		check(delay.feedback_active==(pass_index==1),"extra Delay adds feedback")
+		check((chorus.get_voice_depth_ms(0)>2.)==(pass_index==1),"extra Chorus deepens modulation")
+		check((reverb.room_size>.68)==(pass_index==1),"extra Reverb lengthens the tail")
+	g.sound_modules[0]={"Delay":1}
+	g.strike(scene.Sim.Trail.new(g.pos,Vector2.RIGHT,0,0),true)
+	scene.consume()
+	var other:=AudioServer.get_bus_index("Pulse 1")
+	check(not AudioServer.get_bus_effect(other,0).feedback_active and AudioServer.get_bus_effect(bus,0).feedback_active,"chambers keep independent Delay counts")
+	check(not AudioServer.is_bus_effect_enabled(other,1) and AudioServer.is_bus_effect_enabled(bus,1),"Chorus stays on the selected pitch")
+	for echo in [false,true]:
+		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,3,0,["press","buckshot","rattle"])
+		var start:=bank.cursor
+		g.strike(trail,echo)
+		for i in scene.Sim.STEP*2: g.advance_strike(trail)
+		scene.consume()
+		check(bank.cursor==(start+5)%bank.VOICES,"sound modules preserve the entire stack")
+		for i in 5:
+			check(bank.players[(start+i)%bank.VOICES].bus=="Pulse 4","base, upgrade, Buckshot and both Rattle tails share processing")
+		bank.cursor=start
+		g.strike(scene.Sim.Trail.new(g.pos,Vector2.RIGHT,2,0),echo)
+		scene.consume()
+		check(bank.players[start].bus=="Master","reused players leave the neighbouring chamber dry")
+	await create_timer(.08).timeout
+	scene.action("mute")
+	capture.clear_buffer()
+	await create_timer(.42).timeout
+	# Allow the final fade buffer in mixer time, independent of the frame scheduler.
+	var samples:=capture.get_buffer(capture.get_frames_available())
+	check(samples.size()>.28*AudioServer.get_mix_rate(),"capture extends past both delay taps")
+	check(AudioServer.is_bus_mute(bus) and AudioServer.is_bus_mute(other),"mute silences both active chains")
+	var tail:=0.
+	for i in range(roundi(.06*AudioServer.get_mix_rate()),samples.size()):
+		tail=maxf(tail,samples[i].length())
+	check(tail<.0001,"mute clears pending echoes")
+	scene.action("mute")
+	scene.action("home")
+	scene.set_physics_process(true)
 
 func check_enemy_mix(scene: Main, capture: AudioEffectCapture) -> void:
 	scene.set_physics_process(false)
@@ -274,6 +372,7 @@ func verify() -> void:
 	check_xp_pitch(scene)
 	check_weapon_pitch(scene)
 	await check_weapons(scene,capture)
+	await check_sound_modules(scene,capture)
 	scene.action("soundcheck")
 	for level in range(1,7):
 		scene.key_press(KEY_1+level-1)

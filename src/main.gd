@@ -270,10 +270,11 @@ func guide() -> void:
 		["[  /  ]","Beat offset","F6","Effects"],
 		["C","Cycle palette","0","Pass module"],
 		["DASH THROUGH LOOP","Reclaim a round","F3","FPS counter"],
-		["MIDDLE DRAG","Pan in Open Stage","RELEASE","Follow ship"]
+		["MIDDLE DRAG","Pan in Open Stage","RELEASE","Follow ship"],
+		["SOUND FX","Collect a diamond","1 – 6","Choose the pitch to modify"]
 	]
 	for i in rows.size():
-		var y:=105+i*21
+		var y:=102+i*20
 		for j in 2:
 			var x:=117+316*j
 			box(x,y+10,284,1,DIM)
@@ -304,11 +305,25 @@ func pause_menu() -> void:
 		text("7/8   2 + 2 + 3       /       5/8   2 + 3",420,189,14,GOLD,MID)
 		text("Destroy the gold hourglass to bring back 7/8 at the next bar.",420,218,12,PAPER,MID)
 	module_slots(136)
+	if not g.sound_modules.is_empty():
+		for slot in g.capacity:
+			var stack: Dictionary=g.sound_modules.get(slot,{})
+			var x:=80+116*slot
+			text(PITCHES[slot],x,165,10,PAPER)
+			if slot>0: box(x-5,159,1,12,DIM)
+			if stack.is_empty(): text("DRY",x+20,165,10,GREY)
+			for key in Sim.SOUND_MODULES:
+				if not stack.has(key): continue
+				var count: int=stack[key]
+				var label:=str(count) if count<1000 else "%dk"%(count/1000)
+				sound_icon(Vector2(x+21,165),key,.72)
+				text(label,x+28,165,9 if label.length()>2 else 10,Sim.SOUND_MODULES[key])
+				x+=31
 	var rows:=ceili(g.build.size()*.5)
 	for i in g.build.size():
 		var m: Dictionary=g.catalog.mods[g.build[i]]
 		var x:=118+324*(i/rows)
-		var y:=210+18*(i%rows)-(rows-1)*9
+		var y:=221+16*(i%rows)-(rows-1)*8
 		if m.relic: ring(Vector2(x,y),9,GOLD,1.)
 		mod_icon(g.build[i],Vector2(x,y),7.,upgrade_ink(g.build[i]))
 		text(m.title.to_upper(),x+16,y,10,upgrade_ink(g.build[i]))

@@ -115,6 +115,16 @@ The Chamber display lasts 1.5 seconds and advances automatically. Each new round
 
 Tracks 2–6 each offer **one upgrade halfway through their sets**. You get to use the upgrade before the boss arrives. After each boss, a 1.5-second **Track Complete** screen shows your progress through the six tracks. It advances automatically to a relic choice on tracks 1–5 and to victory after The Maestro.
 
+### Sound modules
+
+Each non-boss enemy has an **8% chance** to drop a glowing diamond, including reinforcements during boss fights. Choose a loaded chamber with **1–6** or click it, then walk or dash through the diamond within eight seconds. The effect goes to the outlined pitch at pickup. If all rounds are looping, the last one fired is selected for sound. You can still pick another loop with the same controls.
+
+- **Delay** adds stereo echoes a sixteenth and an eighth note later. Extra copies feed the echoes back for more repeats.
+- **Chorus** adds two gently detuned voices. Extra copies deepen their pitch modulation.
+- **Reverb** adds a trailing room sound. Extra copies make the room sound larger and the tail last longer.
+
+**Sound modules stack without a limit on each pitch.** You can combine all three and keep collecting duplicates. Each copy adds a little less than the previous one so the original shot stays audible. Hover over a chamber to see its counts, or pause to check the whole rack. The stack lasts for the run and processes the entire shot, including weapon layers, Rattle bursts and repeats. Damage, timing, XP and weapon slots stay the same.
+
 ### Pulse modules
 
 Pulse stays with you for the whole run. Each unmodified shot and repeat stops at the first enemy. A dash across the trail beyond a hit still reclaims the round.
@@ -127,7 +137,7 @@ Pulse stays with you for the whole run. Each unmodified shot and repeat stops at
 
 Each offer has three unowned chips. Click a chip or press **1–3** to add it to Pulse. **0** or **Pass** spends this offer and keeps your relic and current weapon.
 
-**Each pickup changes every shot and repeat.** Stack up to three modules in any order. New chambers inherit the entire weapon. Repeats keep the original direction and focus. Dash through any branch to recover that whole round.
+**Each weapon module changes every shot and repeat.** Stack up to three modules in any order. New chambers inherit the entire weapon. Repeats keep the original direction and focus. Dash through any branch to recover that whole round.
 
 For example, Fork splits Buckshot into two fans of three. Add Rattle and both fans fire three times per trigger. Each of the six pitches can play that pattern independently.
 
@@ -209,7 +219,7 @@ The opening mix follows the initial crowd. One living enemy calls for bass, then
 | Middle mouse drag in Open Stage | Pan the view. Release to follow the ship. |
 | Right click / Space | Dash toward cursor and reclaim trails |
 | F | Shoot nearest enemy |
-| 1–6 or click a loaded chamber | Select the next shot |
+| 1–6 or click a chamber | Select the next shot and sound module target. When empty, select a loop for sound. |
 | 1–3 on a choice screen | Pick an upgrade, relic or module |
 | 0 on Modify Pulse | Pass on this module offer |
 | P / Escape | Pause, resume or leave a menu |

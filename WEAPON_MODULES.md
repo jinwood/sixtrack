@@ -2,7 +2,7 @@
 
 Sixtrack Vol. 05 · 0.6.0
 
-**Every module changes Pulse across the entire rack.** Collect up to three chips and five relics in one run. The six chambers keep their individual pitches and timing. They all play the same weapon.
+**Every weapon module changes Pulse across the entire rack.** Collect up to three chips and five relics in one run. The six chambers keep their individual pitches and timing. They all play the same weapon. [Sound modules](README.md#sound-modules) stack without a limit on the selected pitch and use no weapon slots.
 
 ## Play a bar
 

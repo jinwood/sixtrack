@@ -189,8 +189,11 @@ func consume() -> void:
 		if event.kind=="blast":
 			blast_effect(event.pos,event.data)
 			continue
+		if event.kind=="sound_module":
+			if not muted: timbre.play(timbre.cache["install%d"%event.data.slot],-3.,1.,timbre.sound_bus(event.data))
+			continue
 		if event.kind=="rattle":
-			if not muted: timbre.play(music["shot%d01"%event.data],-10.)
+			if not muted: timbre.play(music["shot%d01"%event.data.slot],-10.,1.,timbre.sound_bus(event.data))
 			visual("flare",event.pos,event.color,.085,12)
 			continue
 		if event.kind=="muzzle":

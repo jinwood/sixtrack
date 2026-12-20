@@ -1,5 +1,8 @@
 extends "res://src/controller.gd"
 
+const PITCHES:=["A2","E3","G3","A3","C4","E4"]
+const SOUND_BARS:={"Delay":[7,5,4,3,2],"Chorus":[3,7,4,7,3],"Reverb":[2,4,7,4,2]}
+
 func text(msg: String, x: float, y: float, size: int, color:=PAPER, align:=LEFT, title:=false) -> void:
 	var font: Font=HEAD if title else MONO
 	var width:=font.get_string_size(msg,LEFT,-1,size*2).x*.5
@@ -650,6 +653,41 @@ func paint_orb(orb: Sim.XPOrb, off: Vector2) -> void:
 	ring(at,10.,rim,1.7,left)
 	xp_note(at)
 
+func sound_icon(at: Vector2, key: String, scale_factor: float) -> void:
+	var bars: Array=SOUND_BARS[key]
+	for i in bars.size():
+		var height: float=bars[i]*scale_factor
+		box(at.x+(3*i-7)*scale_factor,at.y-height*.5,2.*scale_factor,height,Sim.SOUND_MODULES[key])
+
+func sound_stack(slot: int) -> void:
+	var stack:=game.sound_modules[slot]
+	var top:=469-18*stack.size()
+	box(20,top-2,190,18*stack.size()+4,Color(palette.night,.94))
+	text("%d %s"%[slot+1,PITCHES[slot]],30,top+9,11,PAPER)
+	for key in Sim.SOUND_MODULES:
+		if not stack.has(key): continue
+		var tint: Color=Sim.SOUND_MODULES[key]
+		sound_icon(Vector2(79,top+9),key,1.)
+		text(key.to_upper(),96,top+9,11,tint)
+		text("×%d"%stack[key],200,top+9,11,tint,RIGHT)
+		top+=18
+
+func paint_sound(drop: Sim.SoundDrop, off: Vector2) -> void:
+	var at:=drop.pos+off
+	var tint: Color=Sim.SOUND_MODULES[drop.module]
+	var left:=(drop.expires_at-game.frame-alpha)/Sim.SOUND_LIFETIME
+	var pulse:=0. if rig.simple else exp(-(game.song_frame-game.kick_start())*Sim.DT*10.)
+	image("halo",at,32.+6.*pulse,Color(tint,.9))
+	draw_set_transform(at,PI/4)
+	var chip:=Rect2(-10,-10,20,20)
+	draw_rect(chip,INK)
+	draw_rect(chip,tint,false,1.5)
+	draw_set_transform(Vector2.ZERO)
+	sound_icon(at,drop.module,1.1)
+	ring(at,16.,Color(tint,.8),1.5,left)
+	box(at.x-23,at.y-32,46,13,Color(INK,.94))
+	text(drop.module.to_upper(),at.x,at.y-25,10,tint,MID)
+
 func xp_bar(x: float, y: float, width: float, height: float, flash:=false) -> void:
 	var goal:=game.xp_goal()
 	var group:=1 if goal<=20 else (5 if goal<=60 else 10)
@@ -778,6 +816,8 @@ func stage_map() -> void:
 		else: dot(origin+m.pos*ratio,1.35,palette.enemy)
 	for orb in game.orbs:
 		dot(origin+orb.pos*ratio,1.55,MINT)
+	for drop in game.sound_drops:
+		dot(origin+drop.pos*ratio,2.4,Sim.SOUND_MODULES[drop.module])
 	draw_rect(Rect2(origin+view_corner*ratio,Sim.SIZE*ratio),PAPER,false,1.)
 	dot(origin+game.old.lerp(game.pos,alpha)*ratio,2.2,palette.ship)
 
@@ -903,6 +943,7 @@ func arena() -> void:
 		paint_trail(l)
 		draw_set_transform(Vector2.ZERO)
 	for orb in g.orbs: paint_orb(orb,off)
+	for drop in g.sound_drops: paint_sound(drop,off)
 	enemy_cues(off)
 	for m in g.incoming:
 		var progress:=1.-(m.arrives_at-g.frame-alpha)/Sim.ARRIVAL_TICKS
@@ -1065,6 +1106,8 @@ func hud(hurt_age: float) -> void:
 func chamber_strip() -> void:
 	var g:=game
 	var next:=g.next_slot()
+	var target:=g.sound_slot()
+	var preview:=-1
 	for i in Sim.MAX_ROUNDS:
 		var at:=Vector2(35+i*32,501)
 		var r:=Rect2(at-Vector2(14,18),Vector2(28,36))
@@ -1072,6 +1115,14 @@ func chamber_strip() -> void:
 		if i>=g.capacity:
 			text(str(i+1),at.x,at.y,10,DIM,MID)
 			continue
+		if g.sound_modules.has(i):
+			var x:=at.x-10.
+			for key in Sim.SOUND_MODULES:
+				if g.sound_modules[i].has(key):
+					var height:=minf(6.,3.+log(float(g.sound_modules[i][key])))
+					box(x,482-height,5,height,Sim.SOUND_MODULES[key])
+				x+=7.5
+			if r.has_point(pointer): preview=i
 		var tint:=LIME
 		var spent:=false
 		for l in g.trails:
@@ -1084,6 +1135,8 @@ func chamber_strip() -> void:
 			if l.synced or l.offbeat: dot(at+Vector2(0,14),1.6,MINT if l.offbeat else LIME)
 			break
 		if spent:
+			if next<0 and i==target and not g.sound_drops.is_empty():
+				draw_rect(r,BLUE,false,1.)
 			text(str(i+1),at.x,at.y,10,GREY,MID)
 			continue
 		if i==next or r.has_point(pointer):
@@ -1092,7 +1145,14 @@ func chamber_strip() -> void:
 		var age:=now-loaded_at[i]
 		if age<.34 and not rig.simple: ring(at,7.+age*17.,Color(tint,1.-age/.34),1.35)
 		text(str(i+1),at.x,at.y-9,10,PAPER,MID)
-		text(["A2","E3","G3","A3","C4","E4"][i],at.x,at.y+7,10,tint,MID)
+		text(PITCHES[i],at.x,at.y+7,10,tint,MID)
+	if preview<0 and g.frame-g.sound_pickup_at<Sim.BAR: preview=g.sound_pickup_slot
+	if preview>=0:
+		sound_stack(preview)
+	elif not g.sound_drops.is_empty():
+		box(20,448,190,21,Color(palette.night,.94))
+		var hint:="  /  1–%d PICK"%g.capacity if g.capacity>1 else ""
+		text("SOUND FX > %d %s"%[target+1,PITCHES[target]]+hint,115,459,10,BLUE,MID)
 	box(215,486,1,30,DIM)
 	text("PULSE",228,493,16,BLUE,LEFT,true)
 	for i in g.modules.size():

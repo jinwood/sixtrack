@@ -13,6 +13,7 @@ var players: Array[AudioStreamPlayer]=[]
 var cursor:=0
 var cache: Dictionary={}
 var last_cue: Dictionary={}
+var active_stacks: Dictionary[StringName,Dictionary]={}
 var xp_sounds: Dictionary={"xp":[],"pickup":[],"sustain":[]}
 
 func _ready() -> void:
@@ -31,10 +32,22 @@ func _ready() -> void:
 	for key in Sim.STATS: cache[key]=synthesize([key],0)
 	cache["arrival"]=synthesize(["arrival"],0)
 	# Buckshot and Press have dedicated samples. Rattle supplies its own tails.
-	for chip in ["fork","rail","vinyl"]:
+	for chip in ["fork","rail","vinyl","install"]:
 		for slot in NOTES.size(): cache[chip+str(slot)]=synthesize([chip],slot)
 
+func _exit_tree() -> void:
+	clear_buses()
+
+func clear_buses() -> void:
+	# The mixer fades out stopped voices for one more buffer. Silence their tails too.
+	for bus in active_stacks:
+		var index:=AudioServer.get_bus_index(bus)
+		AudioServer.set_bus_mute(index,true)
+		while AudioServer.get_bus_effect_count(index)>0: AudioServer.remove_bus_effect(index,0)
+	active_stacks.clear()
+
 func stop() -> void:
+	clear_buses()
 	for a in players: a.stop()
 	for a in enemies: a.stop()
 	last_cue.clear()
@@ -53,12 +66,66 @@ func enemy(event: Dictionary, g: Sim, count: int) -> void:
 	a.volume_linear=proximity/pow(count,.72)
 	a.play()
 
-func play(stream: AudioStream, gain: float, pitch:=1.) -> void:
+func stack_depth(index: int, processor: int, copies: int) -> float:
+	AudioServer.set_bus_effect_enabled(index,processor,copies>0)
+	# Keep the attack audible as copies accumulate without a stack limit.
+	return 1.-1./(1.+log(float(copies))) if copies else 0.
+
+# Each pitch has its own chain. Only adjust it on pickup or after a reset.
+func sound_bus(data: Dictionary) -> StringName:
+	var stack: Dictionary=data.stack
+	if stack.is_empty(): return &"Master"
+	var bus:=StringName("Pulse %d"%(data.slot+1))
+	if active_stacks.get(bus)==stack: return bus
+	var index:=AudioServer.get_bus_index(bus)
+	if not active_stacks.has(bus):
+		AudioServer.add_bus_effect(index,AudioEffectDelay.new())
+		AudioServer.add_bus_effect(index,AudioEffectChorus.new())
+		AudioServer.add_bus_effect(index,AudioEffectReverb.new())
+	var echoes:=stack_depth(index,0,stack.get("Delay",0))
+	var delay: AudioEffectDelay=AudioServer.get_bus_effect(index,0)
+	delay.dry=.9-.12*echoes
+	delay.tap1_delay_ms=125.
+	delay.tap2_delay_ms=250.
+	delay.tap1_pan=-.65
+	delay.tap2_pan=.65
+	delay.tap1_level_db=-7.+3.*echoes
+	delay.tap2_level_db=-10.+4.*echoes
+	delay.feedback_active=echoes>0.
+	delay.feedback_delay_ms=250.
+	delay.feedback_lowpass=4300.
+	delay.feedback_level_db=-14.+9.*echoes
+	var depth:=stack_depth(index,1,stack.get("Chorus",0))
+	var chorus: AudioEffectChorus=AudioServer.get_bus_effect(index,1)
+	chorus.dry=.84-.1*depth
+	chorus.wet=.52+.21*depth
+	chorus.set_voice_pan(0,-.9)
+	chorus.set_voice_pan(1,.9)
+	chorus.set_voice_depth_ms(0,2.+4.*depth)
+	chorus.set_voice_depth_ms(1,3.+5.*depth)
+	var space:=stack_depth(index,2,stack.get("Reverb",0))
+	var reverb: AudioEffectReverb=AudioServer.get_bus_effect(index,2)
+	reverb.dry=.86-.1*space
+	reverb.wet=.22+.04*space
+	reverb.room_size=.67+.24*space
+	reverb.predelay_msec=24.
+	reverb.predelay_feedback=.15
+	reverb.damping=.35
+	# Compensate for the extra energy in longer tails.
+	AudioServer.set_bus_volume_db(index,-2.3*echoes*echoes-2.7*space*space)
+	active_stacks[bus]=stack
+	AudioServer.set_bus_mute(index,false)
+	return bus
+
+func play(stream: AudioStream, gain: float, pitch:=1., bus: StringName=&"Master") -> void:
 	var a:=players[cursor]
 	cursor=(cursor+1)%VOICES
+	a.stream=stream
+	# Web samples bypass bus effects. Only stream voices that need processing.
+	a.playback_type=AudioServer.PLAYBACK_TYPE_STREAM if bus!=&"Master" else AudioServer.PLAYBACK_TYPE_DEFAULT
+	a.bus=bus
 	a.volume_db=gain
 	a.pitch_scale=pitch
-	a.stream=stream
 	a.play()
 
 func shatter(stream: AudioStream, largest: Sim.Actor, count: int, streak: int, clock: float) -> void:
@@ -127,12 +194,13 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	var gain: float=-3.-data.voices.size()
 	if overlay: gain-=1.5
 	if "buckshot" in data.voices: gain-=2.
-	play(samples[key],gain)
-	if overlay: play(overlay,gain)
+	var bus:=sound_bus(data)
+	play(samples[key],gain,1.,bus)
+	if overlay: play(overlay,gain,1.,bus)
 	for voice in data.voices:
 		# Press takes the main sample when mixed with Buckshot.
-		if voice=="buckshot": play(samples["shot%d1%d"%[data.slot,int(data.echo)]],gain)
-		else: play(cache[voice+str(data.slot)],gain)
+		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
+		play(clip,gain,1.,bus)
 
 func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
 	var n:=int(.22*RATE)
@@ -152,6 +220,9 @@ func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
 		var pan:=0.
 		for key in recipe:
 			match key:
+				"install":
+					# A short octave chime auditions the new effect at the selected pitch.
+					x+=.12*tone*sin(2.*p)+.1*exp(-absf(t-.075)*32.)*sin(4.*p)
 				"arrival":
 					# Rising pair of partials, then a soft latch at the top.
 					x+=.055*sin(PI*i/n)*(sin(p*(2.+10.*t))+.37*sin(p*(3.+15.*t)))

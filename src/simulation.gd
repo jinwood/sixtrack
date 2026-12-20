@@ -67,6 +67,10 @@ const STANDARD_XP := [[8,28,36,46],[30,32,34,36],[100,101],[118,119],[138,139],[
 const QUICK_XP := [[6,24],[96,97],[116,117],[136,137],[156,157],[176,177]]
 const ORB_LIFETIME := 3*BAR
 const PICKUP_RADIUS := 36.
+const SOUND_CHANCE := .08
+const SOUND_LIFETIME := 4*BAR
+const SOUND_RADIUS := 24.
+const SOUND_MODULES := {"Delay":Color("68deff"),"Chorus":Color("ff97dd"),"Reverb":Color("ffca69")}
 const DASH_SPEED := 1020.
 const DASH_RANGE := 150.
 const LONG_RANGE := 210.
@@ -96,6 +100,15 @@ class XPOrb:
 		pos=at.clamp(Vector2(14,14),bounds-Vector2(14,14))
 		lifetime=duration
 		expires_at=frame+lifetime
+
+class SoundDrop:
+	var pos: Vector2
+	var expires_at: int
+	var module: String
+	func _init(at: Vector2, frame: int, key: String) -> void:
+		pos=at
+		expires_at=frame+SOUND_LIFETIME
+		module=key
 
 class Actor:
 	var pos: Vector2
@@ -164,12 +177,14 @@ class Trail:
 var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://src/catalog.json"))
 var rng := RandomNumberGenerator.new()
 var heal_rng := RandomNumberGenerator.new()
+var sound_rng := RandomNumberGenerator.new()
 var events: Array[Dictionary] = []
 var mobs: Array[Actor] = []
 var incoming: Array[Actor] = []
 var bullets: Array[Actor] = []
 var trails: Array[Trail] = []
 var orbs: Array[XPOrb] = []
+var sound_drops: Array[SoundDrop] = []
 var xp := 0
 var last_pickup := -HZ
 var last_xp_tap := -HZ
@@ -223,6 +238,11 @@ var capacity := 1
 # A single weapon is shared by every pitch, including rounds unlocked later.
 var modules: Array[String]=[]
 var chamber_cursor:=0
+# Sound processing belongs to the pitch, even while its trail is looping.
+var sound_modules: Dictionary[int,Dictionary]={}
+var loop_cursor:=0
+var sound_pickup_slot:=-1
+var sound_pickup_at:=-BAR
 var frame := 0
 var song_offset := 0
 var song_frame: int:
@@ -347,8 +367,14 @@ func next_slot() -> int:
 		if not (used & (1<<slot)): return slot
 	return -1
 
+func sound_slot() -> int:
+	return loop_cursor if trails.size()>=capacity else next_slot()
+
 func select_chamber(slot: int) -> void:
 	if state!="play" or slot<0 or slot>=capacity: return
+	if trails.size()>=capacity:
+		loop_cursor=slot
+		return
 	for trail in trails:
 		if trail.slot==slot: return
 	chamber_cursor=slot
@@ -466,6 +492,7 @@ func reset_run(opening: String, seed_value: int) -> void:
 	checkpoint.clear()
 	rng.seed=seed_value
 	heal_rng.seed=seed_value ^ 0x51A7
+	sound_rng.seed=seed_value ^ 0x5F58
 	classic=opening=="classic" or loop_test_beats>0
 	score=0
 	kills=0
@@ -478,6 +505,7 @@ func reset_run(opening: String, seed_value: int) -> void:
 	wave=0
 	capacity=MAX_ROUNDS if classic or odd_time else 1
 	modules.clear()
+	sound_modules.clear()
 	max_hp=5
 	hp=5
 	build.clear()
@@ -499,6 +527,7 @@ func enter_boss() -> void:
 	wave=set_count()
 	hp=max_hp
 	checkpoint={"score":score,"kills":kills,"loops":loops,"reclaims":reclaims,
+		"sounds":sound_modules.duplicate(true),"sound_seed":sound_rng.state,
 		"attempts":attempts,"perfects":perfects,"offbeats":offbeats,"seed":rng.state,"heal_seed":heal_rng.state}
 	start_room()
 
@@ -508,6 +537,8 @@ func retry_boss() -> void:
 		set(key,checkpoint[key])
 	rng.state=checkpoint.seed
 	heal_rng.state=checkpoint.heal_seed
+	sound_rng.state=checkpoint.sound_seed
+	sound_modules=checkpoint.sounds.duplicate(true)
 	enter_boss()
 
 func start_room(continue_song:=false) -> void:
@@ -541,6 +572,9 @@ func start_room(continue_song:=false) -> void:
 	last_perfect=-1
 	last_offbeat=-1
 	chamber_cursor=0
+	loop_cursor=0
+	sound_pickup_slot=-1
+	sound_pickup_at=-BAR
 	spawn_in=1.
 	shake=0
 	hurt=0
@@ -559,6 +593,7 @@ func start_room(continue_song:=false) -> void:
 	events.clear()
 	trails.clear()
 	orbs.clear()
+	sound_drops.clear()
 	xp=0
 	last_pickup=-HZ
 	last_xp_tap=-HZ
@@ -832,16 +867,49 @@ func pace_room() -> void:
 		if mobs.size()+incoming.size()>=limit: break
 		spawn_random()
 
+func within_reach(at: Vector2, radius: float) -> bool:
+	# Sweep the whole movement segment so a fast cursor dash cannot skip a pickup.
+	var nearest:=pos if old==pos else Geometry2D.get_closest_point_to_segment(at,old,pos)
+	return at.distance_squared_to(nearest)<=radius*radius
+
+func drop_sound(at: Vector2) -> void:
+	if sound_rng.randf()>=SOUND_CHANCE: return
+	# Leave the XP note visible and keep the label inside the stage.
+	if not boss: at.x+=34. if at.x<world_size.x*.5 else -34.
+	var margin:=Vector2(26,32)
+	var keys:=SOUND_MODULES.keys()
+	var key: String=keys[sound_rng.randi_range(0,keys.size()-1)]
+	sound_drops.append(SoundDrop.new(at.clamp(margin,world_size-margin),frame,key))
+
+func collect_sounds() -> void:
+	var slot:=sound_slot()
+	var collected: SoundDrop
+	for i in range(sound_drops.size()-1,-1,-1):
+		var drop:=sound_drops[i]
+		if frame>=drop.expires_at:
+			sound_drops.remove_at(i)
+			continue
+		if not within_reach(drop.pos,SOUND_RADIUS): continue
+		sound_drops.remove_at(i)
+		# Copy once per sweep. Queued shots still refer to their original mix.
+		if not collected: sound_modules[slot]=sound_modules.get(slot,{}).duplicate()
+		var stack:=sound_modules[slot]
+		stack[drop.module]=stack.get(drop.module,0)+1
+		collected=drop
+		effect("ring",drop.pos,SOUND_MODULES[drop.module],34)
+	if collected:
+		sound_pickup_slot=slot
+		sound_pickup_at=frame
+		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"stack":sound_modules[slot]})
+
 func collect_xp() -> void:
 	var radius:=pickup_radius()
-	# Sweep the whole movement segment so a fast cursor dash cannot skip an orb.
 	for i in range(orbs.size()-1,-1,-1):
 		var orb:=orbs[i]
 		if frame>=orb.expires_at:
 			orbs.remove_at(i)
 			continue
-		var nearest:=pos if old==pos else Geometry2D.get_closest_point_to_segment(orb.pos,old,pos)
-		if orb.pos.distance_squared_to(nearest)>radius*radius: continue
+		if not within_reach(orb.pos,radius): continue
 		orbs.remove_at(i)
 		xp+=1
 		# Group a sweep without extending the cooldown on silent pickups.
@@ -859,6 +927,7 @@ func collect_xp() -> void:
 func finish_set() -> void:
 	incoming.clear()
 	orbs.clear()
+	sound_drops.clear()
 	held=false
 	state="complete"
 	reward_left=SET_CLEAR_TICKS
@@ -945,6 +1014,7 @@ func hit(m: Actor, amount: float, echo: bool, impulse:=Vector2.ZERO) -> void:
 	if m.hp>0: return
 	kills+=1
 	if not boss: orbs.append(XPOrb.new(m.pos,frame,ORB_LIFETIME*3/2 if "sustain" in build else ORB_LIFETIME,world_size))
+	if m.kind!="boss": drop_sound(m.pos)
 	if echo: loops+=1
 	streak=mini(8,streak+1) if chain>0 else 1
 	chain=1.4
@@ -1094,7 +1164,7 @@ func advance_strike(l: Trail) -> void:
 	if l.active.age%STEP==0:
 		l.flash=.18
 		sweep(l,l.active,false)
-		effect("rattle",l.origin,l.pattern.tint,l.slot)
+		effect("rattle",l.origin,l.pattern.tint,{"slot":l.slot,"stack":sound_modules.get(l.slot,{})})
 	if l.active.age>=(l.pattern.waves-1)*STEP: l.active=null
 
 func shot_radius(pattern: Pulse, radius:=BASE_RADIUS) -> float:
@@ -1122,6 +1192,7 @@ func strike(l: Trail, echo: bool) -> void:
 	else:
 		sweep(l,l.active,true)
 	effect("muzzle",source,l.pattern.tint,{"tips":l.impacts,"echo":echo,"kind":l.pattern.sample_index,
+		"stack":sound_modules.get(l.slot,{}),
 		"perfect":l.synced,"slot":l.slot,"voices":l.pattern.voices,"lead":lead,"extra":extra,"charged":boost,"disc":l.orbit!=null,"axis":l.axis})
 	if echo and "spread" in build:
 		for a in [-SIDE_ANGLE,SIDE_ANGLE]:
@@ -1147,6 +1218,7 @@ func fire(manual := true) -> void:
 	l.offbeat=between>=0
 	trails.append(l)
 	chamber_cursor=(slot+1)%capacity
+	loop_cursor=slot
 	recoil=l.pattern.delay
 	var kick:=l.pattern.kick
 	velocity=(velocity-pos.direction_to(aim)*kick*(.4 if focused else 1.)*(.6 if "stable" in build else 1.)).limit_length(MAX_SPEED)
@@ -1531,6 +1603,7 @@ func skip_stage() -> void:
 	test_run=true
 	held=false
 	events.clear()
+	sound_drops.clear()
 	if boss:
 		boss.hp=0
 		mobs.clear()
@@ -1621,6 +1694,7 @@ func tick() -> void:
 	if song_frame==kick_start(): enemy_beat()
 	if boss and boss.hp<=0:
 		state="burst"
+		sound_drops.clear()
 		finale=1
 		shake=11
 		warning=-1
@@ -1632,5 +1706,6 @@ func tick() -> void:
 	elif hp<=0:
 		state="lost"
 		sound("end0")
-	elif not boss:
-		collect_xp()
+	else:
+		if not sound_drops.is_empty(): collect_sounds()
+		if not boss: collect_xp()

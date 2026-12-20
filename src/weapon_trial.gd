@@ -75,6 +75,9 @@ func _init(stage: int, chips: Array, focus:=false, fast:=false, mode:=Rules.LIVE
 func pace_room() -> void:
 	pass
 
+func drop_sound(_at: Vector2) -> void:
+	pass
+
 func collect_xp() -> void:
 	orbs.clear()
 

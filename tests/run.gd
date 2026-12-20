@@ -92,6 +92,90 @@ func pickups() -> void:
 		g.level=level
 		check(g.xp_goal()>first,"lower introductory quota")
 
+func sound_pickups() -> void:
+	var g:=clean()
+	var spawn_state:=g.rng.state
+	var heal_state:=g.heal_rng.state
+	var keys: Dictionary={}
+	for i in 256:
+		var mob:=g.spawn(Vector2(780,17),"tank")
+		var before:=g.sound_rng.state
+		g.hit(mob,1,false)
+		check(g.sound_rng.state==before,"surviving enemies never roll a sound drop")
+		g.hit(mob,10,i%2==0)
+		var after:=g.sound_rng.state
+		g.hit(mob,10,true)
+		check(after==g.sound_rng.state,"one sound roll per kill")
+	for drop in g.sound_drops:
+		keys[drop.module]=true
+		check(Rect2(Vector2.ZERO,g.world_size).has_point(drop.pos),"sound pickup stays on stage")
+	check(keys.size()==Sim.SOUND_MODULES.size() and g.sound_drops.size()<g.kills,"only some kills drop sound modules")
+	check(g.orbs.size()==256 and g.rng.state==spawn_state and g.heal_rng.state==heal_state,"sound drops preserve XP, spawns and healing")
+	g=clean()
+	g.modules.assign(["fork","rattle","press"])
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2(95,0),g.frame,"Delay"))
+	g.select_chamber(3)
+	g.dash_to_cursor=true
+	g.dash(g.aim)
+	advance(g,24)
+	check(g.sound_modules=={3:{"Delay":1}} and g.xp==0 and g.next_slot()==3,"dash installs on the selected pitch without spending it")
+	g.fire()
+	var trail:=g.trails[0]
+	check(trail.slot==3 and trail.pattern.waves==3 and trail.ends.size()==2 and trail.pattern.damage==2.5,"sound leaves the stacked weapon intact")
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
+	g.tick()
+	check(g.sound_modules=={3:{"Delay":1},4:{"Reverb":1}},"next pickup follows automatic cycling")
+	g.events.clear()
+	g.strike(Sim.Trail.new(g.pos,Vector2.UP,4,0),false)
+	var queued: Dictionary=g.events.back().data.stack
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Chorus"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
+	g.tick()
+	check(queued=={"Reverb":1},"queued shot retains the mix at firing time")
+	check(g.sound_modules[4]=={"Reverb":2,"Chorus":1,"Delay":1},"one sweep stacks every pickup, including duplicates")
+	for i in 1000:
+		g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
+		g.collect_sounds()
+		g.events.clear()
+	check(g.sound_modules[4].Delay==1001 and g.sound_modules[3]=={"Delay":1},"stacks grow independently without a slot limit")
+	g.start_room()
+	check(g.sound_modules[4]=={"Reverb":2,"Chorus":1,"Delay":1001} and g.sound_drops.is_empty(),"fitted effects carry into the next room")
+	g=clean()
+	g.capacity=2
+	g.fire()
+	advance(g,20)
+	g.fire()
+	check(g.next_slot()==-1 and g.sound_slot()==1,"empty rack targets the last shot")
+	g.select_chamber(0)
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
+	g.tick()
+	check(g.sound_modules=={0:{"Delay":1}} and g.next_slot()==-1,"target a looping pitch without reloading")
+	g.events.clear()
+	g.strike(g.trails[0],true)
+	check(g.events.back().data.stack=={"Delay":1},"already looping trail picks up processing on repeat")
+	g.dash_contact()
+	check(g.sound_modules=={0:{"Delay":1}} and g.trails.is_empty(),"reclaim keeps the sound")
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2.UP*100,g.frame,"Chorus"))
+	g.state="paused"
+	advance(g,Sim.SOUND_LIFETIME)
+	g.state="play"
+	advance(g,Sim.SOUND_LIFETIME-1)
+	check(g.sound_drops.size()==1,"pause freezes the sound drop")
+	advance(g,1)
+	check(g.sound_drops.is_empty(),"unclaimed sound drops expire")
+	g.start_rush(0,[],3,17)
+	check(g.sound_modules.is_empty(),"fresh run clears all processing")
+	g.sound_modules[0]={"Delay":3,"Chorus":2}
+	g.enter_boss()
+	var checkpoint:=g.sound_rng.state
+	g.hit(g.spawn(g.pos,"bug"),1,false)
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
+	g.tick()
+	check(g.sound_modules[0]=={"Delay":3,"Chorus":2,"Reverb":1} and g.orbs.is_empty(),"boss rooms allow sound pickups without XP")
+	g.retry_boss()
+	check(g.sound_modules=={0:{"Delay":3,"Chorus":2}} and g.sound_rng.state==checkpoint,"boss retry restores the starting sound and drop sequence")
+
 func arrivals() -> void:
 	var g:=Sim.new()
 	var positions: Array[Vector2]=[]
@@ -2091,6 +2175,7 @@ func _initialize() -> void:
 	maestro_layers()
 	specialists()
 	pickups()
+	sound_pickups()
 	spawn_rates()
 	synth_ramp()
 	pacing()

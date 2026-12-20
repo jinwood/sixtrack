@@ -1,0 +1,15 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[resource]
+bus/1/name = &"Pulse 1"
+bus/1/send = &"Master"
+bus/2/name = &"Pulse 2"
+bus/2/send = &"Master"
+bus/3/name = &"Pulse 3"
+bus/3/send = &"Master"
+bus/4/name = &"Pulse 4"
+bus/4/send = &"Master"
+bus/5/name = &"Pulse 5"
+bus/5/send = &"Master"
+bus/6/name = &"Pulse 6"
+bus/6/send = &"Master"
