@@ -40,18 +40,18 @@ The beat strip shows the current meter and groups. An arrow under the meter prev
 
 ## Soundcheck
 
-Choose **Soundcheck** from the main menu to audition the six tracks. Click a track or use 1–6 or the arrow keys. Click the five bars on the right to hear the pulse through the full mix. Escape returns to the menu.
+Choose **Soundcheck** from the main menu to audition the six tracks. Click a track or use 1–6 or the arrow keys. The five bars on the right let you isolate the kick or hear **Drums**, **+ Bass**, the track’s next layer and **Full Mix**. The fourth bar is labeled **+ Pad** on Synth, **+ Acid** on Trance, **+ Impacts** on Dark Breakbeat, **+ Chords** on Dub Techno, **+ Organ** on Dubstep and **+ Strings** on Orchestra. Escape returns to the menu.
 
 | Track | Style | Boss | Musical cue |
 | --- | --- | --- | --- |
 | 01 | Synth | The Conductor | The original rotating volley on the downbeat |
 | 02 | Trance | Prism | Offbeat spirals over distorted reverse bass and a gated acid line |
-| 03 | Industrial 8-bit | Blue Note | Aimed fans on the pulse-wave riff and metal strikes |
-| 04 | Metal | Shredder | Bursts on the guitar riff |
+| 03 | Dark Breakbeat | Blue Note | Aimed fans on three bass and drum hits per bar |
+| 04 | Dub Techno | Shredder | Four bursts per bar on the chord stabs |
 | 05 | Dubstep | Aftershock | A ring on the half-time snare and an aimed reply |
 | 06 | Orchestra | The Maestro | Alternating rings and fans over the opening harmony |
 
-Each track has a distinct grid and animated boss core. Look for record grooves in Synth, diamonds in Trance, stepped waves in 8-bit, saw teeth in Metal, speaker cones in Dubstep and overlapping petals in Orchestra. Enemy shells burst into glowing shards that tumble across the grid, trailing sparks in their wake. Dash through a shot to pull its branches back into the ship.
+Each track has a distinct grid and animated boss core. Look for record grooves in Synth, diamonds in Trance, stepped waves in Dark Breakbeat, saw teeth in Dub Techno, speaker cones in Dubstep and overlapping petals in Orchestra. Enemy shells burst into glowing shards that tumble across the grid, trailing sparks in their wake. Dash through a shot to pull its branches back into the ship.
 
 ## Weapon Lab
 
@@ -62,7 +62,7 @@ Open **Playtests → Weapon Lab** or run [weapon_lab.tscn](weapon_lab.tscn) in G
 | Trial | Enemy health from | Targets | Total HP | Rounds |
 | --- | --- | ---: | ---: | ---: |
 | Early | Synth | 8 | 13 | 3 |
-| Mid | Industrial 8-bit | 16 | 30 | 5 |
+| Mid | Dark Breakbeat | 16 | 30 | 5 |
 | Late | Orchestra | 24 | 78 | 6 |
 | Boss | The Conductor | 1 | 64 | 6 |
 
@@ -101,9 +101,9 @@ Start Run drops straight into the arena with Pulse and one round. Collect **8 XP
 
 The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
 
-**Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. Antenna extends the radius to 54 units and Sustain gives you nine seconds. The ring around the note shows its remaining time and turns gold for the final 1.5 seconds. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
+**Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. Antenna extends the radius to 54 units and Sustain gives you nine seconds. The small mint note stays still until its final 1.5 seconds, when it blinks three times. With Reduced Effects it turns solid gold for that warning. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
-The ship sucks in XP notes with a short rush of air and a soft pop. The pitch rises by an octave over each set while the sound stays 212 ms long. Collecting several notes in one sweep plays the sound once at the new pitch.
+Each pickup makes a soft 100 ms tap. Its pitch rises by an octave over the set. Collecting several notes in one sweep plays one tap at the new pitch, with at least a quarter of a second between taps.
 
 Pulse cycles through loaded chambers in order. Click a loaded chamber in the bottom strip or press **1–6** to play a particular pitch next. The outline shows what will fire. Firing resumes the cycle from there. Each chamber keeps its pitch through repeats and reclaims. Loaded chambers show their pitches from A2 through E4. Pause to see the modules shared by every pitch.
 
@@ -204,8 +204,8 @@ Watch the muzzle for a gold tip when Lead In is ready, a split barrel for Fractu
 | --- | --- | --- | --- |
 | 1 · Synth | 8, 28, 36, 46 | 6, 24 | Ammo, upgrade, ammo, upgrade, boss |
 | 2 · Trance | 30, 32, 34, 36 | 96, 97 | Ammo, upgrade, ammo, fourth set, boss |
-| 3 · Industrial 8-bit | 100, 101 | 116, 117 | Upgrade, final round, boss |
-| 4 · Metal | 118, 119 | 136, 137 | Upgrade, second set, boss |
+| 3 · Dark Breakbeat | 100, 101 | 116, 117 | Upgrade, final round, boss |
+| 4 · Dub Techno | 118, 119 | 136, 137 | Upgrade, second set, boss |
 | 5 · Dubstep | 138, 139 | 156, 157 | Upgrade, second set, boss |
 | 6 · Orchestra | 158, 159 | 176, 177 | Upgrade, second set, boss |
 
@@ -213,13 +213,27 @@ Quick Start has two sets per track, with upgrades after both sets in Synth and a
 
 Ammo capacity, modules, upgrades, relics and score carry over. Each cleared XP set repairs one HP. Each new track starts at full health. The Conductor has 55 HP in Standard and 64 HP in Quick Start and Boss Rush. Later bosses have the same [health in every mode](#boss-rush).
 
-The title theme plays through Controls, Playtests and Boss Select. During a run, the basic synth continues through XP rewards and boss introductions at a 4 dB lower volume. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
+The title theme plays through Controls, Playtests and Boss Select. During a run, the current mix continues through XP rewards and boss introductions at a 4 dB lower volume. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
 
-The opening mix follows the initial crowd. One living enemy calls for bass, then 2, 4 and 6 call for increasingly dense patterns. The game samples the crowd on every kick and adjusts the mix by at most one layer per bar. Three or more busier beats add a layer. All four beats must be quieter to remove one. In tracks 2–6, parts fade in over one beat and out over two. Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
+Each track opens with kick, snare and hi-hat. The music responds to the average number of enemies, incoming reinforcements and projectiles over the bar. Kills count toward that bar too, so clearing a crowd on the last beat keeps the music going. The mix builds on downbeats, adding bass, then the track’s extra part, then the full arrangement. New loops fade in over one beat. Two quiet bars can take one layer out.
 
-The Conductor keeps the full Synth groove and adds a rolling bass line between kicks. The drums and bass play in a single eight-bar loop at 120 BPM, so they stay together even when the frame rate varies. Bosses 2–6 use a low, slightly detuned note that bends down a semitone into the bass and gets 2 dB louder below half health.
+- **Four sets** — In Standard Synth and Trance, halfway through the first set the mix keeps at least the bass. The second set starts with at least bass and keeps the extra part from halfway through. Sets three and four play the full mix, even in a lull.
+- **Two sets** — The other tracks and Quick Start build with the action in the first set. From the second set, any missing parts enter one per bar until the full mix is playing.
+- **Odd Time** — Combat can bring parts in early. Every four bars, the minimum mix moves up one step, counting both 7/8 and 5/8 bars.
 
-The final hit brakes the music for one beat. Six ascending notes ring out as the cleared track returns to its quiet **Bass** mix through Track Complete, rewards and victory.
+Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
+
+When a boss appears mid-bar, the current groove finishes the bar at intro volume. The boss music and entrance chime join on beat one without restarting the song. An entrance already on beat one starts immediately, including Boss Rush and retries. Attack and warning sounds still follow the fight.
+
+The Conductor keeps the full Synth groove and adds a rolling bass line between kicks. The drums and bass play in a single eight-bar loop at 120 BPM, so they stay together even when the frame rate varies. Prism adds a pulsing chord to the Trance groove. The chord moves between the left and right channels as the reflections split off and settles back as they rejoin the core.
+
+Dark Breakbeat alternates two drum patterns over a low, detuned bass. In Blue Note’s fight, the bass and percussion hit together on beat one, the last triplet of beat two and beat four. Each hit marks a fan of shots. Below half health, extra snare hits answer the fans as the lanes alternate between columns and rows.
+
+Dub Techno puts a short bass note after each kick. Chords echo between the left and right channels. Shredder fires with the chord stabs on beats one, two-and, three and four. Below half health, a rising wash leads into each charge.
+
+Aftershock and The Maestro use a low, slightly detuned note that bends down a semitone into the bass and gets 2 dB louder below half health.
+
+The final hit brakes the music for one beat. Six ascending notes ring out as the cleared track returns to its quiet **Drums** mix through Track Complete, rewards and victory.
 
 | Input | Action |
 | --- | --- |
@@ -280,7 +294,7 @@ Watch for a closing ring and listen for a rising chime. Enemies form over half a
 
 Each enemy has a quiet sound that pans with its position and gets louder near the ship. Bugs and gunners tick on every beat. Tanks, shields and flankers accent beats 1 and 3, darts answer on 2 and 4, and amplifiers pulse on 1 and 2. Bosses keep their own entrance paths and sound on each volley.
 
-Enemies glide between short pushes. Bugs push on every beat, tanks on beats 1 and 3, and darts on beats 2 and 4. Listen for extra accents from the track, especially the guitar in Metal and the half-time snare in Dubstep.
+Enemies glide between short pushes. Bugs push on every beat, tanks on beats 1 and 3, and darts on beats 2 and 4. Listen for extra accents from the track, especially the echoes in Dub Techno and the half-time snare in Dubstep.
 
 Gunners move on the beat to find their preferred range. Watch the ring around the gunner fill. A white aiming mark appears one beat before the shot and the gunner briefly stops moving. Each gunner fires every five beats. New gunners take the least crowded beat available. Projectiles travel at a steady speed after launch.
 
@@ -298,8 +312,8 @@ Arcs around the shell show the extra hits a basic enemy can take. Each kill drop
 | --- | ---: | ---: | ---: | ---: | --- |
 | Synth | 1 | 1 | 2 | 3 | In Standard, the eighth enemy announced in Intake is a dart. Override introduces a tank fifth and a gunner twelfth. |
 | Trance | 1 | 1 | 2 | 3 | Flankers circle the ship and lock a path two beats before charging. Change direction once the line appears. |
-| Industrial 8-bit | 1 | 1 | 2 | 4 | Shield carriers block incoming beams from the front for three beats per bar. Flank them, set a loop behind them or shoot on beat four. |
-| Metal | 1 | 1 | 3 | 4 | Amplifiers speed up linked attackers by 45% for the first two beats of each bar. Destroy the purple hub to break the links. |
+| Dark Breakbeat | 1 | 1 | 2 | 4 | Shield carriers block incoming beams from the front for three beats per bar. Flank them, set a loop behind them or shoot on beat four. |
+| Dub Techno | 1 | 1 | 3 | 4 | Amplifiers speed up linked attackers by 45% for the first two beats of each bar. Destroy the purple hub to break the links. |
 | Dubstep | 1 | 2 | 3 | 5 | Mix up to two specialist roles. Keep a path clear to reclaim shots around shields. |
 | Orchestra | 2 | 2 | 4 | 6 | The toughest armour makes beat bonuses and repeated hits particularly useful. |
 
@@ -313,7 +327,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six tracks use the same individual samples rendered from the browser synth. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and adds four stereo parts per later track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Beat scoring stays on the simulation clock.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per later track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
 - src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
@@ -327,9 +341,11 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 **Before launch**, revise the placeholder soundtrack across all six tracks.
 
-All six tracks use the opening synth samples, kick and eight-bar harmony. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Blue Note uses clocked triangles and steel hits. Shredder doubles the bass with short muted fifths. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
+All six tracks follow the opening eight-bar harmony. Synth plays its drums and bass one hit at a time. At **+ Pad**, a warm synth chord swells between kicks and changes every two bars with the bass. Your shots carry the melody. The pad in `audio/score/synth_texture.ogg` continues through **Full Mix** and follows the shortened bars in Odd Time. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Dark Breakbeat and Dub Techno keep unpitched Synth hits with the drums and bring the pitched samples in with the bass. Their boss arrangements follow the volley times in src/simulation.gd. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
 
-Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3, build/Blue-Note.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
+Run `python3 tools/score.py --grooves` to regenerate Tracks 3 and 4 and their bosses with NumPy and FFmpeg (libvorbis and libmp3lame). In `build/Dark-Breakbeat.mp3` and `build/Dub-Techno.mp3`, the boss takes over at 0:16 and the low-health part enters at 0:24.
+
+Run `python3 tools/score.py` to regenerate all music, including the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the previews for Tracks 3 and 4, build/Prism.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 

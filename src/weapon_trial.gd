@@ -3,7 +3,7 @@ extends "res://src/simulation.gd"
 ## Simulation. Only replace the room, target behaviour and pilot inputs.
 const CONDUCTOR:=3
 const STAGES:=["Early","Mid","Late","Boss"]
-const TRACKS:=[SYNTH,CHIP,ORCHESTRA,SYNTH]
+const TRACKS:=[SYNTH,DARK_BREAKBEAT,ORCHESTRA,SYNTH]
 const ROUNDS:=[3,5,6,MAX_ROUNDS]
 const RADII:=[66.,105.,144.]
 const RINGS:=[[4,4,0],[6,6,4],[8,8,8]]
@@ -35,7 +35,7 @@ func offbeat_tick() -> int:
 	return -1 if rules==Rules.LEGACY else super.offbeat_tick()
 
 func enemy_health(kind: String) -> int:
-	return super.enemy_health(kind)+int(rules==Rules.LEGACY and kind=="bug" and level>=CHIP)
+	return super.enemy_health(kind)+int(rules==Rules.LEGACY and kind=="bug" and level>=DARK_BREAKBEAT)
 
 func _init(stage: int, chips: Array, focus:=false, fast:=false, mode:=Rules.LIVE) -> void:
 	rapid=fast

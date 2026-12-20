@@ -19,8 +19,8 @@ static func faces(m: Sim.Actor, time: float, simple: bool, genre:=Sim.SYNTH) -> 
 				var wing: PackedVector2Array
 				match genre:
 					Sim.TRANCE: wing=PackedVector2Array([Vector2(14,0),Vector2(-10,(11+flap)*s),Vector2(-6,0)])
-					Sim.CHIP: wing=PackedVector2Array([Vector2(11,0),Vector2(11,6*s),Vector2(4,6*s),Vector2(4,10*s),Vector2(-10,10*s),Vector2(-10,4*s),Vector2(-5,0)])
-					Sim.METAL: wing=PackedVector2Array([Vector2(11,0),Vector2(2,10*s),Vector2(-3,7*s),Vector2(-13,11*s),Vector2(-5,0)])
+					Sim.DARK_BREAKBEAT: wing=PackedVector2Array([Vector2(11,0),Vector2(11,6*s),Vector2(4,6*s),Vector2(4,10*s),Vector2(-10,10*s),Vector2(-10,4*s),Vector2(-5,0)])
+					Sim.DUB_TECHNO: wing=PackedVector2Array([Vector2(11,0),Vector2(2,10*s),Vector2(-3,7*s),Vector2(-13,11*s),Vector2(-5,0)])
 					Sim.DUBSTEP: wing=PackedVector2Array([Vector2(11,0),Vector2(7,9*s),Vector2(-5,11*s),Vector2(-11,5*s),Vector2(-8,0)])
 					Sim.ORCHESTRA: wing=PackedVector2Array([Vector2(13,0),Vector2(4,5*s),Vector2(-3,(13+flap)*s),Vector2(-11,4*s),Vector2(-6,0)])
 					_: wing=PackedVector2Array([Vector2(12,0),Vector2(-2,(10+flap)*s),Vector2(-12,6*s),Vector2(-5,0)])

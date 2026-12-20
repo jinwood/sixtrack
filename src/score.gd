@@ -3,13 +3,24 @@ extends Node
 const Sim=preload("res://src/simulation.gd")
 const LOOP_SECONDS:=16.
 const GAIN:=.56
-const CONDUCTOR_DB:=-3.
+const DUBSTEP_DB:=3.
+# Existing files use 0 for bass and 1 for percussion.
+const PART_ORDER:=[1,0,2,3]
+const LAYERS:=len(PART_ORDER)
+const BOSS_DB:=-3.
+const BOSS_STREAMS:={
+	Sim.SYNTH:[preload("res://audio/score/conductor.ogg")],
+	Sim.TRANCE:[preload("res://audio/score/prism.ogg"),preload("res://audio/score/prism_reflections.ogg")],
+	Sim.DARK_BREAKBEAT:[preload("res://audio/score/blue_note.ogg"),preload("res://audio/score/blue_note_rage.ogg")],
+	Sim.DUB_TECHNO:[preload("res://audio/score/shredder.ogg"),preload("res://audio/score/shredder_rage.ogg")]
+}
 const ATTACK_TICKS:=Sim.QUARTER
 const RELEASE_TICKS:=2*Sim.QUARTER
 var menu:=AudioStreamPlayer.new()
 var cue:=AudioStreamPlayer.new()
 var parts: Array[AudioStreamPlayer]=[]
 var level:=0
+var boss_mix:=false
 var last_frame:=-1
 
 func _ready() -> void:
@@ -17,10 +28,16 @@ func _ready() -> void:
 	add_child(cue)
 	menu.stream=preload("res://audio/score/menu.ogg")
 	menu.stream.loop=true
-	for i in 4:
+	# The fifth slot carries the scoring kick independently of mix density.
+	for i in LAYERS+1:
 		var part:=AudioStreamPlayer.new()
+		part.volume_linear=0.
 		add_child(part)
 		parts.append(part)
+
+# Use the same trim for the loop stems, sequenced hits and boss accents.
+func track_db(track: int) -> float:
+	return DUBSTEP_DB if track==Sim.DUBSTEP else 0.
 
 func boss_cue(key: String, g: Sim) -> void:
 	if key=="boss_accent":
@@ -28,7 +45,7 @@ func boss_cue(key: String, g: Sim) -> void:
 		var phrase:=g.song_frame/(2*Sim.BAR)%4
 		var semitones: int=[0,0,3,-2][phrase]
 		cue.stream=preload("res://audio/score/boss_accent.ogg")
-		cue.volume_db=0. if g.raging() else -2.
+		cue.volume_db=track_db(g.level)+(0. if g.raging() else -2.)
 		cue.pitch_scale=pow(2.,semitones/12.)
 	else:
 		cue.stream=preload("res://audio/score/boss_out.ogg")
@@ -46,50 +63,72 @@ func stop_layers() -> void:
 	for part in parts:
 		part.stop()
 		part.stream=null
+		part.volume_linear=0.
 	level=0
+	boss_mix=false
 	last_frame=-1
 
 func follow(g: Sim, muted: bool) -> void:
 	var title:=not muted and g.state in ["home","guide","playtests","rush_menu"]
 	if menu.playing!=title: menu.playing=title
-	var cleared:=g.boss!=null and g.state in ["burst","complete","draft","module","win"]
+	var intermission:=g.in_intermission()
 	var combat:=g.state in ["play","paused"]
 	if cue.playing:
-		if muted or not (combat or cleared): cue.stop()
+		if muted or not (combat or intermission): cue.stop()
 		else: cue.stream_paused=g.state=="paused"
-	# The Conductor's drums and bass share a single playback cursor.
-	# The sequencer takes over again on the quiet outro.
-	var conductor:=g.level==Sim.SYNTH and g.boss!=null and combat
-	if (g.level==Sim.SYNTH and not conductor) or not (combat or cleared or g.state=="soundcheck"):
+	# The boss backing includes the drums. Return to normal track parts
+	# on defeat even though the level and song clock haven't changed.
+	var waiting:=combat and g.waiting_for_boss_music()
+	var dedicated:=combat and g.boss!=null and not waiting and g.level in Sim.BOSS_LOOPS
+	var synth:=g.level==Sim.SYNTH and not dedicated
+	if (synth and intermission and g.boss!=null) or not (combat or intermission or g.state=="soundcheck"):
 		stop_layers()
 		return
-	# Room setup can run before the first kick has selected its opening mix.
-	if g.frame==0 and g.state=="play": return
-	var count:=1 if conductor else parts.size()
-	var restart:=level!=g.level or g.song_frame<last_frame
+	# Wait for the first scoring kick when starting from silence.
+	if g.frame==0 and g.step<0 and g.state=="play": return
+	var pulse:=g.level in Sim.PULSE_LOOPS and not dedicated
+	var count:=LAYERS+int(pulse)
+	if dedicated: count=BOSS_STREAMS[g.level].size()
+	elif synth: count=1 # The sequencer still plays the drums and bass.
+	var restart:=level!=g.level or boss_mix!=dedicated or g.song_frame<last_frame
 	if restart:
-		if level!=g.level: stop_layers()
+		stop_layers()
 		level=g.level
+		boss_mix=dedicated
 		for i in count:
 			var stream: AudioStreamOggVorbis
-			if conductor: stream=preload("res://audio/score/conductor.ogg")
-			else: stream=load("res://audio/score/%d_%d.ogg"%[level,i])
+			if boss_mix: stream=BOSS_STREAMS[level][i]
+			elif synth: stream=preload("res://audio/score/synth_texture.ogg")
+			elif i==LAYERS: stream=load("res://audio/score/%d_pulse.ogg"%level)
+			else: stream=load("res://audio/score/%d_%d.ogg"%[level,PART_ORDER[i]])
 			stream.loop=true
 			parts[i].stream=stream
-	var cursor:=fmod(g.song_seconds,LOOP_SECONDS)
+	# In Odd Time skip the end of each bar so the pad stays with the bass.
+	var tick:=g.bar_number*Sim.BAR+g.bar_tick() if g.odd_time else g.song_frame
+	var cursor:=fmod(float(tick)/Sim.HZ,LOOP_SECONDS)
 	# The first simulation tick represents step zero. Don't seek past the
 	# opening drum transient when starting a new fight from silence.
-	if conductor and g.song_frame==1: cursor=0.
+	if (boss_mix or pulse or synth) and g.song_frame==1: cursor=0.
 	# Recover together after a stall. Ordinary audio buffer jitter needs no seek.
-	if not restart and g.song_frame%Sim.BAR==0 and g.song_frame!=last_frame:
+	if not restart and g.bar_tick()==0 and g.song_frame!=last_frame:
 		var elapsed:=parts[0].get_playback_position()+AudioServer.get_time_since_last_mix()
 		restart=absf(wrapf(elapsed-cursor,-LOOP_SECONDS*.5,LOOP_SECONDS*.5))>.07
-	var full:=db_to_linear(CONDUCTOR_DB) if conductor else GAIN
+	var full:=db_to_linear(BOSS_DB) if boss_mix else GAIN*db_to_linear(track_db(level))
+	# Start every part in the same audio buffer, including the silent ones.
+	if restart: AudioServer.lock()
 	for i in count:
 		var part:=parts[i]
-		var gain:=full if i<g.arrangement and not muted else 0.
-		if cleared: gain*=db_to_linear(-4.)
-		if restart or muted or conductor:
+		var active:=g.arrangement>=Sim.Mix.TEXTURE if synth else (i<g.arrangement or i==LAYERS)
+		var gain:=full if active and not muted else 0.
+		# Prism splits every seven bars, independently of the eight-bar loop.
+		if boss_mix and level==Sim.TRANCE and i==1: gain*=g.encounter.separation
+		# Keep each low-health part in phase until its one-beat fade.
+		var answer:=boss_mix and level in [Sim.DARK_BREAKBEAT,Sim.DUB_TECHNO] and i==1
+		if answer and not g.raging(): gain=0.
+		if intermission or waiting:
+			gain*=db_to_linear(-4.)
+			if g.arrangement==0: gain=0. # Leave the victory brake clear.
+		if restart or muted or (boss_mix and not answer):
 			part.volume_linear=gain
 		elif g.song_frame!=last_frame:
 			var ticks:=ATTACK_TICKS if gain>0. else RELEASE_TICKS
@@ -98,4 +137,5 @@ func follow(g: Sim, muted: bool) -> void:
 			part.volume_linear=move_toward(part.volume_linear,gain,full*(g.song_frame-last_frame)/ticks)
 		if restart: part.play(cursor)
 		part.stream_paused=g.state=="paused"
+	if restart: AudioServer.unlock()
 	last_frame=g.song_frame

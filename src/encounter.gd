@@ -167,9 +167,9 @@ func advance(g) -> void:
 	var beat: int=g.song_frame/g.QUARTER
 	var cue: bool=g.song_frame%g.QUARTER==0 and g.frame>=g.QUARTER
 	if cue:
-		if g.level==g.CHIP and beat%4==2:
+		if g.level==g.DARK_BREAKBEAT and beat%4==2:
 			mark_lanes(g,g.raging() and beat%8==6)
-		if g.level==g.METAL and (beat%8==2 or (g.raging() and beat%8==6)):
+		if g.level==g.DUB_TECHNO and (beat%8==2 or (g.raging() and beat%8==6)):
 			mark_charge(g)
 		if g.level==g.DUBSTEP and beat%8==0:
 			mark_wave(g)

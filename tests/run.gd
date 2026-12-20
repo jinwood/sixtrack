@@ -380,72 +380,111 @@ func god_mode() -> void:
 	g.start("standard",7)
 	check(not g.god_mode and not g.test_run,"fresh unassisted run")
 
-func mix_beat(g: Sim, count: int) -> void:
-	g.mobs.clear()
-	for i in count: g.spawn(Vector2(600,200),"bug")
-	var previous:=g.arrangement
-	g.step+=1
-	g.music_step()
-	if g.step%16!=0:
-		check(g.arrangement==previous,"hold mix between downbeats")
-	else:
-		check(absi(g.arrangement-previous)<=1,"one layer per bar")
-	var expected:="kick"
-	if g.arrangement>1:
-		expected="beat%d_%d_%d"%[g.arrangement-2,(g.step>>5)%4,g.step%16]
-	check(g.events.back().audio==expected,"uninterrupted scoring kick")
-	for i in 3:
-		g.step+=1
-		g.music_step()
-
 func music() -> void:
-	var g:=clean()
-	var state_before:=g.rng.state
-	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
-		g.level=level
-		g.step=-1
-		g.arrangement=0
-		mix_beat(g,1)
-		for count in [2,1,2,1,0,0,0,1,6,0,1,1]:
-			mix_beat(g,count)
-			check(g.arrangement==1,"no changes for threshold chatter or brief clears")
-		for count in [2,2,1,2]: mix_beat(g,count)
-		check(g.arrangement==2,"three strong kicks add a layer")
-		for i in 8: mix_beat(g,6)
-		check(g.arrangement==4,"sustained pressure reaches full mix")
-		for i in 16: mix_beat(g,0)
-		check(g.arrangement==0,"sustained clear releases to pulse")
-	check(g.rng.state==state_before,"music leaves run RNG alone")
+	# A sustained fight climbs once per bar, even during the first set.
+	var g:=clean("standard")
+	for i in 9: g.spawn(Vector2(600+25*i,200),"bug").speed=0.
+	for mix in range(Sim.Mix.DRUMS,Sim.Mix.FULL):
+		advance(g,Sim.BAR-1)
+		check(g.arrangement==mix,"wait for beat one before adding a layer")
+		advance(g,1)
+		check(g.arrangement==mix+1,"crowd builds the mix one layer at a time")
+	g.mobs.clear()
+	advance(g,2*Sim.BAR-1)
+	check(g.arrangement==Sim.Mix.FULL,"brief clear keeps the groove")
+	advance(g,1)
+	check(g.arrangement==Sim.Mix.TEXTURE,"two quiet bars release one layer")
+	for i in 4: g.projectile_at(Vector2(700,100),Vector2.ZERO)
+	advance(g,4*Sim.BAR)
+	check(g.arrangement==Sim.Mix.BASS,"projectiles sustain bass without enemies")
+	g.bullets.clear()
+	# Clearing a wave between beats has to register even with no survivors.
+	for i in 5: g.hit(g.spawn(Vector2(700,200),"bug"),1,false)
+	advance(g,Sim.BAR)
+	check(g.arrangement==Sim.Mix.TEXTURE and g.xp==0,"kills contribute independently of XP")
+	g=clean("standard")
+	advance(g,Sim.BAR-Sim.STEP)
+	for i in 9: g.spawn(Vector2(600+25*i,200),"bug")
+	advance(g,Sim.STEP)
+	check(g.arrangement==Sim.Mix.DRUMS,"single crowded step cannot force a change")
+	# Compare identical quiet rooms at each stage, including compressed routes.
+	for mode in ["standard","classic"]:
+		for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
+			g.start(mode,21)
+			g.level=level
+			for wave in g.set_count():
+				g.wave=wave
+				g.start_room(wave>0)
+				g.incoming.clear()
+				g.mobs.clear()
+				g.spawn_in=99.
+				if wave==0: check(g.arrangement==Sim.Mix.DRUMS,"reset to drums "+g.genre())
+				if wave>=2: check(g.arrangement==Sim.Mix.FULL,"full on set three and four "+g.genre())
+				advance(g,4*Sim.BAR)
+				var minimum: int=([1,2,4,4] if g.set_count()==4 else [1,4])[wave]
+				check(g.arrangement==minimum,"quiet stage floor "+g.genre())
+				g.xp=ceili(g.xp_goal()*.5)
+				advance(g,Sim.BAR)
+				check(g.arrangement==mini(minimum+1,Sim.Mix.FULL),"halfway progress "+g.genre())
+	# Clear the first Quick Start set before the bass would enter naturally.
+	g.start("classic",7)
+	advance(g,37)
+	g.advance_room()
+	advance(g,Sim.BAR-38)
+	check(g.arrangement==1,"mid-bar choice holds the drum intro")
+	advance(g,1)
+	check(g.arrangement==2,"fast clears still get bass before texture")
+	advance(g,Sim.BAR)
+	check(g.arrangement==3,"texture follows on a separate downbeat")
+	advance(g,Sim.BAR)
+	check(g.arrangement==4,"short routes reach full in the second set")
+	g=clean("standard")
+	advance(g,37)
+	g.advance_room()
+	g.advance_room()
+	advance(g,Sim.BAR-38)
+	check(g.arrangement==Sim.Mix.DRUMS,"even skipped sets wait for a downbeat")
+	advance(g,1)
+	check(g.arrangement==Sim.Mix.FULL,"the third set guarantees the full mix after fast clears")
+
 	var lengths: Array[int]=[]
 	var opening: Array=[]
-	for count in [0,1,2,4,6]:
-		g.mobs.clear()
-		for i in count: g.spawn(Vector2(600,200),"bug")
+	var drums:=["beat0_0_0","beat0_0_14","beat0_0_4","beat0_0_14","beat0_0_8","beat0_0_14","beat0_0_12","beat0_0_14"]
+	for mix in 5:
 		for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
-			g.level=level
+			g.soundcheck(level)
+			g.arrangement=mix
 			g.events.clear()
+			var state_before:=g.rng.state
 			for i in 128:
 				g.step=i
 				g.music_step()
+			check(g.rng.state==state_before,"music leaves run RNG alone")
+			check(g.arrangement==mix,"Soundcheck holds the selected mix")
 			if level==Sim.SYNTH:
 				opening=g.events.duplicate()
 				lengths.append(g.events.size()/8)
+				if mix==1:
+					for i in opening.size(): check(opening[i].audio==drums[i%8],"backbeat and hats before bass")
+			elif level in Sim.PULSE_LOOPS:
+				check(g.events.is_empty(),"no extra synth over the baked mix at any density")
 			else:
 				check(g.events==opening,"shared eight-bar synth pattern "+g.genre())
-	check(lengths==[4,6,10,11,14],"distinct patterns with more notes as the room fills")
+	check(lengths==[4,8,10,11,14],"kick, drums, bass, texture and full patterns")
 	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
 		g.start_rush(level,[],6,82)
-		check(g.events.count({"audio":"boss_accent"})==int(level!=Sim.SYNTH),"only later bosses accent the entrance")
+		var looped:=level in [Sim.SYNTH,Sim.TRANCE,Sim.DARK_BREAKBEAT,Sim.DUB_TECHNO]
+		check(g.events.count({"audio":"boss_accent"})==int(not looped),"only later bosses accent the entrance")
 		g.events.clear()
 		g.invulnerable=6.
 		for tick in 2*Sim.BAR:
 			g.tick()
 			check(g.arrangement==(4 if level==Sim.SYNTH else 3),"boss backing from the first kick")
-			if level==Sim.SYNTH:
+			if looped:
 				for event in g.events:
 					var key: String=event.get("audio","")
-					check(key!="kick" and not key.begins_with("beat"),"no doubled drums over the Conductor loop")
-			var due:=level!=Sim.SYNTH and g.frame==2*Sim.BAR
+					check(key!="kick" and not key.begins_with("beat"),"no doubled drums over the boss loop")
+			var due:=not looped and g.frame==2*Sim.BAR
 			check(g.events.count({"audio":"boss_accent"})==int(due),"boss accent rhythm "+g.genre())
 			g.events.clear()
 		g.boss.hp=1
@@ -453,35 +492,69 @@ func music() -> void:
 		g.tick()
 		check(g.events.has({"audio":"boss_out"}) and g.arrangement==0,"brake the music on defeat")
 		advance(g,Sim.HZ+1)
-		check(g.track_complete() and g.arrangement==1,"return to the track's bass")
+		check(g.track_complete() and g.arrangement==1,"return to the track's drums")
 		var clock:=g.song_frame
 		var notes: Array=[]
 		for i in Sim.BAR:
 			g.tick()
 			for event in g.events: notes.append(event.audio)
 			g.events.clear()
-		check(g.song_frame==clock+Sim.BAR and notes.size()==6 and notes.count("kick")==4,"bass and kicks stay in time after victory")
-	# A mid-bar card pick keeps the groove on the continuing phrase.
-	g.start("classic",7)
-	advance(g,4*Sim.BAR+3*Sim.STEP)
-	g.wave=g.set_count()
-	g.start_room(true)
-	advance(g,Sim.STEP-1)
-	g.tick()
-	check(g.arrangement==4 and g.song_frame==4*Sim.BAR+Sim.QUARTER,"Conductor continues at the current beat")
+		check(g.song_frame==clock+Sim.BAR,"victory keeps the clock")
+		if level in Sim.PULSE_LOOPS:
+			check(notes.is_empty(),"victory leaves the drums to the loops")
+		else:
+			check(notes.size()==8 and notes.count("beat0_0_14")==4,"drums and hats after victory")
+	# Mid-bar choices carry the regular groove to beat one, even if a
+	# dedicated boss loop will replace the sequencer.
+	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
+		g.start("standard",7)
+		g.level=level
+		g.wave=g.set_count()-1
+		g.frame=4*Sim.BAR+3*Sim.STEP
+		g.arrangement=Sim.Mix.FULL
+		g.advance_room()
+		g.invulnerable=10.
+		g.spawn_in=99.
+		var looped:=level in Sim.BOSS_LOOPS
+		check(g.boss!=null and g.waiting_for_boss_music() and g.events.is_empty(),"no mid-bar entrance cue "+g.genre())
+		g.state="paused"
+		advance(g,Sim.BAR)
+		g.state="play"
+		advance(g,Sim.STEP-1)
+		g.tick()
+		check(g.arrangement==Sim.Mix.FULL and g.song_frame==4*Sim.BAR+Sim.QUARTER,"pause holds the incoming boss bar")
+		check(g.events.has({"audio":"beat2_2_4"})==(level not in Sim.PULSE_LOOPS),"keep the normal backbeat "+g.genre())
+		advance(g,3*Sim.QUARTER-1)
+		check(g.waiting_for_boss_music(),"hold until the last tick "+g.genre())
+		g.tick()
+		check(not g.waiting_for_boss_music() and g.song_frame==5*Sim.BAR,"boss mix lands on beat one "+g.genre())
+		check(g.events.count({"audio":"boss_accent"})==int(not looped),"one entrance accent for later bosses")
+		check(g.events.filter(func(e): return e.get("voice")=="boss" and e.arrival).size()==1,"one boss chime "+g.genre())
+		check(g.events.has({"audio":"beat1_2_0"})==(not looped),"sequenced downbeat only on later tracks")
+		if not looped:
+			advance(g,Sim.BAR-1)
+			g.tick()
+			check(not g.events.has({"audio":"boss_accent"}),"no early accent on the next even bar")
+			advance(g,Sim.BAR-1)
+			g.tick()
+			check(g.events.count({"audio":"boss_accent"})==1,"accent repeats two bars after entry")
 	g.soundcheck(Sim.SYNTH)
 	g.tick()
 	check(g.events.has({"audio":"beat2_0_0"}),"Synth Soundcheck keeps its own sequencer")
-	# A card pick just before a phrase boundary must not double the accent.
-	g.start("classic",7)
-	g.level=Sim.TRANCE
-	advance(g,2*Sim.BAR-37)
-	g.wave=g.set_count()
-	g.start_room(true)
-	check(g.events.has({"audio":"boss_accent"}),"mid-beat entrance gets its accent")
-	advance(g,36)
+	for level in [Sim.DARK_BREAKBEAT,Sim.DUB_TECHNO]:
+		g.soundcheck(level)
+		g.tick()
+		check(g.events.is_empty(),"Soundcheck leaves the downbeat to the pulse loop "+g.genre())
+	# A timed intro ending on beat one must use that very downbeat.
+	g.start("standard",7)
+	g.level=Sim.DARK_BREAKBEAT
+	g.wave=g.set_count()-1
+	g.state="intro"
+	g.reward_left=Sim.BAR
+	advance(g,Sim.BAR-1)
 	g.tick()
-	check(g.song_frame==2*Sim.BAR and not g.events.has({"audio":"boss_accent"}),"skip adjacent downbeat")
+	check(g.boss!=null and not g.waiting_for_boss_music() and g.song_frame==Sim.BAR,"Blue Note joins an aligned intro immediately")
+	for event in g.events: check(not event.has("audio"),"no duplicate hit on a timed boss entrance")
 
 func intermission_music() -> void:
 	var g:=clean()
@@ -495,9 +568,9 @@ func intermission_music() -> void:
 		clock+=1
 		check(g.frame==frozen and g.song_frame==clock,"only the music advances during the break")
 		var subdivision:=(clock/Sim.STEP)%16
-		if clock%Sim.STEP==0 and subdivision in [0,2,4,6,8,10,12,13,14,15]:
-			var key:="beat0_%d_%d"%[(clock/(32*Sim.STEP))%4,subdivision]
-			check(g.events==[{"audio":key}],"unbroken basic synth phrase in the draft")
+		if clock%Sim.STEP==0 and subdivision%2==0:
+			var key:="beat0_0_%d"%(subdivision if subdivision%4==0 else 14)
+			check(g.events==[{"audio":key}],"keep the opening drums through the draft")
 		else: check(g.events.is_empty(),"no extra menu beats")
 		g.events.clear()
 	g.choose(0)
@@ -1182,7 +1255,7 @@ func schedule(fps: int) -> Array:
 	var g:=Sim.new()
 	g.start("classic",72819)
 	# Use a later quota so the same inputs stay in combat for all 12 seconds.
-	g.level=Sim.CHIP
+	g.level=Sim.DARK_BREAKBEAT
 	g.start_room()
 	g.invulnerable=30
 	var ticks:=0
@@ -1568,7 +1641,7 @@ func prism_cycle() -> void:
 
 func signatures() -> void:
 	var g:=Sim.new()
-	g.start_rush(Sim.CHIP,[],6,7)
+	g.start_rush(Sim.DARK_BREAKBEAT,[],6,7)
 	advance(g,2*Sim.QUARTER)
 	var e:=g.encounter
 	check(not e.lanes.is_empty() and e.lane_hit==Sim.BAR,"two-beat grid warning")
@@ -1581,7 +1654,7 @@ func signatures() -> void:
 	g.boss.hp=1
 	advance(g,2*Sim.QUARTER)
 	check(e.lanes[0].size.x==Sim.SIZE.x,"rage rotates lanes")
-	g.start_rush(Sim.METAL,[],6,7)
+	g.start_rush(Sim.DUB_TECHNO,[],6,7)
 	advance(g,2*Sim.QUARTER)
 	e=g.encounter
 	var first:=e.charge_end

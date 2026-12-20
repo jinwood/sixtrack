@@ -136,5 +136,8 @@ func exercise() -> void:
 	scene._input(swipe)
 	check(g.aim==Vector2(Sim.SIZE.x-10,200),"drag aims in the right extension")
 	scene.free()
+	# Even muted boss loops need a mixer update to release their playback.
+	var until:=Time.get_ticks_msec()+200
+	while Time.get_ticks_msec()<until: await process_frame
 	print("Open Stage failures: ",failures)
 	quit(int(failures>0))

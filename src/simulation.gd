@@ -8,10 +8,13 @@ const OPEN_SIZE := Vector2(1600,850)
 const SPAWN_AREA := OPEN_SIZE*.5 # Keep open-stage encounter distances independent of camera width.
 const CENTER := SIZE * 0.5
 const ROOMS := ["INTAKE","OVERRIDE","FEEDBACK","REDLINE"]
-enum { SYNTH=1, TRANCE, CHIP, METAL, DUBSTEP, ORCHESTRA }
+enum { SYNTH=1, TRANCE, DARK_BREAKBEAT, DUB_TECHNO, DUBSTEP, ORCHESTRA }
 const Pulse=preload("res://src/pulse.gd")
-const MODULE_STOPS := [SYNTH, CHIP, DUBSTEP]
-const GENRES := ["SYNTH","TRANCE","8-BIT","METAL","DUBSTEP","ORCHESTRA"]
+const MODULE_STOPS := [SYNTH, DARK_BREAKBEAT, DUBSTEP]
+enum Mix { KICK, DRUMS, BASS, TEXTURE, FULL }
+const PULSE_LOOPS := [DARK_BREAKBEAT, DUB_TECHNO]
+const BOSS_LOOPS := [SYNTH, TRANCE, DARK_BREAKBEAT, DUB_TECHNO]
+const GENRES := ["SYNTH","TRANCE","DARK BREAKBEAT","DUB TECHNO","DUBSTEP","ORCHESTRA"]
 const HEADLINERS := ["THE CONDUCTOR","PRISM","BLUE NOTE","SHREDDER","AFTERSHOCK","THE MAESTRO"]
 const ACCENTS := [Color("58efff"),Color("82adff"),Color("ffc467"),Color("ff532e"),Color("d287ff"),Color("ffdc8c")]
 const VENTS := [Color("ffb347"),Color("7032dd"),Color("279a9e"),Color("ff133f"),Color("267aff"),Color("bd3168")]
@@ -23,7 +26,7 @@ const QUICK_ROUTES := [[1,3,BOSS],[1,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2,3,BOSS],[2
 const MAX_ROUNDS := 6
 const STATS := {"bug":[12,1,36],"dart":[9,1,83],"tank":[18,3,31],"gun":[14,2,35],
 	"flanker":[13,2,110],"shield":[16,3,38],"amp":[14,2,46],"shifter":[17,4,48],"boss":[41,64,0]}
-const DEBUT := {TRANCE:"flanker",CHIP:"shield",METAL:"amp"}
+const DEBUT := {TRANCE:"flanker",DARK_BREAKBEAT:"shield",DUB_TECHNO:"amp"}
 const SHIELD_DEPTH := 34.
 const SHIELD_SPAN := 56.
 const BOOST_RANGE := 155.
@@ -195,8 +198,9 @@ var offers: Array[String] = []
 var relic := false
 var pick_delay := 0
 var arrangement := 0
-var louder_beats := 0
-var quieter_beats := 0
+var bar_threats := 0.
+var bar_start_kills := 0
+var quiet_bars := 0
 var god_mode := false
 var test_run := false
 var state := "home"
@@ -247,6 +251,7 @@ var sound_pickup_slot:=-1
 var sound_pickup_at:=-BAR
 var frame := 0
 var song_offset := 0
+var boss_downbeat := 0
 var song_frame: int:
 	get: return song_offset+frame
 var song_seconds: float:
@@ -312,7 +317,7 @@ func set_reward() -> String:
 	var upgrade:=room_index()%2==1 if level==SYNTH else (wave+1)*2==set_count()
 	if upgrade: return "draft"
 	# Track three closes with the sixth round. Trance ends with the boss intro.
-	if capacity<MAX_ROUNDS and (wave+1<set_count() or level==CHIP): return "reward"
+	if capacity<MAX_ROUNDS and (wave+1<set_count() or level==DARK_BREAKBEAT): return "reward"
 	return "intro"
 
 func genre() -> String:
@@ -339,8 +344,8 @@ func set_title(room: int) -> String:
 	if room==BOSS: return headliner()
 	match level:
 		TRANCE: return ["DUSK","DESCENT","HYPNOSIS","BLACKOUT"][room]
-		CHIP: return "NIGHT SHIFT" if room==2 else "SWING TIME"
-		METAL: return "RIFF" if room==2 else "BREAKDOWN"
+		DARK_BREAKBEAT: return "NIGHT SHIFT" if room==2 else "SWING TIME"
+		DUB_TECHNO: return "ECHO CHAMBER" if room==2 else "BREAKDOWN"
 		DUBSTEP: return "BUILDUP" if room==2 else "THE DROP"
 		ORCHESTRA: return "OVERTURE" if room==2 else "CRESCENDO"
 	return ROOMS[room]
@@ -568,9 +573,6 @@ func start_room(continue_song:=false) -> void:
 	relic=false
 	reward_left=0
 	pick_delay=0
-	arrangement=0
-	louder_beats=0
-	quieter_beats=0
 	song_offset=song_frame if continue_song else 0
 	frame=0
 	step=song_frame/STEP if continue_song else -1
@@ -616,8 +618,8 @@ func start_room(continue_song:=false) -> void:
 		encounter.begin(hash([rng.seed,level,boss_attempt]))
 		pos=Vector2(CENTER.x-3,340)
 		boss=spawn(Vector2(CENTER.x,119),"boss")
-		enemy_sound(boss,true)
-		if level!=SYNTH: sound("boss_accent")
+		# The fight starts now. Keep the outgoing groove until beat one.
+		boss_downbeat=song_frame+posmod(-song_frame,BAR)
 		spawn_in=2.9 if classic else 4.5
 	elif odd_time:
 		announce("shifter")
@@ -640,7 +642,16 @@ func start_room(continue_song:=false) -> void:
 		for i in (5+wave if classic else 2+pressure()):
 			spawn_random()
 	old=pos
-	if continue_song: update_mix(true)
+	# A mid-bar pick holds the previous set's mix until the next downbeat.
+	bar_threats=0.
+	bar_start_kills=kills
+	quiet_bars=0
+	if boss:
+		if not waiting_for_boss_music(): boss_beat()
+	elif not continue_song or wave==0:
+		arrangement=room_mix()
+	elif song_frame%BAR==0:
+		advance_mix()
 	if "slow" in build and continue_song: sound("slow")
 
 func pressure() -> int:
@@ -789,70 +800,95 @@ func soundcheck(track: int) -> void:
 	old=pos
 	aim=CENTER+Vector2.RIGHT
 	for kind in ["bug","dart","tank","bug","dart","gun"]: spawn(CENTER,kind)
-	arrangement=4
+	arrangement=Mix.FULL
 
-func update_mix(initial:=false, downbeat:=false) -> void:
-	var alive:=incoming.size()
-	for m in mobs:
-		if m.hp>0: alive+=1
-	var target:=int(alive>=1)+int(alive>=2)+int(alive>=4)+int(alive>=6)
-	var minimum:=0
-	if boss and boss.hp>0:
-		minimum=4 if level==SYNTH or raging() else 3
-	if initial or step==0:
-		arrangement=maxi(target,minimum)
-		return
-	# Vote on each kick, then change just one layer on the next downbeat.
-	# A short clear should leave the groove intact until reinforcements arrive.
-	if target>arrangement: louder_beats+=1
-	if target<arrangement: quieter_beats+=1
-	if downbeat:
-		var kicks:=bar_length/QUARTER
-		if louder_beats>=maxi(2,kicks-1): arrangement+=1
-		elif quieter_beats==kicks: arrangement-=1
-		louder_beats=0
-		quieter_beats=0
-	# The boss entrance and rage cue don't have to wait for a new bar.
-	arrangement=maxi(arrangement,minimum)
+func room_mix() -> int:
+	if boss: return Mix.FULL if level==SYNTH or raging() else Mix.TEXTURE
+	# Keep a minimum arrangement even when the player clears the arena.
+	if odd_time: return mini(Mix.FULL,Mix.DRUMS+bar_number/4)
+	if wave>=2 or (wave==1 and set_count()==2): return Mix.FULL
+	return Mix.DRUMS+wave+int(2*xp>=xp_goal())
+
+func advance_mix() -> void:
+	# A kill still counts for this bar, even if the screen is empty on beat one.
+	var intensity:=bar_threats+(kills-bar_start_kills)
+	bar_threats=0.
+	bar_start_kills=kills
+	var base:=Mix.DRUMS+wave
+	var rise:=base+int(intensity>=2)+int(intensity>=5)+int(intensity>=9)
+	# Lower thresholds on the way down prevent oscillation at the boundary.
+	var hold:=base+int(intensity>=1)+int(intensity>=3)+int(intensity>=6)
+	var minimum:=room_mix()
+	if wave>=2:
+		arrangement=Mix.FULL
+	elif arrangement<maxi(minimum,rise):
+		# Even a fast first clear gets a bar of bass before the next layer.
+		arrangement=mini(Mix.FULL,arrangement+1)
+	if arrangement>maxi(minimum,hold):
+		quiet_bars+=1
+		if quiet_bars>=2:
+			arrangement-=1
+			quiet_bars=0
+	else:
+		quiet_bars=0
+
+func waiting_for_boss_music() -> bool:
+	return boss!=null and song_frame<boss_downbeat
+
+func boss_beat() -> void:
+	arrangement=room_mix()
+	var elapsed:=song_frame-boss_downbeat
+	if elapsed==0: enemy_sound(boss,true)
+	# Anchor later accents to the entrance, even on an odd-numbered bar.
+	if level not in BOSS_LOOPS and elapsed%(2*BAR)==0: sound("boss_accent")
+
+# The pulse loops also carry the scoring kick across choices and victory.
+# Soundcheck displays a boss but always plays the normal track.
+func baked_beat() -> bool:
+	return level in PULSE_LOOPS or (state=="play" and boss!=null and not waiting_for_boss_music() and level in BOSS_LOOPS)
 
 func music_step() -> void:
+	if state=="play" and not boss and step>0:
+		# Average the threats over the actual bar, including shortened bars.
+		# A volley can add pressure without a single burst dominating the mix.
+		var threats:=mobs.size()+incoming.size()+.5*mini(8,bullets.size())
+		bar_threats+=threats*STEP/(bar_length if odd_time else BAR)
 	if not odd_time:
-		if step%4==0 and state!="soundcheck":
-			update_mix(false,step%16==0)
-			# Leave at least a bar after the entrance, even on a late card pick.
-			if boss and level!=SYNTH and step%32==0 and frame>=BAR: sound("boss_accent")
-		# The Conductor's loop includes the full Synth groove. Soundcheck
-		# still uses the individual hits so it can change density.
-		if state=="play" and boss and level==SYNTH: return
-		synth_step(step,arrangement)
+		if state=="play":
+			if boss and step%4==0 and not waiting_for_boss_music():
+				boss_beat()
+			elif not boss and step%16==0:
+				advance_mix()
+		if not baked_beat(): synth_step(step,arrangement)
 		return
-	# Count the downbeat vote against the outgoing bar, then latch the
-	# shifter's decision. Keep step absolute for fixed-length weapon loops.
+	# Keep step absolute for fixed-length weapon loops.
 	if bar_tick()==bar_length:
-		if state=="play": update_mix(false,true)
 		bar_start=song_frame
 		bar_number+=1
 		bar_length=next_bar_length()
-	elif state=="play" and (step==0 or song_frame==kick_start()):
-		update_mix()
+		if state=="play": advance_mix()
 	var subdivision:=bar_tick()/STEP
 	if subdivision==0: sound("one")
 	# Use the synth's pickup instead of an extra kick in the long group.
 	if subdivision>=bar_length/STEP-2: subdivision+=16-bar_length/STEP
-	synth_step(bar_number*16+subdivision,arrangement if state=="play" else 2)
+	synth_step(bar_number*16+subdivision,arrangement)
 
-func synth_step(index: int, density: int) -> void:
+func synth_step(index: int, mix: int) -> void:
 	var subdivision:=index%16
-	var phrase:=(index>>5)%4
-	if density<=1:
+	if mix==Mix.KICK:
 		if subdivision%4==0: sound("kick")
-		elif density==1 and subdivision%8==2: sound("beat0_%d_%d"%[phrase,subdivision])
 		return
-	# The three denser patterns share the same bar and harmonic progression.
+	if mix==Mix.DRUMS:
+		# The quarter hits include the backbeat on two and four. Only the
+		# last offbeat hat is free of the pitched bass sample.
+		if subdivision%4==0: sound("beat0_0_%d"%subdivision)
+		elif subdivision%4==2: sound("beat0_0_14")
+		return
+	var phrase:=(index>>5)%4
 	if subdivision in [1,9]: return
-	if subdivision==5 and density<3: return
-	if subdivision in [3,7,11] and density<4: return
-	sound("beat%d_%d_%d"%[density-2,phrase,subdivision])
+	if subdivision==5 and mix<Mix.TEXTURE: return
+	if subdivision in [3,7,11] and mix<Mix.FULL: return
+	sound("beat%d_%d_%d"%[mix-Mix.BASS,phrase,subdivision])
 
 func pace_room() -> void:
 	spawn_in-=DT
@@ -1408,8 +1444,8 @@ func fan(wings: int, aim_angle: float, speed: float, spread: float) -> void:
 
 func volley_ready(at: int) -> bool:
 	if at<=song_offset: return false
-	if level==CHIP: return at>=song_offset+BAR
-	if level==METAL: return at>=BAR
+	if level==DARK_BREAKBEAT: return at>=song_offset+BAR
+	if level==DUB_TECHNO: return at>=BAR
 	return true
 
 # Progress between consecutive volleys, including intervals across a bar line.
@@ -1436,8 +1472,8 @@ func perform() -> void:
 	match level:
 		SYNTH: boss.pos=Vector2(x+sin(motion/8)*205,145-cos(motion/5)*42)
 		TRANCE: encounter.prism(self,x)
-		CHIP: boss.pos=Vector2(x+sin(motion/6)*187,147-34*cos(motion/2))
-		METAL: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/5)*176,133+39*pow(sin(motion/2),2)),185.*DT)
+		DARK_BREAKBEAT: boss.pos=Vector2(x+sin(motion/6)*187,147-34*cos(motion/2))
+		DUB_TECHNO: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/5)*176,133+39*pow(sin(motion/2),2)),185.*DT)
 		DUBSTEP: boss.pos=Vector2(x+sin(motion/8)*217,133+46*sin(motion/2))
 		ORCHESTRA: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/7)*212,158-64*cos(motion/4)),185.*DT)
 	encounter.advance(self)
@@ -1464,9 +1500,9 @@ func perform() -> void:
 			radial_volley(16 if rage else 12,104 if rage else 86)
 		TRANCE:
 			radial_volley(4 if rage else 3,112 if rage else 94)
-		CHIP:
+		DARK_BREAKBEAT:
 			fan(2 if rage else 1,aim_angle,126,.27)
-		METAL:
+		DUB_TECHNO:
 			if phase==2*QUARTER:
 				# Catch a continuous strafe, but leave room to reverse or brake.
 				var lead:=boss.pos.angle_to_point(pos+(velocity*encounter.rng.randf_range(.35,.8)).limit_length(145.))
@@ -1494,8 +1530,8 @@ func pulse(tick: int, cycle: int, width: int) -> float:
 func groove() -> float:
 	match level:
 		TRANCE: return -.16*cos(TAU*song_frame/QUARTER)
-		CHIP: return .4*(1.-smoothstep(0.,.32,volley_phase()))-.05
-		METAL: return .72*(1.-smoothstep(0.,.36,volley_phase()))
+		DARK_BREAKBEAT: return .4*(1.-smoothstep(0.,.32,volley_phase()))-.05
+		DUB_TECHNO: return .72*(1.-smoothstep(0.,.36,volley_phase()))
 		DUBSTEP: return .04+.95*pulse(song_frame+2*QUARTER,BAR,47)
 		ORCHESTRA: return .06+.17*cos(TAU*song_frame/BAR)
 	return 0.
@@ -1628,7 +1664,7 @@ func skip_stage() -> void:
 	sound_drops.clear()
 	if boss:
 		boss.hp=0
-		arrangement=1
+		arrangement=Mix.DRUMS
 		mobs.clear()
 		incoming.clear()
 		bullets.clear()
@@ -1656,8 +1692,8 @@ func intermission() -> void:
 	if state=="burst":
 		finale-=DT
 		shake=maxf(0,shake-18*DT)
-		# Leave the first beat to the record stop, then bring the bass back.
-		if finale<=.5: arrangement=1
+		# Leave the first beat to the record stop, then bring the drums back.
+		if finale<=.5: arrangement=Mix.DRUMS
 		if finale<=0:
 			state="complete"
 
@@ -1672,12 +1708,12 @@ func tick() -> void:
 		# The song keeps its phase while combat, pickups and the spawn clock rest.
 		song_offset+=1
 		intermission()
+		# A timed reward can end exactly on a step in the new arrangement.
 		if song_frame%STEP==0:
-			if boss:
-				if arrangement>0: synth_step(song_frame/STEP,arrangement)
-			elif odd_time:
+			if odd_time:
 				if state!="win": music_step()
-			else: synth_step(song_frame/STEP,2)
+			elif not baked_beat() and arrangement>0:
+				synth_step(song_frame/STEP,arrangement)
 		return
 	if state!="play": return
 	if loop_test_beats:

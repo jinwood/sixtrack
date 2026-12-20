@@ -141,7 +141,7 @@ func check_cards(scene: Main) -> void:
 			for j in g.offers.size():
 				scene.pointer=Vector2(537-117*g.offers.size()+234*j,250)
 				check(scene.hovered()=="pick%d"%j,"reward selectable by its record")
-	g.level=scene.Sim.CHIP
+	g.level=scene.Sim.DARK_BREAKBEAT
 	g.draft_modules()
 	g.pick_delay=0
 	var keys: Array=g.catalog.modules.keys()
@@ -154,7 +154,7 @@ func check_cards(scene: Main) -> void:
 		check(scene.hovered()=="pass_module","module pass available")
 	check(not scene.buttons.any(func(b): return b.key.begins_with("chamber_")),"module deals modify the whole weapon")
 	scene.key_press(KEY_0)
-	check(g.state=="play" and g.level==scene.Sim.METAL and g.modules.is_empty() and g.build==original,"pass keeps relics and leaves slot empty")
+	check(g.state=="play" and g.level==scene.Sim.DUB_TECHNO and g.modules.is_empty() and g.build==original,"pass keeps relics and leaves slot empty")
 
 # Exercise the floating-point canvas even when the test display is SDR.
 # Hold the same frame while changing only the available highlight range.

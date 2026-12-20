@@ -145,9 +145,9 @@ func paint_enemy(m: Sim.Actor, off: Vector2, position_on_deck:=m.old.lerp(m.pos,
 	match game.level:
 		Sim.TRANCE:
 			facet([Vector2(5,0),Vector2(-3,-4),Vector2(-3,4)],tint,1.2)
-		Sim.CHIP:
+		Sim.DARK_BREAKBEAT:
 			for i in 3: box(-5+i*4,-2-i,2,4+i*2,tint)
-		Sim.METAL:
+		Sim.DUB_TECHNO:
 			for i in [-1,1]: draw_line(Vector2(-4,i*4),Vector2(4,-i*4),tint,1.6,true)
 		Sim.DUBSTEP:
 			ring(Vector2.ZERO,5.+(.0 if rig.simple else 2.*exp(-fmod(t,.5)*11.)),tint,1.3)
@@ -636,22 +636,22 @@ func collapse(at: Vector2, t: float) -> void:
 		if radius>0.:
 			ring(at,radius,Color(palette.beam if j==1 else palette.enemy,fade*.56),2.-j*.4)
 
-func xp_note(at: Vector2) -> void:
-	dot(at,7.,MINT)
+func xp_note(at: Vector2, tint:=MINT, radius:=7.) -> void:
+	dot(at,radius,tint)
 	dot(at+Vector2(-1.6,2.3),2.25,INK)
 	draw_line(at+Vector2(0,2.4),at+Vector2(0,-4.3),INK,1.65,true)
 	draw_line(at+Vector2(-.65,-4.1),at+Vector2(3.8,-2.7),INK,2.,true)
 
+func xp_tint(remaining: float) -> Color:
+	if remaining>3*Sim.QUARTER: return MINT
+	if rig.simple: return GOLD
+	# Three blinks before expiry. Keep a dim note visible between them.
+	return Color(MINT,.6+.4*cos(TAU*remaining/Sim.QUARTER))
+
 func paint_orb(orb: Sim.XPOrb, off: Vector2) -> void:
 	var at:=orb.pos+off
-	var left:=clampf((orb.expires_at-game.frame-alpha)/orb.lifetime,0.,1.)
-	var pulse:=0. if rig.simple else exp(-(game.song_frame-game.kick_start())*Sim.DT*10.)
-	var rim:=GOLD if orb.expires_at-game.frame<=3*Sim.QUARTER else MINT
-	image("halo",at,22.+3.*pulse,Color(MINT,.58+.21*pulse))
-	dot(at,11.,Color("061211e0"))
-	ring(at,10.,Color(MINT,.24),1.)
-	ring(at,10.,rim,1.7,left)
-	xp_note(at)
+	dot(at,7.5,INK)
+	xp_note(at,xp_tint(orb.expires_at-game.frame-alpha),6.)
 
 func sound_icon(at: Vector2, key: String, scale_factor: float) -> void:
 	var bars: Array=SOUND_BARS[key]
@@ -1064,7 +1064,7 @@ func hud(hurt_age: float) -> void:
 	box(SCREEN.position.x,SCREEN.position.y,SCREEN.size.x,height,palette.night)
 	box(SCREEN.position.x,OFFSET.y+Sim.SIZE.y,SCREEN.size.x,height,palette.night)
 	health_meter(hurt_age)
-	text("%02d  /  %s  /  %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],149,16,10,palette.beam if g.level==Sim.SYNTH else g.accent())
+	text("%02d / %s / %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],149,16,10,palette.beam if g.level==Sim.SYNTH else g.accent())
 	if now<palette_until:
 		text("[C]  "+palette.name,149,34,12,palette.beam)
 	else:

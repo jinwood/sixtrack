@@ -23,6 +23,14 @@ func exercise() -> void:
 	root.add_child(scene)
 	scene.muted=true
 	scene.rig.simple=false
+	for ticks in [4*Sim.QUARTER,3*Sim.QUARTER+1,Sim.ORB_LIFETIME]:
+		check(scene.xp_tint(ticks)==Sim.MINT,"XP stays still before the warning")
+	for beat in 3:
+		check(scene.xp_tint(beat*Sim.QUARTER).a>.99,"XP bright on warning beat")
+		check(scene.xp_tint((beat+.5)*Sim.QUARTER).a<.3,"XP blinks between warning beats")
+	scene.rig.simple=true
+	check(scene.xp_tint(Sim.QUARTER)==Sim.GOLD and scene.xp_tint(Sim.QUARTER/2)==Sim.GOLD,"reduced effects keep the warning steady")
+	scene.rig.simple=false
 	scene.view_rng.seed=12
 	var g:=scene.game
 	g.start("classic",21)

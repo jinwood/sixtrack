@@ -137,16 +137,15 @@ func shatter(stream: AudioStream, largest: Sim.Actor, count: int, streak: int, c
 	var semitones:=remap(streak,1.,8.,0.,2.)
 	pitch*=pow(2.,semitones/12.)
 	var boost:=4.5 if boss else minf(3.,count-1)
-	play(stream,-6.+boost,.56 if boss else pitch)
+	play(stream,-8.5+boost,.56 if boss else pitch)
 
 func prepare_xp(bank: AudioStreamWAV) -> void:
 	# tools/score.py bakes all three layers at each pitch for normal-speed playback.
 	var pcm:=bank.data
-	var lengths:={"xp":.212,"pickup":.22,"sustain":.22}
+	var size:=2*roundi(bank.mix_rate*.1)
 	var offset:=0
 	while offset<pcm.size():
-		for key in lengths:
-			var size:=2*roundi(bank.mix_rate*lengths[key])
+		for key in ["xp","pickup","sustain"]:
 			var clip:=AudioStreamWAV.new()
 			clip.format=AudioStreamWAV.FORMAT_16_BITS
 			clip.mix_rate=bank.mix_rate
@@ -191,7 +190,9 @@ func prepare(mods: Array) -> void:
 func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	var key:="shot%d%d%d"%[data.slot,data.kind,int(data.echo)]
 	var overlay:=layer(data.slot,mods,data.echo,data.extra,data.lead,data.charged)
-	var gain: float=-3.-data.voices.size()
+	# Buckshot and Press have louder transients than the plain Pulse.
+	# Leave headroom for simultaneous repeats and their added voices.
+	var gain: float=(-3. if data.kind==0 else -5.)-1.5*data.voices.size()
 	if overlay: gain-=1.5
 	if "buckshot" in data.voices: gain-=2.
 	var bus:=sound_bus(data)
@@ -200,7 +201,7 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	for voice in data.voices:
 		# Press takes the main sample when mixed with Buckshot.
 		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
-		play(clip,gain,1.,bus)
+		play(clip,gain-2.,1.,bus)
 
 func synthesize(recipe: Array, slot: int) -> AudioStreamWAV:
 	var n:=int(.22*RATE)

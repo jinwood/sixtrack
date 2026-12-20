@@ -1,5 +1,7 @@
 extends "res://src/preview.gd"
 
+const MIX_TEXTURES := ["+ PAD","+ ACID","+ IMPACTS","+ CHORDS","+ ORGAN","+ STRINGS"]
+
 func _draw() -> void:
 	buttons.clear()
 	if game.state=="lab": return
@@ -150,7 +152,7 @@ func rush_menu() -> void:
 func soundcheck() -> void:
 	var g:=game
 	var col:=g.accent()
-	var count: int=[0,1,2,4,6][g.arrangement]
+	var count:=g.mobs.size()-1
 	for i in count:
 		var m:=g.mobs[i+1]
 		var angle:=i*TAU/count+(0. if rig.simple else g.seconds*TAU/16.)
@@ -168,7 +170,7 @@ func soundcheck() -> void:
 	text("120 BPM",192,39,11,GREY)
 	button("home",Rect2(607,25,110,26),"MAIN MENU")
 	text("TRACK  %02d / 06"%g.level,62,219,11,col)
-	text(g.genre(),61,255,34,PAPER,LEFT,true)
+	text(g.genre(),61,255,28 if g.level==Sim.DARK_BREAKBEAT else 34,PAPER,LEFT,true)
 	text(g.headliner(),62,289,13,col)
 	text("MIX  /  %d OF 4"%g.arrangement,625,219,11,col)
 	for i in 5:
@@ -177,7 +179,7 @@ func soundcheck() -> void:
 		draw_rect(rect,Color(INK,.84))
 		var h:=4.+i*5.
 		box(rect.position.x+4,266-h,16,h,PAPER if rect.has_point(pointer) else (col if i<=g.arrangement else Color("4b5660")))
-	text(["PULSE","BASS","RHYTHM","LEAD","FULL MIX"][g.arrangement],625,289,11,PAPER)
+	text(["KICK","DRUMS","+ BASS",MIX_TEXTURES[g.level-1],"FULL MIX"][g.arrangement],625,289,11,PAPER)
 	for i in Sim.GENRES.size():
 		var x:=34+i*129
 		var active:=g.level==i+1
@@ -185,7 +187,7 @@ func soundcheck() -> void:
 		buttons.append({"key":"track%d"%(i+1),"rect":r})
 		draw_rect(r,col if active else palette.night.lerp(palette.beam,.21 if r.has_point(pointer) else .063))
 		text("%02d"%(i+1),x+10,488,10,INK if active else Sim.ACCENTS[i])
-		text(Sim.GENRES[i],x+31,487,13,INK if active else PAPER,LEFT,true)
+		text(Sim.GENRES[i],x+31,487,12 if i+1==Sim.DARK_BREAKBEAT else 13,INK if active else PAPER,LEFT,true)
 
 func headliner_intro() -> void:
 	var g:=game

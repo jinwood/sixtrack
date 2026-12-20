@@ -1,6 +1,13 @@
 extends "res://phosphor/phosphor.gd"
 const OFFSET := SCREEN_CENTER-Sim.CENTER
 const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
+# Per-sample playback levels in dB. Warnings need to cut through a volley,
+# while repeatable actions and pickups sit behind the player's shots.
+const CUE_DB := {
+	"warn":8., "hurt":-2., "empty":6., "accent":0., "xp":-6.,
+	"switch0":8., "switch1":8., "switch2":8., "chamber":-16.,
+	"end0":-6., "end1":-7.
+}
 var game := Sim.new()
 var images: Dictionary = {}
 var music: Dictionary = {}
@@ -154,12 +161,13 @@ func play_voice(key: String) -> void:
 	var a:=voices[voice_index]
 	voice_index=(voice_index+1)%voices.size()
 	# Pool slots can play either a menu beat or a combat sound on their next use.
-	a.volume_db=-6. if key=="xp" else -3.
+	a.volume_db=CUE_DB.get(key,-3.)
 	a.pitch_scale=1.
 	if key.begins_with("beat") or key=="kick":
-		if game.state not in ["play","soundcheck"]:
+		if game.state not in ["play","soundcheck"] or game.waiting_for_boss_music():
 			a.volume_db=-7.
-		elif game.level==Sim.DUBSTEP and key!="kick":
+		a.volume_db+=score.track_db(game.level)
+		if game.level==Sim.DUBSTEP and key!="kick":
 			# Keep all four scoring kicks, but leave the backbeat to the half-time snare.
 			var step:=int(key.get_slice("_",2))
 			if step in [4,12]:
@@ -196,7 +204,7 @@ func consume() -> void:
 			blast_effect(event.pos,event.data)
 			continue
 		if event.kind=="sound_module":
-			if not muted: timbre.play(timbre.cache["install%d"%event.data.slot],-3.,1.,timbre.sound_bus(event.data))
+			if not muted: timbre.play(timbre.cache["install%d"%event.data.slot],-7.,1.,timbre.sound_bus(event.data))
 			continue
 		if event.kind=="rattle":
 			if not muted: timbre.play(music["shot%d01"%event.data.slot],-10.,1.,timbre.sound_bus(event.data))
@@ -797,7 +805,7 @@ func capture_screens() -> void:
 			game.spawn(Vector2(121+j*182,240+j%2*42),["bug","tank","gun","dart"][j])
 		game.aim=Vector2(641,134)
 		await capture_moment("track_%d"%level)
-		if level in [Sim.CHIP,Sim.DUBSTEP]:
+		if level in [Sim.DARK_BREAKBEAT,Sim.DUBSTEP]:
 			game.hit(game.boss,game.boss_health(),true)
 			game.tick()
 			while game.state=="burst": game.tick()
@@ -866,7 +874,7 @@ func capture_screens() -> void:
 	for screen in ["lost","win"]:
 		game.state=screen
 		await capture_moment(screen)
-	preview_track(Sim.CHIP)
+	preview_track(Sim.DARK_BREAKBEAT)
 	for i in 90: game.tick()
 	await capture_moment("soundcheck")
 	game.start("classic",7)
@@ -907,14 +915,14 @@ func capture_screens() -> void:
 			game.events.clear()
 		await capture_moment("rush_%d"%track)
 	game.start("standard",7)
-	game.level=Sim.METAL
+	game.level=Sim.DUB_TECHNO
 	game.start_room()
 	game.spawn_in=99.
 	game.spawn(Vector2(572,98),"tank")
 	game.spawn(Vector2(725,173),"bug")
 	for i in 40: game.tick()
 	await capture_moment("amplifier")
-	game.level=Sim.CHIP
+	game.level=Sim.DARK_BREAKBEAT
 	game.start_room()
 	game.spawn(Vector2(155,132),"flanker")
 	game.spawn(Vector2(732,210),"tank")

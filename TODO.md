@@ -107,13 +107,13 @@ One continuous, score-driven survival run. Keep the arena, music and build in mo
 
 Revise the placeholder score before launch. Use the opening synth and 120 BPM pulse as the common thread. Audition each arrangement in Soundcheck and during a full fight.
 
-- [ ] **Synth.** Review the opening pulse, bass and lead at every mix density. Preserve the intro's character and check how the first few enemy spawns bring in new layers.
+- [ ] **Synth.** Check that the opening backbeat is clear and the bass and pad follow busy and quiet bars. Check that clearing a crowd still feels energetic and the last two Standard sets hold the full mix.
 - [ ] **Trance.** Refine the dark reverse bass and acid accents. Keep the melody restrained and leave space for Prism's offbeat spirals.
-- [ ] **Industrial 8-bit.** Balance the stepped bass, pulse waves and metallic hits. Check that Blue Note's three attacks line up with the accents and repeated high notes stay comfortable.
-- [ ] **Metal.** Tune the muted guitar doubles and percussion so Shredder's bursts stand out without drowning out the synth.
+- [ ] **Dark Breakbeat.** Listen for the scoring kick under the syncopated drums and check that Blue Note’s triplet snare fills leave room for lane warnings.
+- [ ] **Dub Techno.** Check that Shredder’s four chord attacks and charge warnings stay distinct from the echoes at low health.
 - [ ] **Dubstep.** Shape the bass movement around Aftershock's half-time ring and aimed reply. Check that the main kick remains easy to follow.
 - [ ] **Orchestra.** Build a finale around the opening motif. Test how strings and plucked echoes build into The Maestro's final phase and resolve into victory.
-- [ ] Review loop seams, long-run repetition, boss entrances, phase changes, pause and resume, defeat and victory. Check that the basic synth carries through every reward screen without an extra downbeat.
+- [ ] Review loop seams, long-run repetition, boss entrances, phase changes, pause and resume, defeat and victory. Check that the current mix carries through every reward screen without an extra downbeat.
 - [ ] Listen through a full run. Check that the kick and danger cues stay audible under six looping shots, rapid XP pickups and the transition from relic to module choice.
 - [ ] Check beat calibration on speakers and headphones. Verify that the crosshair, shot bonus and charged reclaim agree after a pause or a long card choice.
 
