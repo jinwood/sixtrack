@@ -11,12 +11,103 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	call_deferred("verify")
 
+func check_menu(scene: Main, capture: AudioEffectCapture) -> void:
+	scene.action("home") # The headless driver never draws the first title frame.
+	var menu:=scene.score.menu
+	# Wait for mixer time. Scene loading can consume the entire first game timer.
+	capture.clear_buffer()
+	var deadline:=Time.get_ticks_msec()+2000
+	while capture.get_frames_available()<.35*AudioServer.get_mix_rate() and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(menu.playing and menu.stream.loop,"title starts its own loop")
+	var peak:=0.
+	for sample in capture.get_buffer(capture.get_frames_available()):
+		peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+	print("Title mixer peak %.4f"%peak)
+	check(peak>.01 and peak<.2,"audible menu music with headroom")
+	var position:=menu.get_playback_position()
+	for key in ["guide","home","rush_menu","home","playtests","home"]:
+		scene.action(key)
+		check(menu.playing and menu.get_playback_position()>=position,"continue the menu phrase in "+key)
+	scene.action("mute")
+	check(not menu.playing,"mute stops the title")
+	scene.action("mute")
+	check(menu.playing,"unmute restores the title")
+	scene.action("start")
+	check(not menu.playing,"starting play leaves the menu loop behind")
+
+func check_boss(scene: Main, capture: AudioEffectCapture) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	scene.action("boss1")
+	# Simulate a mid-bar pick in the second half of the song.
+	g.frame=4*g.BAR+3*g.STEP
+	g.start_room(true)
+	await create_timer(.12).timeout
+	var mix:=score.parts[0]
+	check(mix.playing and mix.stream.resource_path.ends_with("conductor.ogg"),"Conductor plays the combined Synth and bass loop")
+	check(mix.stream.loop and absf(mix.stream.get_length()-16.)<.002,"mix follows the eight-bar cycle")
+	check(is_equal_approx(mix.volume_db,-3.) and not score.cue.playing,"match the normal Synth playback level")
+	for part in score.parts.slice(1): check(not part.playing,"only one stream plays the Conductor music")
+	check(absf(mix.get_playback_position()-g.song_seconds)<.15,"loop picks up the ongoing phrase")
+	scene.action("pause")
+	check(mix.stream_paused,"pause holds the Conductor mix")
+	scene.action("pause")
+	scene.action("retry")
+	await create_timer(.2).timeout
+	check(mix.playing and not mix.stream_paused and mix.get_playback_position()<.4,"retry restarts the whole mix")
+	scene.action("mute")
+	check(mix.volume_linear<.001,"mute silences the entire loop")
+	scene.action("mute")
+	g.boss.hp=1
+	await create_timer(.65).timeout
+	check(is_equal_approx(mix.volume_db,-3.) and not score.cue.playing,"keep the same balance at low health")
+	g.hit(g.boss,1,true)
+	await create_timer(.1).timeout
+	check(g.state=="burst" and not mix.playing and score.cue.stream.resource_path.ends_with("boss_out.ogg"),"the record stop cuts the mix")
+	scene.action("boss5")
+	var accent:=score.cue.stream
+	check(not score.menu.playing and score.cue.playing and accent.resource_path.ends_with("boss_accent.ogg"),"later bosses keep the low accent")
+	g.invulnerable=10.
+	await create_timer(3.75).timeout
+	g.boss.hp=1
+	capture.clear_buffer()
+	await create_timer(.55).timeout
+	var peak:=0.
+	for sample in capture.get_buffer(capture.get_frames_available()):
+		peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+	print("Boss mixer peak %.4f"%peak)
+	check(peak>.01 and peak<1. and score.cue.playing and score.cue.stream==accent and score.cue.volume_db==0.,"rage lifts the same note without clipping")
+	for phrase in 4:
+		g.song_offset=phrase*2*g.BAR-g.frame
+		score.boss_cue("boss_accent",g)
+		check(is_equal_approx(score.cue.pitch_scale,pow(2.,[0,0,3,-2][phrase]/12.)),"accent follows the eight-bar harmony")
+	g.hit(g.boss,1,true)
+	await create_timer(.23).timeout
+	check(g.state=="burst" and score.cue.playing and score.cue.stream.resource_path.ends_with("boss_out.ogg"),"play the brake on defeat")
+	check(score.cue.pitch_scale==1.,"victory phrase resets the accent pitch")
+	for part in score.parts: check(part.volume_linear<.001,"drop combat layers for the break")
+	await create_timer(1.15).timeout
+	check(g.track_complete() and score.level==g.DUBSTEP,"completion keeps the current track")
+	check(score.parts[0].volume_linear>.3 and score.parts[0].volume_linear<.4,"quiet bass returns")
+	for part in score.parts.slice(1): check(part.volume_linear<.001,"strip the higher parts")
+	scene.action("mute")
+	check(not score.cue.playing and score.parts[0].volume_linear<.001,"mute stops the release and bass")
+	scene.action("mute")
+	await create_timer(.5).timeout
+	check(score.parts[0].volume_linear>.3,"unmute restores the bass while combat is frozen")
+	scene.key_press(KEY_ENTER)
+	check(g.state=="win" and score.level==g.DUBSTEP,"preserve the outro through practice results")
+	scene.action("home")
+	check(score.menu.playing and score.level==0,"return to the title loop")
+
 func check_weapons(scene: Main, capture: AudioEffectCapture) -> void:
 	var bank:=scene.timbre
 	var g:=scene.game
 	scene.set_process(false)
 	scene.set_physics_process(false)
 	g.start("classic",41)
+	scene.score.follow(g,false)
 	g.trails.clear()
 	g.mobs.clear()
 	g.incoming.clear()
@@ -139,6 +230,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 	var bank:=scene.timbre
 	scene.set_physics_process(false)
 	g.start("loop4",31)
+	scene.score.follow(g,false)
 	g.events.clear()
 	g.select_chamber(3)
 	# A plain mono shot only gains stereo width from the selected processor.
@@ -352,6 +444,7 @@ func verify() -> void:
 	check(scene.music.has("trance_kick"),"trance kick imported")
 	check(scene.music.has("chip_kick"),"8-bit kick imported")
 	scene.muted=false
+	await check_menu(scene,capture)
 	# Measure a real pickup without any other voices or music.
 	scene.set_physics_process(false)
 	scene.game.start("standard",43)
@@ -373,7 +466,9 @@ func verify() -> void:
 	check_weapon_pitch(scene)
 	await check_weapons(scene,capture)
 	await check_sound_modules(scene,capture)
+	await check_boss(scene,capture)
 	scene.action("soundcheck")
+	check(not scene.score.menu.playing and not scene.score.cue.playing,"Soundcheck plays alone")
 	for level in range(1,7):
 		scene.key_press(KEY_1+level-1)
 		await physics_frame

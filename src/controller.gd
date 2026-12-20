@@ -111,6 +111,9 @@ func _ready() -> void:
 		if arg.begins_with("--weapon-csv="):
 			action("lab")
 			return
+	# Start the theme when the title first appears, after shader compilation.
+	await RenderingServer.frame_post_draw
+	if game.state=="home" and not exiting: score.follow(game,muted)
 
 func apply_frame_settings() -> void:
 	Engine.max_fps=cap
@@ -133,6 +136,9 @@ func save() -> void:
 
 func play_voice(key: String) -> void:
 	if muted: return
+	if key in ["boss_accent","boss_out"]:
+		score.boss_cue(key,game)
+		return
 	var xp_index:=0
 	if key in timbre.xp_sounds and game.xp>1 and not game.boss:
 		# The first pickup starts at the root. A sweep uses the total after collection.
@@ -150,10 +156,10 @@ func play_voice(key: String) -> void:
 	# Pool slots can play either a menu beat or a combat sound on their next use.
 	a.volume_db=-6. if key=="xp" else -3.
 	a.pitch_scale=1.
-	if key.begins_with("beat"):
+	if key.begins_with("beat") or key=="kick":
 		if game.state not in ["play","soundcheck"]:
 			a.volume_db=-7.
-		elif game.level==Sim.DUBSTEP:
+		elif game.level==Sim.DUBSTEP and key!="kick":
 			# Keep all four scoring kicks, but leave the backbeat to the half-time snare.
 			var step:=int(key.get_slice("_",2))
 			if step in [4,12]:
@@ -314,7 +320,7 @@ func action(key: String) -> void:
 				lab.queue_free()
 				action("playtests"))
 			add_child(lab)
-		"rush_menu","playtests":
+		"home","rush_menu","playtests":
 			g.state=key
 			for a in voices: a.stop()
 		"rush","retry","boss1","boss2","boss3","boss4","boss5","boss6":
@@ -327,6 +333,9 @@ func action(key: String) -> void:
 			if g.state!="module" or g.pick_delay>0: return
 			reset_effects()
 			g.pass_module()
+		"continue":
+			if not g.track_complete(): return
+			g.resolve_completion()
 		"rounds": practice_rounds=practice_rounds%Sim.MAX_ROUNDS+1
 		"stage_size":
 			if g.state!="home": return
@@ -349,10 +358,6 @@ func action(key: String) -> void:
 				g.start(mode,randi())
 		"guide": g.state="guide"
 		"soundcheck": preview_track(Sim.SYNTH)
-		"home":
-			if g.state=="soundcheck":
-				for a in voices: a.stop()
-			g.state="home"
 		"pause":
 			if g.state=="play": g.state="paused"
 			elif g.state=="paused": g.state="play"
@@ -379,6 +384,7 @@ func action(key: String) -> void:
 		"skip":
 			if g.state!="play": return
 			reset_effects()
+			score.stop()
 			g.skip_stage()
 		"god_mode": g.toggle_god_mode()
 		"cursor_dash":
@@ -457,6 +463,9 @@ func dash_target() -> Vector2:
 
 func key_press(k: Key) -> void:
 	var g:=game
+	if g.track_complete():
+		action("continue")
+		return
 	if g.state=="rush_menu" and k in PRACTICE_KEYS:
 		action("socket_"+g.catalog.modules.keys()[PRACTICE_KEYS.find(k)])
 		return
@@ -529,7 +538,7 @@ func _input(e: InputEvent) -> void:
 			if panning and e is InputEventMouseMotion: update_view(0.,pointer-previous)
 			game.aim=cursor_target()
 		if e is InputEventMouseButton:
-			if e.button_index==MOUSE_BUTTON_MIDDLE:
+			if e.button_index==MOUSE_BUTTON_MIDDLE and game.state=="play":
 				panning=e.pressed and game.state=="play" and game.world_size!=Sim.SIZE and Rect2(OFFSET,Sim.SIZE).has_point(pointer)
 				return
 			if not e.pressed:
@@ -541,6 +550,9 @@ func _input(e: InputEvent) -> void:
 				if e.double_click and button.begins_with("socket_"): return
 				action(button)
 				return
+			if game.track_complete() and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_MIDDLE]:
+				action("continue")
+				return
 			if game.state!="play": return
 			match e.button_index:
 				MOUSE_BUTTON_LEFT:
@@ -551,6 +563,8 @@ func _input(e: InputEvent) -> void:
 		pointer=e.position*.5
 		if e.pressed and hovered()!="":
 			action(hovered())
+		elif e.pressed and game.track_complete():
+			action("continue")
 		elif game.state=="play":
 			if e.pressed:
 				pointer_aim=true
@@ -587,7 +601,7 @@ func track_motion() -> void:
 func _physics_process(_delta: float) -> void:
 	if screen_dir!="" or exiting: return
 	var g:=game
-	if g.state in ["soundcheck","burst","complete","reward","intro","draft","module"]:
+	if g.state=="soundcheck" or g.in_intermission():
 		g.tick()
 		score.follow(g,muted)
 		if g.state=="play":
@@ -760,8 +774,7 @@ func capture_screens() -> void:
 	consume()
 	for i in Sim.QUARTER: game.tick()
 	await capture_moment("complete")
-	for i in game.reward_left: game.tick()
-	consume()
+	action("continue")
 	for i in Sim.PICK_DELAY: game.tick()
 	await capture_moment("relic")
 	action("pick0")
@@ -787,7 +800,8 @@ func capture_screens() -> void:
 		if level in [Sim.CHIP,Sim.DUBSTEP]:
 			game.hit(game.boss,game.boss_health(),true)
 			game.tick()
-			while game.state in ["burst","complete"]: game.tick()
+			while game.state=="burst": game.tick()
+			action("continue")
 			for i in Sim.PICK_DELAY: game.tick()
 			consume()
 			action("pick0")

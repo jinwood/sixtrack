@@ -199,9 +199,9 @@ func headliner_intro() -> void:
 func completion_screen() -> void:
 	var g:=game
 	var tint:=g.accent()
-	var duration:=Sim.REWARD_TICKS if g.boss else Sim.SET_CLEAR_TICKS
-	var elapsed:=1.-float(g.reward_left)/duration
+	var elapsed:=1.-float(g.reward_left)/Sim.SET_CLEAR_TICKS
 	var pulse:=0. if rig.simple else sin(PI*smoothstep(0.,.52,elapsed))
+	if g.boss and not rig.simple: pulse=.5+.5*cos(TAU*g.song_seconds)
 	var center:=Vector2(420,262)
 	image("halo",center,300,Color(tint,.13+.07*pulse))
 	for r in [181,185,194,198,202]:
@@ -215,6 +215,7 @@ func completion_screen() -> void:
 		xp_bar(300,352,240,7)
 		return
 	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
+	text("CLICK OR PRESS ANY KEY TO CONTINUE",420,395,11,PAPER,MID)
 	box(300,349,240,2,DIM)
 	box(300,349,48*(g.level-1),2,tint)
 	for i in Sim.GENRES.size():

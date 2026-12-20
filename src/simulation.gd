@@ -352,6 +352,9 @@ func stage_label() -> String:
 func completion_title() -> String:
 	return "TRACK COMPLETE" if boss else "SET COMPLETE"
 
+func track_complete() -> bool:
+	return state=="complete" and boss!=null
+
 func has_module_reward() -> bool:
 	return level in MODULE_STOPS and modules.size()<Pulse.LIMIT
 
@@ -609,6 +612,7 @@ func start_room(continue_song:=false) -> void:
 		boss=spawn(Vector2(400,119),"boss")
 		boss.hp=boss_health()
 		enemy_sound(boss,true)
+		if level!=SYNTH: sound("boss_accent")
 		spawn_in=2.9 if classic else 4.5
 	elif odd_time:
 		announce("shifter")
@@ -787,7 +791,7 @@ func update_mix(initial:=false, downbeat:=false) -> void:
 	var target:=int(alive>=1)+int(alive>=2)+int(alive>=4)+int(alive>=6)
 	var minimum:=0
 	if boss and boss.hp>0:
-		minimum=4 if level!=SYNTH and raging() else 3
+		minimum=4 if level==SYNTH or raging() else 3
 	if initial or step==0:
 		arrangement=maxi(target,minimum)
 		return
@@ -806,7 +810,13 @@ func update_mix(initial:=false, downbeat:=false) -> void:
 
 func music_step() -> void:
 	if not odd_time:
-		if step%4==0 and state!="soundcheck": update_mix(false,step%16==0)
+		if step%4==0 and state!="soundcheck":
+			update_mix(false,step%16==0)
+			# Leave at least a bar after the entrance, even on a late card pick.
+			if boss and level!=SYNTH and step%32==0 and frame>=BAR: sound("boss_accent")
+		# The Conductor's loop includes the full Synth groove. Soundcheck
+		# still uses the individual hits so it can change density.
+		if state=="play" and boss and level==SYNTH: return
 		synth_step(step,arrangement)
 		return
 	# Count the downbeat vote against the outgoing bar, then latch the
@@ -1606,6 +1616,7 @@ func skip_stage() -> void:
 	sound_drops.clear()
 	if boss:
 		boss.hp=0
+		arrangement=1
 		mobs.clear()
 		incoming.clear()
 		bullets.clear()
@@ -1616,7 +1627,11 @@ func skip_stage() -> void:
 	resolve_completion()
 	if state in ["reward","intro"]: advance_room()
 
+func in_intermission() -> bool:
+	return state in ["burst","complete","draft","module","reward","intro"] or (state=="win" and boss!=null)
+
 func intermission() -> void:
+	if track_complete(): return
 	if state in ["reward","intro","complete"]:
 		reward_left-=1
 		if reward_left>0: return
@@ -1629,10 +1644,10 @@ func intermission() -> void:
 	if state=="burst":
 		finale-=DT
 		shake=maxf(0,shake-18*DT)
+		# Leave the first beat to the record stop, then bring the bass back.
+		if finale<=.5: arrangement=1
 		if finale<=0:
 			state="complete"
-			reward_left=REWARD_TICKS
-			sound("end1")
 
 func tick() -> void:
 	if state=="soundcheck":
@@ -1641,12 +1656,15 @@ func tick() -> void:
 			step=frame/STEP
 			music_step()
 		return
-	if state in ["burst","complete","draft","module","reward","intro"]:
-		# Let the shared synth run while combat, pickups and the spawn clock rest.
+	if in_intermission():
+		# The song keeps its phase while combat, pickups and the spawn clock rest.
 		song_offset+=1
 		intermission()
-		if state!="win" and song_frame%STEP==0:
-			if odd_time: music_step()
+		if song_frame%STEP==0:
+			if boss:
+				if arrangement>0: synth_step(song_frame/STEP,arrangement)
+			elif odd_time:
+				if state!="win": music_step()
 			else: synth_step(song_frame/STEP,2)
 		return
 	if state!="play": return
@@ -1694,6 +1712,7 @@ func tick() -> void:
 	if song_frame==kick_start(): enemy_beat()
 	if boss and boss.hp<=0:
 		state="burst"
+		arrangement=0
 		sound_drops.clear()
 		finale=1
 		shake=11
@@ -1702,7 +1721,7 @@ func tick() -> void:
 		incoming.clear()
 		bullets.clear()
 		effect("spark",boss.pos,ACID,90)
-		sound("hurt")
+		sound("boss_out")
 	elif hp<=0:
 		state="lost"
 		sound("end0")

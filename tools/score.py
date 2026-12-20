@@ -1,4 +1,4 @@
-"""Bake five quiet variations to accompany the shared eight-bar synth loop. Run from the repo root with NumPy and FFmpeg."""
+"""Bake the menu, boss cues and variations on the eight-bar synth loop with NumPy and FFmpeg."""
 from pathlib import Path
 import subprocess
 import wave
@@ -37,6 +37,10 @@ def tone(layer, beat, voice, note, duration, gain, pan=0, echo=False):
     env = envelope(t, .004, min(.034, duration / 4))
     if voice == 'pluck':
         sound = np.sin(p + 1.3 * np.sin(2 * p) * np.exp(-t * 21)) * np.exp(-t * 9)
+    elif voice == 'keys':
+        bell = 1.1 * np.sin(3*p) * np.exp(-t*9)
+        sound = (np.sin(p + bell) + .48*np.sin(1.003*p + bell)) * np.exp(-t*2.7)
+        env = envelope(t, .013, min(.19, duration / 3))
     elif voice == 'amp':
         # Two detuned takes of a root/fifth through saturation and a cabinet roll-off.
         q = p * (1 + pan * .004) - .55 * np.exp(-t * 62)
@@ -397,10 +401,146 @@ def orchestra(b, root, chord, bar):
         tone(3, b+off, 'pluck', chord[i]+12, .36, .41, -.23, True)
 
 
+def menu_theme():
+    # Half-time groove. Let the six pitches of the rack ring over Am9, F, C and G.
+    stems.fill(0)
+    changes = [(33, (55, 60, 64, 71)), (29, (53, 57, 60, 64)),
+               (36, (55, 59, 62, 64)), (31, (55, 59, 62, 69))]
+    for bar in range(8):
+        b = bar*4
+        root, chord = changes[bar//2]
+        for i, n in enumerate(chord):
+            tone(0, b + i*.025, 'keys', n, 1.9, .24, -.64 + .41*i)
+            if bar % 2 == 0:
+                tone(0, b+2.75, 'keys', n, .54, .13, .4 - i*.3)
+        for off, semitones, length in [(0, 0, .69), (1.75, 12, .2), (2.5, 7, .39)]:
+            tone(1, b+off, 'keys', root+semitones, length, .62)
+        for off in ([0, 1.5, 3.5] if bar % 2 else [0, 2.75]):
+            put(2, b+off, sample('kick'), 5)
+        drum(2, b+2, 'clap', .19)
+        for i in range(8):
+            drum(2, b+i*.5+.04*(i%2), 'hat', .11 if i%2 else .05)
+    for beat, pitch in [(0, 45), (1.5, 52), (2, 55), (3.5, 57), (5, 60), (5.75, 64),
+                        (9.5, 69), (10.25, 67), (12, 64), (14.5, 60),
+                        (16, 64), (17.5, 67), (18, 72), (19.5, 76), (21, 74), (21.75, 72),
+                        (24, 71), (25.5, 67), (27, 62), (29.5, 59), (31, 52)]:
+        tone(3, beat, 'pluck', pitch, .72, .53, -.12, True)
+    stereo_space([(0, .35), (2, .19), (3, .42)])
+    return stems.sum(axis=0)
+
+
+def rolling_bass(bpm=120):
+    # Keep the openings for the kick, with a sharp attack on the same grid
+    # as the hats. The sampled hits have six milliseconds of lead-in.
+    stride = RATE*15/bpm
+    count = round(128*stride)
+    line = np.zeros(count)
+    attack = sample('beat1_0_13')
+    accents = [0, .55, 1, .78, 0, .61, .98, .60, 0, .59, 1, .84, 0, .62, .94, .53]
+    for bar, root in enumerate(roots):
+        octaves = (3, 11, 14) if bar%2 else (7, 11)
+        for k, gain in enumerate(accents):
+            if not gain or (bar%2 and k == 13):
+                continue
+            step = bar*16 + k
+            hz = 440 * 2**((root + (12 if k in octaves else 0) - 69)/12)
+            t = np.arange(round(stride * (.82 if k%4 == 2 else .74))) / RATE
+            p = TAU*hz*t - .52*np.exp(-94*t)
+            cutoff = 1.4 + .6*np.cos(TAU*step/32 + .4) + (.5 if bar >= 4 else 0)
+            color = cutoff*np.exp(-28*t)
+            body = np.sin(p) + .5*np.sin(2*p+.5) + .25*np.sin(3*p+.4)
+            buzz = sum(np.sin(h*p+.3)/h for h in range(4, 19))
+            lead = np.tanh((body + .85*color*buzz)*(1.4+color)) / np.tanh(1.4+color)
+            dry = np.interp(t*RATE*hz/110, np.arange(len(attack)), attack)
+            note = band(lead, 75, 1450) + .49*band(dry/.036, 64, 820)
+            # Saturate the attack, keeping the added harmonics out of the sub.
+            edge = band(np.tanh(3.2*lead), 330, 2800)
+            note += .70*edge*np.exp(-27*t)
+            note *= envelope(t, .001, .021)*np.exp(-6*t)
+            start = round(stride*step) + round(.006*RATE)
+            line[start:start+len(t)] += note * gain * (.8 if k in octaves else 1.)
+    # Keep the direct sound centered and the room short enough to leave
+    # a clear gap between successive sixteenths.
+    bass = band(line, 70, 2400)
+    layer = np.column_stack((bass, bass))
+    room = np.random.default_rng(52)
+    t = np.arange(RATE//2) / RATE
+    for channel in range(2):
+        ir = band(room.normal(size=len(t)), 370, 1450)
+        ir *= np.exp(-18*t)*envelope(t, .012, .1)
+        response = np.fft.rfft(ir / np.linalg.norm(ir), count)
+        layer[:, channel] += .065*np.fft.irfft(np.fft.rfft(bass)*response, n=count)
+    # Trim the rolling bass by 1 dB before adding the Synth backing.
+    target_rms = .0098 * 10**(-1/20)
+    return layer * (target_rms / np.mean(layer**2)**.5)
+
+
+def full_synth_samples():
+    for step in range(128):
+        if step%16 in (1, 9):
+            continue
+        key = f'beat2_{step//32}_{step%16}'
+        yield step, sample(key if Path(f'audio/{key}.wav').exists() else f'beat2_0_{step%16}')
+
+
+def conductor():
+    # Render the full backing and rolling bass on one sample clock. Both
+    # play at -3 dB in the game, preserving the original Synth level.
+    stems.fill(0)
+    for step, dry in full_synth_samples():
+        put(0, step/4, dry, 1)
+    return stems[0] + rolling_bass()
+
+
+def boss_accent():
+    # One low, bowed synth note. Drift down a semitone into A2 as the
+    # upper harmonics recede. The player transposes it with the bass.
+    stems.fill(0)
+    t = np.arange(round(1.45*RATE))/RATE
+    bend = 1 - np.clip((t-.08)/.42, 0, 1)
+    phase = TAU*np.cumsum(110 * 2**(bend**2/12))/RATE
+    shape = envelope(t, .105, .68) * np.exp(-1.4*t)
+    for detune, pan in [(.997, -.56), (1.003, .56)]:
+        p = phase * detune
+        bow = np.sin(p) + .46*np.sin(2*p) + .31*np.sin(3*p+.4)
+        growl = np.tanh(bow * (1 + 2.1*np.exp(-5*t)))
+        put(0, 0, band(growl, 88, 760)*shape, 1, pan)
+    stereo_space([(0, .32)])
+    return stems[0, :BAR]
+
+
+def boss_release():
+    stems.fill(0)
+    # Brake a spinning chord, then let a bright upward answer ring across
+    # the collapse. The beat clock underneath never changes speed.
+    t = np.arange(round(.62*RATE))/RATE
+    slowed = .21*(1-np.exp(-t/.21))
+    brake = sum(np.sin(TAU*hz*slowed) for hz in (220, 330, 440, 660))
+    put(1, 0, np.tanh(brake)*envelope(t, .009, .27), .55)
+    for i, pitch in enumerate((57, 64, 67, 69, 72, 76)):
+        tone(1, .75+i*.25, 'keys', pitch, 1.35, .39, -.65+i*.26)
+    stereo_space([(1, .41)])
+    return stems[1, :2*BAR]
+
+
 def encode(path, sound, codec):
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(RATE),
                     '-ac', '2', '-i', '-', '-c:a', codec, '-q:a', '5', str(path)],
                    input=sound.astype('<f4').tobytes(), check=True)
+
+
+def bake_themes(out):
+    # Keep the new percussion independent of the existing arrangements.
+    global rng
+    rng = np.random.default_rng(120)
+    def save(name, track, rms):
+        mix = track * (rms / np.mean(track**2)**.5)
+        print(name, 'RMS %.3f  peak %.3f' % (rms, abs(mix).max()))
+        encode(out / f'{name}.ogg', mix, 'libvorbis')
+    save('menu', menu_theme(), .014)
+    encode(out / 'conductor.ogg', conductor(), 'libvorbis')
+    save('boss_accent', boss_accent(), .0085)
+    save('boss_out', boss_release(), .021)
 
 
 def sample(name):
@@ -418,15 +558,12 @@ if __name__ == '__main__':
             wav.setparams((1, 2, RATE, 0, 'NONE', ''))
             wav.writeframes(np.round(sound*32767).astype('<i2').tobytes())
     # Mirror the full-density sequencer and play_voice balance for the previews.
-    for i in range(128):
-        if i % 16 not in (1, 9):
-            key = f'beat2_{(i//32)%4}_{i%16}'
-            dry = sample(key if Path(f'audio/{key}.wav').exists() else f'beat2_0_{i%16}')
-            put(0, i/4, dry, 1)
-            if i%16 in (4, 12):
-                put(1, i/4, sample('kick'), 10**(-6/20))
-            else:
-                put(1, i/4, dry, 1 if i%4==0 else 10**(-12/20))
+    for i, dry in full_synth_samples():
+        put(0, i/4, dry, 1)
+        if i%16 in (4, 12):
+            put(1, i/4, sample('kick'), 10**(-6/20))
+        else:
+            put(1, i/4, dry, 1 if i%4==0 else 10**(-12/20))
     opening = stems[0].copy()
     dub_opening = stems[1].copy()
     mixes = [opening]
@@ -461,3 +598,4 @@ if __name__ == '__main__':
     encode('build/Blue-Note.mp3', mixes[2]*1.7, 'libmp3lame')
     encode('build/Aftershock.mp3', mixes[4]*1.7, 'libmp3lame')
     encode('build/Sixtrack-sampler.mp3', np.concatenate(mixes)*1.7, 'libmp3lame')
+    bake_themes(out)

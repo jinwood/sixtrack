@@ -115,7 +115,7 @@ Each full XP bar triggers a one-second **Set Complete** splash showing the set n
 
 The Chamber display lasts 1.5 seconds and advances automatically. Each new round lets Pulse sustain one more looping shot. Latch is always offered in the first upgrade draft. Cards accept input half a second after they appear.
 
-Tracks 2–6 each offer **one upgrade halfway through their sets**. You get to use the upgrade before the boss arrives. After each boss, a 1.5-second **Track Complete** screen shows your progress through the six tracks. It advances automatically to a relic choice on tracks 1–5 and to victory after The Maestro.
+Tracks 2–6 each offer **one upgrade halfway through their sets**. You get to use the upgrade before the boss arrives. After each boss, **Track Complete** shows your progress through the six tracks. Click, tap or press a key when you're ready to continue. The campaign goes to a relic choice on tracks 1–5 and to victory after The Maestro. Boss Rush and single-boss practice also wait for input.
 
 ### Sound modules
 
@@ -209,9 +209,13 @@ Quick Start has two sets per track, with upgrades after both sets in Synth and a
 
 Ammo capacity, modules, upgrades, relics and score carry over. Each cleared XP set repairs one HP. Each new track starts at full health. The Conductor has 48 HP in Standard and 56 HP in Quick Start and Boss Rush.
 
-The basic synth keeps playing through boss collapses, completion screens, ammo rewards, card choices and boss introductions. It drops 4 dB in the menus. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
+The title theme plays through Controls, Playtests and Boss Select. During a run, the basic synth continues through XP rewards and boss introductions at a 4 dB lower volume. The next room picks up the same phrase, with attacks and shot timing following the continuing beat. Pause freezes the clock.
 
-The opening mix follows the initial crowd. One living enemy calls for bass, then 2, 4 and 6 call for increasingly dense patterns. The game samples the crowd on every kick and adjusts the mix by at most one layer per bar. Three or more busier beats add a layer. All four beats must be quieter to remove one. In tracks 2–6, parts fade in over one beat and out over two. Boss entrances and rage cues bypass the wait. The boss keeps the rhythm active even when alone. Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
+The opening mix follows the initial crowd. One living enemy calls for bass, then 2, 4 and 6 call for increasingly dense patterns. The game samples the crowd on every kick and adjusts the mix by at most one layer per bar. Three or more busier beats add a layer. All four beats must be quieter to remove one. In tracks 2–6, parts fade in over one beat and out over two. Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
+
+The Conductor keeps the full Synth groove and adds a rolling bass line between kicks. The drums and bass play in a single eight-bar loop at 120 BPM, so they stay together even when the frame rate varies. Bosses 2–6 use a low, slightly detuned note that bends down a semitone into the bass and gets 2 dB louder below half health.
+
+The final hit brakes the music for one beat. Six ascending notes ring out as the cleared track returns to its quiet **Bass** mix through Track Complete, rewards and victory.
 
 | Input | Action |
 | --- | --- |
@@ -305,7 +309,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six tracks sequence the same individual samples rendered from the browser synth. src/score.gd mixes four additional looping stereo parts per later track. They run together for eight bars, including when a part is silent, and resynchronize after a stall. The scoring kick stays on the simulation clock. Playback is not sample accurate.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. All six tracks use the same individual samples rendered from the browser synth. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and adds four stereo parts per later track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
 - src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
@@ -321,7 +325,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 All six tracks use the opening synth samples, kick and eight-bar harmony. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Blue Note uses clocked triangles and steel hits. Shredder doubles the bass with short muted fifths. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
 
-Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3, build/Blue-Note.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
+Run `python3 tools/score.py` with NumPy and FFmpeg (libvorbis and libmp3lame) to regenerate the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus individual previews in build/Prism.mp3, build/Blue-Note.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 

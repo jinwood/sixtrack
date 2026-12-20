@@ -283,6 +283,8 @@ func verify() -> void:
 		return
 	var scene:=Main.new()
 	root.add_child(scene)
+	await RenderingServer.frame_post_draw
+	check(scene.score.menu.playing,"the first title frame starts the menu theme")
 	check(scene.hdr_auto,"HDR defaults to automatic")
 	check(scene.game.open_stage,"open stage on first launch")
 	scene.action("stage_size")
@@ -366,13 +368,24 @@ func verify() -> void:
 	scene.game.wave=scene.game.set_count()
 	scene.game.start_room()
 	scene.game.hit(scene.game.boss,100,true)
-	for i in 130: scene._physics_process(scene.Sim.DT)
+	for i in 4*scene.Sim.BAR: scene._physics_process(scene.Sim.DT)
 	await process_frame
 	await RenderingServer.frame_post_draw
+	click.pressed=false
+	scene._input(click)
+	click.pressed=true
+	click.button_index=MOUSE_BUTTON_WHEEL_DOWN
+	scene._input(click)
+	click.button_index=MOUSE_BUTTON_LEFT
+	var repeat_key:=InputEventKey.new()
+	repeat_key.keycode=KEY_1
+	repeat_key.pressed=true
+	repeat_key.echo=true
+	scene._input(repeat_key)
+	check(scene.game.track_complete() and scene.game.level==1,"track complete waits for a press")
 	scene._input(click)
 	scene.key_press(KEY_1)
-	check(scene.game.state=="complete" and scene.game.level==1,"track complete ignores picks")
-	for i in scene.game.reward_left: scene._physics_process(scene.Sim.DT)
+	check(scene.game.state=="draft" and scene.game.relic,"click opens the relic choice")
 	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)
@@ -422,8 +435,8 @@ func verify() -> void:
 	for i in 130: scene._physics_process(scene.Sim.DT)
 	check(scene.game.state=="complete" and scene.record==0,"final splash precedes victory")
 	scene.game.score=1000
-	for i in scene.game.reward_left: scene._physics_process(scene.Sim.DT)
-	check(scene.game.state=="win" and scene.record==1000,"final splash advances to victory and updates personal best")
+	scene.key_press(KEY_ENTER)
+	check(scene.game.state=="win" and scene.record==1000,"Enter dismisses the final splash without restarting")
 	scene.action("home")
 	await process_frame
 	await click_practice(scene,"playtests")
@@ -487,6 +500,8 @@ func verify() -> void:
 	check(scene.game.state=="play" and scene.game.frame==0 and scene.game.bullets.is_empty(),"R retries without menu")
 	scene.game.hit(scene.game.boss,200,true)
 	for i in 365: scene._physics_process(scene.Sim.DT)
+	check(scene.game.track_complete(),"practice also waits at track complete")
+	scene.key_press(KEY_R)
 	check(scene.game.state=="win" and scene.record==1000,"practice leaves personal best unchanged")
 	scene.action("rush_menu")
 	await click_practice(scene,"rush")

@@ -364,7 +364,9 @@ func god_mode() -> void:
 	advance(g,Sim.WARNING_TICKS)
 	check(g.hp==1 and g.state=="play" and g.warning<0,"god mode survives the warning band")
 	g.hit(g.boss,g.boss_health(),true)
-	advance(g,2*Sim.HZ+Sim.REWARD_TICKS)
+	advance(g,2*Sim.HZ)
+	g.resolve_completion()
+	advance(g,Sim.PICK_DELAY)
 	g.choose(0)
 	advance(g,Sim.PICK_DELAY)
 	g.choose(0)
@@ -431,11 +433,55 @@ func music() -> void:
 			else:
 				check(g.events==opening,"shared eight-bar synth pattern "+g.genre())
 	check(lengths==[4,6,10,11,14],"distinct patterns with more notes as the room fills")
-	g.level=Sim.SYNTH
+	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
+		g.start_rush(level,[],6,82)
+		check(g.events.count({"audio":"boss_accent"})==int(level!=Sim.SYNTH),"only later bosses accent the entrance")
+		g.events.clear()
+		g.invulnerable=6.
+		for tick in 2*Sim.BAR:
+			g.tick()
+			check(g.arrangement==(4 if level==Sim.SYNTH else 3),"boss backing from the first kick")
+			if level==Sim.SYNTH:
+				for event in g.events:
+					var key: String=event.get("audio","")
+					check(key!="kick" and not key.begins_with("beat"),"no doubled drums over the Conductor loop")
+			var due:=level!=Sim.SYNTH and g.frame==2*Sim.BAR
+			check(g.events.count({"audio":"boss_accent"})==int(due),"boss accent rhythm "+g.genre())
+			g.events.clear()
+		g.boss.hp=1
+		g.hit(g.boss,1,true)
+		g.tick()
+		check(g.events.has({"audio":"boss_out"}) and g.arrangement==0,"brake the music on defeat")
+		advance(g,Sim.HZ+1)
+		check(g.track_complete() and g.arrangement==1,"return to the track's bass")
+		var clock:=g.song_frame
+		var notes: Array=[]
+		for i in Sim.BAR:
+			g.tick()
+			for event in g.events: notes.append(event.audio)
+			g.events.clear()
+		check(g.song_frame==clock+Sim.BAR and notes.size()==6 and notes.count("kick")==4,"bass and kicks stay in time after victory")
+	# A mid-bar card pick keeps the groove on the continuing phrase.
+	g.start("classic",7)
+	advance(g,4*Sim.BAR+3*Sim.STEP)
 	g.wave=g.set_count()
-	g.start_room()
+	g.start_room(true)
+	advance(g,Sim.STEP-1)
 	g.tick()
-	check(g.arrangement>=3,"boss maintains musical pressure")
+	check(g.arrangement==4 and g.song_frame==4*Sim.BAR+Sim.QUARTER,"Conductor continues at the current beat")
+	g.soundcheck(Sim.SYNTH)
+	g.tick()
+	check(g.events.has({"audio":"beat2_0_0"}),"Synth Soundcheck keeps its own sequencer")
+	# A card pick just before a phrase boundary must not double the accent.
+	g.start("classic",7)
+	g.level=Sim.TRANCE
+	advance(g,2*Sim.BAR-37)
+	g.wave=g.set_count()
+	g.start_room(true)
+	check(g.events.has({"audio":"boss_accent"}),"mid-beat entrance gets its accent")
+	advance(g,36)
+	g.tick()
+	check(g.song_frame==2*Sim.BAR and not g.events.has({"audio":"boss_accent"}),"skip adjacent downbeat")
 
 func intermission_music() -> void:
 	var g:=clean()
@@ -548,7 +594,7 @@ func tracks() -> void:
 		check(volley_ticks==attacks[level-1],"volley rhythm "+g.genre())
 		g.boss.hp=g.boss_health()/2-1
 		advance(g,Sim.QUARTER)
-		check(g.raging() and g.arrangement==(3 if level==Sim.SYNTH else 4),"rage mix "+g.genre())
+		check(g.raging() and g.arrangement==4,"rage mix "+g.genre())
 		# Start a boss between beats and check a full bar in rage.
 		advance(g,37)
 		g.start_room(true)
@@ -1044,7 +1090,9 @@ func mechanics() -> void:
 	g.boss.hp=1
 	g.aim=g.boss.pos
 	g.fire()
-	advance(g,130+Sim.REWARD_TICKS)
+	advance(g,130)
+	check(g.track_complete(),"last shot clears the track")
+	g.resolve_completion()
 	check(g.state=="draft" and g.relic and g.offers.size()==3,"boss defeat awards a relic")
 	for key in g.offers: check(g.catalog.mods[key].relic,"only relics after boss")
 	g.choose(1)
@@ -1193,12 +1241,13 @@ func full_run(mode: String) -> void:
 		for i in Sim.HZ+1:
 			if g.state!="burst": break
 			advance(g,1)
-		check(g.state=="complete" and g.reward_left==Sim.REWARD_TICKS,"track complete splash")
+		check(g.track_complete() and g.reward_left==0,"untimed track complete splash")
 		check(g.completion_title()=="TRACK COMPLETE","boss defeat clears the track")
 		g.choose(0)
-		advance(g,Sim.REWARD_TICKS-1)
-		check(g.state=="complete" and g.level==level,"splash stays on cleared track")
-		advance(g,1)
+		var frozen:=g.frame
+		advance(g,9*Sim.BAR)
+		check(g.track_complete() and g.level==level and g.frame==frozen,"wait indefinitely on the cleared track")
+		g.resolve_completion()
 		if level<6:
 			check(g.state=="draft" and g.pick_delay==Sim.PICK_DELAY and g.relic and g.offers.size()==3,"post-boss draft")
 			sequence.append("relic")
@@ -1245,7 +1294,9 @@ func bot_runs(mode:="standard",measure:=false) -> void:
 		var entered:=0
 		var current_level:=1
 		for tick in 300000:
-			if g.state=="draft":
+			if g.track_complete():
+				g.resolve_completion()
+			elif g.state=="draft":
 				g.choose(seed_id%g.offers.size())
 			elif g.state=="module":
 				# Sample all card positions, as in the upgrade and relic drafts.
@@ -1336,6 +1387,8 @@ func rush_modes() -> void:
 		check(g.modules==["press"] and g.capacity==4 and g.build.is_empty(),"custom practice loadout")
 		g.hit(g.boss,g.boss_health(),false)
 		advance(g,3*Sim.HZ)
+		check(g.track_complete(),"practice waits for input")
+		g.resolve_completion()
 		check(g.state=="win","one boss ends practice")
 		g.retry_boss()
 		check(g.score==0 and g.kills==0 and g.boss.hp==g.boss_health(),"retry clears victory")
@@ -1374,6 +1427,8 @@ func rush_modes() -> void:
 		check(g.score==score_before and g.mobs.size()==1 and g.hp==g.max_hp and g.level==track,"retry restores checkpoint")
 		g.hit(g.boss,g.boss_health(),true)
 		advance(g,3*Sim.HZ)
+		check(g.track_complete(),"rush waits for input")
+		g.resolve_completion()
 		if track==6: break
 		for relic in [false,true]:
 			check(g.state=="draft" and g.relic==relic,"rush draft order")
