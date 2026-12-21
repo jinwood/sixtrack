@@ -1049,7 +1049,7 @@ func downbeat_movement() -> void:
 	g.moving=Vector2.UP
 	g.tick()
 	check(g.velocity.is_equal_approx(Vector2.UP*292.1625),"Snap turns 90 degrees instantly with Glide at the early edge")
-	check(g.rhythm_text=="SNAP +32.5%" and not g.events.has({"audio":"snap"}),"Snap confirms speed without masking the kick")
+	check(not g.events.has({"audio":"snap"}),"Snap leaves the kick audible")
 	advance(g,Sim.SNAP_TICKS-1)
 	check(g.velocity.is_equal_approx(Vector2.UP*292.1625),"Snap lasts half a beat")
 	advance(g,4)
@@ -1084,7 +1084,7 @@ func downbeat_movement() -> void:
 	check(g.snap_until==until,"another reversal cannot refresh Snap on the same downbeat")
 	g.fire()
 	g.dash()
-	check(not g.breakbeat and g.rhythm_text=="DOWNBEAT +1.3" and g.rhythm_flash==g.frame,"Snap keeps the normal shot label and uses the movement bonus")
+	check(not g.breakbeat and g.cooldown==.75,"Snap spends the movement bonus")
 	check(g.perfects==1 and g.dash_left>0,"Snap leaves the shot bonus and ordinary dash available")
 	g.start_room()
 	check(g.snap_until==0 and g.steer_dir==Vector2.ZERO and g.movement_beat<0,"new room clears movement bonuses")
@@ -1103,7 +1103,7 @@ func downbeat_movement() -> void:
 	check(g.on_beat(g.nearest_beat()) and g.breakbeat and g.events.has({"audio":"breakbeat"}),"valid dash gets Breakbeat from the opening bar")
 	check(is_equal_approx(g.cooldown,.3) and g.dash_left==210.,"Breakbeat keeps Rewind and Stretch")
 	advance(g,1)
-	check(g.bullets.size()==2 and g.reclaims==1 and g.rhythm_text=="BREAKBEAT","sweep catches grazing bullets and keeps the label on reclaim")
+	check(g.bullets.size()==2 and g.reclaims==1,"sweep catches grazing bullets and still allows a reclaim")
 	advance(g,24)
 	check(g.bullets.size()==1 and g.bullets[0].pos==origin+Vector2(95,40),"Breakbeat reaches the last partial step and spares distant shots")
 	g.projectile_at(g.pos+Vector2(0,22),Vector2.ZERO)
@@ -1121,7 +1121,7 @@ func downbeat_movement() -> void:
 	g.fire()
 	g.dash()
 	advance(g,1)
-	check(g.breakbeat and g.charged() and g.perfects==1 and g.rhythm_text=="BREAKBEAT","calibrated Breakbeat stacks with shot and reclaim timing")
+	check(g.breakbeat and g.charged() and g.perfects==1,"calibrated Breakbeat stacks with shot and reclaim timing")
 
 func knockback() -> void:
 	var previous:=0.
@@ -1163,7 +1163,6 @@ func beat_reclaim() -> void:
 	g.dash()
 	advance(g,12)
 	check(g.reclaims==2 and g.charged() and g.recoil<=0,"on-beat crossing readies the gun")
-	check(g.rhythm_text=="CHARGE +1.3","multiple reclaims announce one charge")
 	g.fire()
 	check(g.charged() and g.trails.is_empty(),"mid-dash trigger preserves charge")
 	advance(g,60)
@@ -1171,7 +1170,7 @@ func beat_reclaim() -> void:
 	target.hp=10
 	g.fire()
 	check(is_equal_approx(target.hp,6.4) and g.perfects==1 and not g.charged(),"one charge stacks with the next kick")
-	check(g.rhythm_text=="KICK +2.6","show both bonuses on a charged kick")
+	check(g.events.has({"audio":"accent"}),"charged kick plays its accent")
 	g.strike(g.trails[0],true)
 	check(is_equal_approx(target.hp,4.1),"only beat damage repeats")
 	advance(g,16)
@@ -2355,7 +2354,7 @@ func rhythm_inputs() -> void:
 	g.fire()
 	g.moving=Vector2.DOWN
 	g.tick()
-	check(g.offbeats==1 and g.rhythm_text=="OFFBEAT WIDE" and g.reverse_until==31+Sim.STEP,"offbeat reversal keeps the shot label")
+	check(g.offbeats==1 and g.reverse_until==31+Sim.STEP,"offbeat reversal and wide shot coexist")
 	advance(g,3) # Let recoil settle.
 	check(is_equal_approx(g.velocity.y,g.run_speed()*1.20),"offbeat reversal raises speed by 20 percent")
 	advance(g,25)
@@ -2369,15 +2368,15 @@ func rhythm_inputs() -> void:
 	advance(g,29)
 	g.moving=Vector2.DOWN
 	g.tick()
-	check(g.rhythm_text=="REVERSE +20%" and g.rhythm_flash==30,"a reversal shows the speed bonus")
+	check(g.movement_beat==30 and g.reverse_until==30+Sim.STEP,"a reversal claims the eighth")
 	advance(g,29)
 	g.moving=Vector2.LEFT
 	g.tick()
-	check(g.rhythm_text=="QUICK TURN" and g.rhythm_flash==60,"the next kick can show a fresh movement cue")
+	check(g.movement_beat==60 and g.velocity==Vector2.LEFT*g.run_speed(),"the next kick still grants a turn")
 	g=clean()
 	advance(g,Sim.QUARTER)
 	g.dash()
-	check(g.cooldown==.3 and not g.breakbeat and g.rhythm_text=="DASH 0.30s","any kick shortens recovery")
+	check(g.cooldown==.3 and not g.breakbeat,"any kick shortens recovery")
 	advance(g,36)
 	g.dash()
 	check(g.cooldown==.75,"mashing on recovery misses the next kick")
@@ -2404,7 +2403,7 @@ func pluck_trails() -> void:
 			g.tick()
 			if g.plucks: break
 		check(g.plucks==1 and l.plucked and g.reclaims==0 and g.next_slot()==-1,"steer back through "+str(kit))
-		check(g.loops==1 and tank.hp<=0 and g.rhythm_text=="PLUCK +1 NOTE","pluck on two breaks the tank core")
+		check(g.loops==1 and tank.hp<=0,"pluck on two breaks the tank core")
 		if kit.is_empty(): check(is_equal_approx(tank.hp,-.9),"a plucked kick deals 2.6 plus 1.3 for the open core")
 		var notes:=g.events.filter(func(e): return e.get("kind")=="muzzle")
 		check(notes.size()==1 and notes[0].data.pluck and notes[0].data.slot==l.slot and notes[0].data.echo,"original pitch and echo")
@@ -2803,7 +2802,7 @@ func odd_time() -> void:
 		if g.frame==204:
 			g.aim=g.pos+Vector2.RIGHT
 			g.fire()
-			check(g.perfects==1 and g.rhythm_flash==204 and g.trails[0].beat==14,"early downbeat shot targets actual boundary")
+			check(g.perfects==1 and g.last_perfect==210 and g.trails[0].beat==14,"early downbeat shot targets actual boundary")
 		if g.frame==210:
 			check(g.bar_tick()==0 and g.bar_length==Sim.FIVE and g.on_downbeat(),"switch on bar line")
 		if g.frame==224:
@@ -2815,7 +2814,7 @@ func odd_time() -> void:
 	check(g.bar_length==Sim.SEVEN and g.bar_tick()==0,"7/8 restored after one short bar")
 	g.pos+=Vector2.DOWN*55 # Dash away from the lane so we can check its next repeat.
 	g.dash(g.pos+Vector2.DOWN*90)
-	check(g.rhythm_flash==360 and g.breakbeat,"Breakbeat on the one after 5/8")
+	check(g.movement_beat==360 and g.breakbeat,"Breakbeat on the one after 5/8")
 	g.state="paused"
 	advance(g,100)
 	check(g.frame==360 and g.bar_tick()==0,"pause freezes odd bar")
@@ -2834,7 +2833,7 @@ func odd_time() -> void:
 	check(g.on_downbeat(),"calibrated window on odd bar")
 	g.trails.append(Sim.Trail.new(g.pos,Vector2.UP,0,0))
 	g.dash_contact()
-	check(g.rhythm_flash==g.frame,"crossing on one shows feedback")
+	check(g.charged() and g.events.has({"audio":"accent"}),"crossing on one sounds the charge")
 	clear_with_orbs(g)
 	check(g.state=="win","one set completes odd time")
 	g.start("classic",22)
@@ -2842,10 +2841,10 @@ func odd_time() -> void:
 	g=clean()
 	advance(g,Sim.QUARTER)
 	g.fire()
-	check(g.perfects==1 and g.rhythm_text=="KICK +1.3" and g.rhythm_flash==g.frame,"ordinary kick confirms the shot bonus")
+	check(g.perfects==1 and g.events.has({"audio":"accent"}),"ordinary kick confirms the shot bonus")
 	advance(g,3*Sim.QUARTER)
 	g.fire()
-	check(g.rhythm_flash==Sim.BAR,"4/4 downbeat feedback")
+	check(g.last_perfect==Sim.BAR and g.events.has({"audio":"accent"}),"4/4 downbeat feedback")
 
 func _initialize() -> void:
 	rhythm_inputs()

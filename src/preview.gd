@@ -185,7 +185,7 @@ func module_selection() -> void:
 	module_slots(121,preview)
 	if full: text("ALL THREE CHIP SLOTS ARE FULL",420,170,12,GREY,MID)
 	var label:="REPLACE "+weapon if full else "OR REPLACE "+weapon
-	text(label+"    /    KEEP INSTALLED CHIPS    /    ON-BEAT MELEE CUTS BULLETS",420,swap_y-20,11,MINT,MID)
+	text(label+"    /    KEEP INSTALLED CHIPS",420,swap_y-20,11,MINT,MID)
 	var through:=mini(g.level+2,Sim.ORCHESTRA)
 	var lock:="THROUGH TRACK %02d"%through if through<Sim.ORCHESTRA else "THROUGH THE FINALE"
 	text("YOUR WEAPON STAYS EQUIPPED "+lock,420,swap_y+106,10,GREY,MID)

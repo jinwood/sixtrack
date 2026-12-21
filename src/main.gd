@@ -233,10 +233,10 @@ func completion_screen() -> void:
 		text("%d / %d XP"%[g.xp,g.xp_goal()],420,333,14,MINT,MID)
 		xp_bar(300,352,240,7)
 		if g.standard() and g.level==Sim.SYNTH:
-			var tips:=["FIRE ON A KICK   /   STEP BACK THROUGH THE TRAIL ON THE NEXT KICK",
-				"GOLD TANK CORE   /   HIT ON BEATS 2 AND 4 FOR EXTRA DAMAGE",
-				"REVERSE ON THE & TO SWING BACK THROUGH A TRAIL",
-				"DASH ON THE KICK TO RECOVER FASTER"]
+			var tips:=["DASH THROUGH YOUR TRAIL TO RELOAD",
+				"HOLD SHIFT TO FOCUS YOUR AIM",
+				"EACH SHOT REPEATS UNTIL YOU RECLAIM IT",
+				"DEFEAT THE CONDUCTOR TO UNLOCK A SECOND CHAMBER"]
 			text(tips[g.wave],420,391,11,PAPER,MID)
 		return
 	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
@@ -263,7 +263,7 @@ func guide() -> void:
 		["SHIFT  (HOLD)","Brake and focus","ENTER","Start or resume"],
 		["MOUSE  /  CLICK","Aim and fire","M","Sound"],
 		["WEAPON DRAFT","After bosses 1, 3 and 5","PICK ONE","Add a chip or swap weapons"],
-		["MELEE","Click to swing or thrust","ON BEAT","Cut bullets in your path"],
+		["MELEE","Click to swing or thrust","MELEE RELOAD","Dash through the cut"],
 		["SPACE  /  RMB","Dash","G","Fullscreen"],
 		["F","Fire at nearest","1 – 6","Select loaded chamber"],
 		["1 – 5","Choose a numbered card","F4","Frame limit"],
@@ -281,9 +281,8 @@ func guide() -> void:
 			box(x,y+10,284,1,DIM)
 			text(rows[i][j*2],x+4,y,11,LIME)
 			text(rows[i][j*2+1],x+280,y,11,PAPER,RIGHT)
-	text("FIRE IN TIME   /   +1.3 damage on the kick   /   Wider shots on the &",420,342,11,PAPER,MID)
-	text("PLUCK   /   Step off a timed trail and cross it on a kick for a stronger repeat",420,359,11,MINT,MID)
-	text("KICK   /   Turn sharply or dash again sooner     &   /   Reverse for speed",420,376,11,GOLD,MID)
+	text("Shots repeat from where you fired them.",420,350,12,PAPER,MID)
+	text("Dash through a trail to reclaim its round and stop the loop.",420,370,11,MINT,MID)
 	dash_option(217,392)
 	god_option(429,392)
 	button("start",Rect2(217,433,194,40),"START RUN",true,LIME)
@@ -303,7 +302,7 @@ func pause_menu() -> void:
 	text("LOADED    %d / %d"%[g.capacity-g.trails.size(),g.capacity],76,88,11,MINT)
 	text("EQUIPPED WEAPON",763,67,10,GREY,RIGHT)
 	text(g.weapon.to_upper(),763,87,19,weapon_color(g.weapon),RIGHT,true)
-	var stats:="KICKS  %d   /   OFFBEATS  %d   /   SHOTS  %d   /   PLUCKS  %d"%[g.perfects,g.offbeats,g.attempts,g.plucks]
+	var stats:="MANUAL ATTACKS  %d   /   RECLAIMED  %d"%[g.attempts,g.reclaims]
 	if g.loop_test_beats:
 		stats+="     •     LOOP KILLS   %d / %d     •     "%[g.loops,g.kills]+loop_stats()
 	text(stats,420,110,10,GREY,MID)
@@ -327,8 +326,8 @@ func pause_menu() -> void:
 				x+=31
 	if g.build.is_empty() and not g.odd_time:
 		text(weapon_summary(g.weapon),420,199,14,weapon_color(g.weapon),MID)
-		text("Fire on a kick or the &. Step away, then walk across the trail on a kick to pluck it.",420,222,11,MINT,MID)
-		text("Dash through a trail to reload. Cross on a kick to charge your next shot.",420,242,11,PAPER,MID)
+		text("Shots repeat from where you fired them.",420,222,11,MINT,MID)
+		text("Dash through a trail to reload.",420,242,11,PAPER,MID)
 	var items:=g.equipped_items()
 	var rows:=ceili(items.size()*.5)
 	for i in items.size():
@@ -355,10 +354,8 @@ func pause_menu() -> void:
 		text("PLAYTEST  /  %d BEATS     •     R  /  RESTART RUN     •     PERSONAL BEST OFF"%g.loop_test_beats,420,359,10,GOLD,MID)
 	elif g.test_run:
 		text("TEST RUN  /  Personal best disabled for this run",420,359,10,GOLD,MID)
-	elif g.weapon!="pulse":
-		text("ON THE BEAT   /   CUT BULLETS WITH YOUR "+g.weapon.to_upper(),420,359,10,MINT,MID)
 	else:
-		text("DOWNBEAT   /   TURN 90° TO BOOST OR DASH TO CLEAR BULLETS",420,359,10,MINT,MID)
+		text("HOLD SHIFT TO BRAKE AND FOCUS YOUR AIM",420,359,10,MINT,MID)
 	button("colour",Rect2(110,386,194,33),"[C]   "+palette.name,false,palette.beam)
 	var output:="HDR" if DisplayServer.window_is_hdr_output_enabled() else "SDR"
 	button("hdr",Rect2(536,386,194,33),"HDR "+("AUTO" if hdr_auto else "OFF")+"   /   "+output,false,palette.ship if output=="HDR" else PAPER)
@@ -395,12 +392,12 @@ func results() -> void:
 	heading(title,("SET CLEARED" if g.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
 	var label:="TEST RUN" if g.test_run else "RUN SCORE"
 	if g.loop_test_beats: label="PLAYTEST  /  %d BEATS"%g.loop_test_beats
-	text(label+"    /    %06d    •    %d PLUCKS"%[g.score,g.plucks],420,192,14,PAPER,MID)
-	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),"%d / %d"%[g.perfects,g.offbeats]]
+	text(label+"    /    %06d"%g.score,420,192,14,PAPER,MID)
+	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),str(g.attempts)]
 	for i in 4:
 		var x:=116+154*i
 		sleeve(Rect2(x,220,144,79),palette.ship if won else palette.enemy,false)
-		text(["KILLS","LOOP KILLS","RECLAIMED","KICKS / OFFBEATS"][i],x+72,242,11,palette.ship if won else palette.enemy,MID)
+		text(["KILLS","LOOP KILLS","RECLAIMED","MANUAL ATTACKS"][i],x+72,242,11,palette.ship if won else palette.enemy,MID)
 		text(stats[i],x+72,272,24,PAPER,MID,true)
 	if g.loop_test_beats:
 		text(loop_stats(),420,322,11,GREY,MID)

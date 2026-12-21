@@ -225,12 +225,6 @@ var shifter: Actor
 var bar_start := 0
 var bar_length := BAR
 var bar_number := 0
-enum Accent { TURN, DASH, SHOT, CHARGE, BREAKBEAT, PLUCK }
-var rhythm_flash := -HZ
-var rhythm_text := ""
-var rhythm_tint := GOLD
-var rhythm_note := -1
-var rhythm_priority := Accent.TURN
 var movement_beat := -1
 var steer_dir := Vector2.ZERO
 var turn_from := Vector2.ZERO
@@ -466,15 +460,6 @@ func claim_movement_beat(beat: int) -> bool:
 	movement_beat=beat
 	return true
 
-func mark_rhythm(note: int, priority: Accent, label: String, tint: Color) -> void:
-	# Keep one readable result per note, even when several actions coincide.
-	if rhythm_note==note and priority<rhythm_priority: return
-	rhythm_note=note
-	rhythm_priority=priority
-	rhythm_flash=frame
-	rhythm_text=label
-	rhythm_tint=tint
-
 func on_beat(beat: int) -> bool:
 	return absf(song_seconds-beat_time(beat))<=BEAT_WINDOW
 
@@ -616,8 +601,6 @@ func start_room(continue_song:=false) -> void:
 	bar_start=0
 	bar_number=0
 	bar_length=next_bar_length()
-	rhythm_flash=-HZ
-	rhythm_note=-1
 	movement_beat=-1
 	steer_dir=Vector2.ZERO
 	turn_from=Vector2.ZERO
@@ -1422,10 +1405,7 @@ func fire(manual:=true) -> void:
 		attempts+=1
 	if synced:
 		var downbeat:=on_downbeat()
-		var bonus_damage:=RHYTHM_GAIN*(2 if charged() else 1)
-		var label:=("DOWNBEAT" if downbeat else "KICK")+" +%.1f"%bonus_damage
 		var tint:=GOLD if downbeat else ACID
-		mark_rhythm(beat,Accent.SHOT,label,tint)
 		perfects+=1
 		last_perfect=beat
 		sound("accent")
@@ -1436,7 +1416,6 @@ func fire(manual:=true) -> void:
 	elif l.offbeat:
 		last_offbeat=between
 		offbeats+=1
-		mark_rhythm(between,Accent.SHOT,"OFFBEAT WIDE",MINT)
 		sound("offbeat")
 		effect("ring",pos,MINT,46)
 	charged_until=0.
@@ -1459,10 +1438,8 @@ func dash(target:=aim) -> void:
 	dash_id+=1
 	breakbeat=timed_launch and on_downbeat()
 	if breakbeat:
-		mark_rhythm(beat,Accent.BREAKBEAT,"BREAKBEAT",GOLD)
 		sound("breakbeat")
 	elif timed_launch:
-		mark_rhythm(beat,Accent.DASH,"DASH %.2fs"%cooldown,MINT)
 		effect("ring",pos,MINT,42)
 	effect("launch",pos,GOLD if breakbeat else (MINT if timed_launch else ACID),dash_dir)
 	sound("dash")
@@ -1492,14 +1469,12 @@ func check_snap() -> void:
 		var boost:=on_downbeat()
 		if boost: snap_until=frame+SNAP_TICKS
 		var tint:=GOLD if boost else ACID
-		mark_rhythm(beat,Accent.TURN,"SNAP +%.1f%%"%((SNAP_SPEED-1.)*100.) if boost else "QUICK TURN",tint)
 		effect("ring",pos,tint,34)
 		velocity=moving.normalized()*minf(MAX_SPEED,velocity.length()*(SNAP_SPEED if boost else 1.))
 	elif reverse:
 		var eighth:=between_kicks()
 		if eighth>=0 and claim_movement_beat(eighth):
 			reverse_until=frame+STEP
-			mark_rhythm(eighth,Accent.TURN,"REVERSE +%.0f%%"%((REVERSE_SPEED-1.)*100.),MINT)
 			effect("ring",pos,MINT,34)
 			velocity=moving.normalized()*minf(MAX_SPEED,velocity.length()*REVERSE_SPEED)
 
@@ -1571,7 +1546,6 @@ func check_pluck() -> void:
 			last_pluck=beat
 			plucks+=1
 			strike(l,true,false,true)
-			mark_rhythm(beat,Accent.PLUCK,"PLUCK +1 NOTE",MINT)
 			effect("ring",pos,MINT,49)
 
 func dash_contact() -> void:
@@ -1591,7 +1565,6 @@ func dash_contact() -> void:
 			if until>charged_until:
 				charged_until=until
 				recoil=0.
-				mark_rhythm(beat,Accent.CHARGE,"CHARGE +%.1f"%RHYTHM_GAIN,GOLD)
 				effect("ring",pos,GOLD,56)
 				sound("accent")
 		effect("recover",pos,l.pattern.tint,l)

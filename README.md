@@ -103,7 +103,7 @@ Start Run drops straight into Synth with Pulse and one round. Collect **8 XP** t
 
 The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
 
-**Play a trail without spending another round.** Fire on a kick or the **&** halfway between kicks. Steer away, then cross the trail on a later kick. The note sounds again, **PLUCK +1 NOTE** appears and the loop keeps its place. Dash across it when you want the round back.
+**Play a trail without spending another round.** Fire on a kick or the **&** halfway between kicks. Steer away, then cross the trail on a later kick. The note sounds again and the loop keeps its place. Dash across it when you want the round back.
 
 **Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. At Tier 5, Antenna extends the radius to 54 units and Sustain gives you nine seconds. The small mint note stays still until its final 1.5 seconds, when it blinks three times. With Reduced Effects it turns solid gold for that warning. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
@@ -318,17 +318,17 @@ Each Pulse shot kicks the ship away from the target. Buckshot increases recoil a
 | **&** (±60 ms) | +7.8 radius on the shot and its repeats | Reverse for 20% extra speed for 0.125 s | Normal dash |
 | First kick of the bar | Usual kick bonus | **Snap** adds 32.5% speed for 0.25 s to the turn | **Breakbeat** also clears bullets within 39 units along the dash |
 
-Look beside your ship for the result. **KICK +1.3** shows the damage bonus, **OFFBEAT WIDE** marks a wider shot and **DASH 0.30s** shows the shorter recovery. When actions overlap, one label stays visible. A hit to your ship always shows the HP loss first.
+Watch the colour of the crosshair and listen to the sound of the shot. Timing changes the attack and the ship’s movement without displaying a timing grade. Pause and the results screen count manual attacks and reclaims.
 
 A turn and a dash share one movement bonus per kick. The first qualifying move wins. A dash ends a speed boost. Shooting, plucking and reclaiming have independent timing checks. Increase **Beat offset** in Pause if the sound reaches you late. The beat strip follows the music.
 
-**Pluck a trail.** A manual shot on a kick or the **&** leaves a playable trail. Move clear of it. Look for the two mint arrows closing on the nearest part of the trail. Steer back through them on a kick to play an extra repeat. Try firing to the right on **1**, holding **W**, then switching to **S** on the **&** to return on **2**. Check your pluck count in Pause.
+**Pluck a trail.** A manual shot on a kick or the **&** leaves a playable trail. Move clear of it. Look for the two mint arrows closing on the nearest part of the trail. Steer back through them on a kick to play an extra repeat. Try firing to the right on **1**, holding **W**, then switching to **S** on the **&** to return on **2**. Listen for the same pitch as the original shot.
 
 A plain Pulse pluck deals 2.6 damage from a kick trail or 1.3 from an offbeat trail. Each trail can be plucked once between scheduled repeats. Its own scheduled kick already plays the note. Crossing several trails can play one note per kick, with the oldest eligible trail first on a tie. The shot keeps its pitch, aim and original place in the phrase. With Vinyl, cross the groove to refresh the moving records.
 
-**Reclaim a trail.** Dashing through a trail always reloads it. Cross on the kick to clear the firing delay and charge your next shot. Time the crossing itself. The gold crosshair and **CHARGED** meter last through the next kick's timing window. Reclaiming several trails gives one charge.
+**Reclaim a trail.** Dashing through a trail always reloads it. Cross on the kick to clear the firing delay and charge your next shot. Time the crossing itself. The gold crosshair and thin gold bar under the tempo last through the next kick's timing window. Reclaiming several trails gives one charge.
 
-The charge adds 1.3 damage to the initial hit, including a Latch shot. Reclaim on one kick and click Pulse on the next. **KICK +2.6** means 3.6 damage up front and 2.3 on each scheduled repeat before any target bonuses. Holding the trigger spends the charge as soon as Latch can fire, so release it to save the shot for the beat.
+The charge adds 1.3 damage to the initial hit, including a Latch shot. Reclaim on one kick and click Pulse on the next. That deals 3.6 damage up front and 2.3 on each scheduled repeat before any target bonuses. Holding the trigger spends the charge as soon as Latch can fire, so release it to save the shot for the beat.
 
 ### Enemy rhythm
 

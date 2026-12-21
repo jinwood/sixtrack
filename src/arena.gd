@@ -998,20 +998,6 @@ func damage_label(player: Vector2, age: float) -> void:
 	box(x-26,y-10,52,20,Color(RED,fade))
 	text("-1 HP",x,y,16,Color(INK,fade),MID,true)
 
-func rhythm_label(player: Vector2) -> void:
-	var age:=(game.frame-game.rhythm_flash)*Sim.DT
-	if age>=.42: return
-	var fade:=1.-smoothstep(.24,.42,age)
-	var half_width:=game.rhythm_text.length()*4+9
-	var x:=clampf(player.x,22.+half_width,818.-half_width)
-	var dy:=43. if rig.simple else 42.+16.*smoothstep(0.,.42,age)
-	var y:=player.y+(dy if player.y<125. else -dy)
-	var tint:=game.rhythm_tint
-	box(x-half_width,y-9,half_width*2,18,Color(INK,.94*fade))
-	for side in [-1,1]:
-		box(x+side*(half_width-3)-1,y-5,2,10,Color(tint,fade))
-	text(game.rhythm_text,x,y,12,Color(tint,fade),MID)
-
 func arena() -> void:
 	var g:=game
 	var off:=world_origin()
@@ -1078,7 +1064,6 @@ func arena() -> void:
 			var angle:=side*PI+(.24 if rig.simple else g.song_seconds*5.)
 			draw_arc(player,30.,angle,angle+1.06,14,GOLD,1.6,true)
 	if hurt_age<.85: damage_label(player,hurt_age)
-	else: rhythm_label(player)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
 	hud(hurt_age)
@@ -1092,7 +1077,6 @@ func arena() -> void:
 		var charged:=g.charged()
 		ring(q,radius,INK,4.)
 		ring(q,radius,cue,2 if ready or between else 1)
-		if between: text("&",q.x+16,q.y-14,12,MINT,MID,true)
 		dot(q,1.8,BLUE)
 		ring(q,radius+14*(1.-g.kick_phase(alpha)),Color(cue,.6),1)
 		for v: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -1202,10 +1186,9 @@ func hud(hurt_age: float) -> void:
 
 	chamber_strip()
 	beat_strip()
-	text("120 BPM",643,495 if g.charged() else 501,11,PAPER)
+	text("120 BPM",643,501,11,PAPER)
 	if g.charged():
-		text("CHARGED",643,509,10,GOLD)
-		box(643,517,42.*minf(1.,(g.charged_until-g.song_seconds)*2./g.charge_beats()),2,GOLD)
+		box(643,511,42.*minf(1.,(g.charged_until-g.song_seconds)*2./g.charge_beats()),2,GOLD)
 	var items:=g.equipped_items()
 	var columns:=maxi(4,ceili(items.size()*.5))
 	for i in items.size():
@@ -1297,9 +1280,7 @@ func chamber_strip() -> void:
 		var x:=295+i*33
 		text("+",x-16,493,11,GREY,MID)
 		module_icon(key,Vector2(x,493),9.,Color(g.catalog.modules[key].color))
-	if next<0 and g.capacity==1 and g.reclaims>0 and g.trails[0].cleared and not g.trails[0].plucked:
-		text("CROSS ON KICK TO PLUCK",228,510,10,MINT)
-	elif next<0:
+	if next<0:
 		text("DASH TO RECLAIM",228,510,11,GOLD)
 	else:
 		text("%d LOADED  /  %d LOOPING"%[g.capacity-g.trails.size(),g.trails.size()],228,510,10,GREY)
