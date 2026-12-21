@@ -3,6 +3,9 @@ extends Node2D
 ## enemies have their own positional players so a crowd can't cut off a shot.
 const RATE:=22050
 const WEAPON_DB:=-2.
+# Leave room for the score and warnings when a full rack stacks its phrases.
+# Pickup previews skip this trim.
+const PART_DB:=-6.
 const NOTES:=[110.,164.81,196.,220.,261.63,329.63]
 # The highest partial in these 72 cached phrases is 8 × E4 (2.64 kHz).
 const PART_RATE:=12000
@@ -305,7 +308,7 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 		var sample: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else clip(voice+str(data.slot))
 		play(sample,gain-2.,1.,bus)
 	for effect in data.stack:
-		play_part(effect,data.slot,data.stack[effect],WEAPON_DB-1.5*(data.stack.size()-1))
+		play_part(effect,data.slot,data.stack[effect],WEAPON_DB+PART_DB-1.5*(data.stack.size()-1))
 
 # Chord tones are harmonics of the chamber. Keep a strong centre voice so
 # the rhythm and harmony survive laptop speakers and mono playback.

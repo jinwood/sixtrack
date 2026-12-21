@@ -561,7 +561,7 @@ func check_finale(scene: Main, capture: AudioEffectCapture) -> void:
 	check(peak>.01 and peak<1.,"no clipping in the last phase")
 	var warning:=scene.voices[scene.voice_index]
 	scene.play_voice("warn")
-	check(is_equal_approx(warning.volume_db,8.),"the rising warning keeps its usual level")
+	check(is_equal_approx(warning.volume_db,12.),"the rising warning clears a full rack")
 	g.hit(g.boss,1,true)
 	await create_timer(.23).timeout
 	check(g.state=="burst","defeat The Maestro")
@@ -868,7 +868,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		scene.consume()
 		var player:=bank.players[start]
 		check(part.playing and part.stream==preview,"shot plays the previewed "+key+" part")
-		check(player.volume_db==-5. and part.volume_db==-2.,"weapon trim covers dry sound and accompaniment")
+		check(player.volume_db==-5. and part.volume_db==-8.,"accompaniment sits below the dry shot")
 		check(player.stream==scene.music.shot300 and player.bus=="Pulse 4" and player.pitch_scale==1.,"process the original voice through "+key)
 		await create_timer(.5).timeout
 		var width:=0.
@@ -1105,7 +1105,7 @@ func verify() -> void:
 	var warning_peak:=0.
 	for sample in capture.get_buffer(capture.get_frames_available()):
 		warning_peak=maxf(warning_peak,absf(sample.x))
-	check(warning_peak>.02 and warning_peak<.06,"warning cuts through without a loud transient")
+	check(warning_peak>.04 and warning_peak<.065,"warning cuts through without a loud transient")
 	warning.stop()
 	await check_enemy_mix(scene,capture)
 	await check_shatter(scene,capture)
@@ -1154,7 +1154,7 @@ func verify() -> void:
 			for key in ["kick","beat2_0_6","dash","warn"]:
 				var voice=scene.voices[scene.voice_index]
 				scene.play_voice(key)
-				check(is_equal_approx(voice.volume_db,{"kick":0.,"beat2_0_6":-12.,"dash":-3.,"warn":8.}[key]),"Dubstep gain applies only to music "+key)
+				check(is_equal_approx(voice.volume_db,{"kick":0.,"beat2_0_6":-12.,"dash":-3.,"warn":12.}[key]),"Dubstep gain applies only to music "+key)
 				voice.stop()
 		scene.action("mix1")
 		await create_timer(.09).timeout

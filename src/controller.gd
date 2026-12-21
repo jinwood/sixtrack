@@ -4,7 +4,7 @@ const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 # Per-sample playback levels in dB. Warnings need to cut through a volley,
 # while repeatable actions and pickups sit behind the player's shots.
 const CUE_DB := {
-	"warn":8., "hurt":-2., "empty":6., "accent":2., "xp":-6.,
+	"warn":12., "hurt":-2., "empty":6., "accent":2., "xp":-6.,
 	"switch0":8., "switch1":8., "switch2":8., "end0":-6.
 }
 # Pause has a level for each. Pulse buses feed Shots. See default_bus_layout.tres.

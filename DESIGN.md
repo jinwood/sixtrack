@@ -6,7 +6,7 @@ Every shot adds a note to a repeating phrase. Steer back across a timed trail on
 
 The six chambers have distinct pitches. Players can let the rack cycle or choose the next pitch deliberately. The four-beat loop gives a phrase room to develop and makes an empty rack a reason to move. Preserve the ability to follow one note from firing through repetition to reclaim.
 
-The score supplies the groove. Leave melodic space for the player's shots. Keep the kick and danger cues audible under a full rack, even with stacked sound pickups. Give each track a distinct arrangement while keeping a common pulse. Let intensity build within a track so a busy opening still has somewhere to go. Align boss entrances and changes in the music with the beat.
+The score supplies the groove. Leave melodic space for the player's shots. Keep the kick and danger cues audible under a full rack, even with stacked sound pickups. Sound pickups should colour a shot without taking over the mix. A full rack of them once measured about 12 dB louder than Riot and masked The Maestro’s warning, so the looping phrases are trimmed by 6 dB. Pickup previews keep their full level. Give each track a distinct arrangement while keeping a common pulse. Let intensity build within a track so a busy opening still has somewhere to go. Align boss entrances and changes in the music with the beat.
 
 Let the player hear when to move. The Conductor’s red band always lasts the final two beats of a two-bar phrase. Warm drives the existing bass notes for exactly that window, keeping the warning inside the groove and leaving room for the player’s melody. The return to the clean bass marks the hit. Keep this treatment specific to The Conductor during playtesting.
 
