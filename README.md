@@ -2,9 +2,9 @@
 
 Sixtrack Vol. 05 (0.6.0) for Godot 4.8. Import project.godot and press F5. The desktop version has its own local settings and saves independent of the browser playtest.
 
-**[Play Sixtrack in your browser](https://sixtrack-7365dcab.jinw-44f.workers.dev/)** with a mouse and keyboard. Choose **Quick Start** to begin with six rounds.
+**[Play Sixtrack in your browser](https://sixtrack-7365dcab.jinw-44f.workers.dev/)** with a mouse and keyboard. The new rhythm controls are in the local Linux build and Godot project. The browser version predates these changes.
 
-**Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) for the four-beat campaign. The [24-second gameplay clip](build/Sixtrack-gameplay.mp4) shows the earlier version. Try **Boss Rush / Practice**, choose Pulse, pick Fork, Vinyl and Buckshot, then press **1** for The Conductor. Every round launches six records. Use **1–6** in combat to choose the pitch. **R** restarts the fight.
+**Linux playtest** — Run [Sixtrack.x86_64](build/Sixtrack.x86_64) for the four-beat campaign. For the first [pluck](#beat-bonuses), choose **Start Run**, aim right, fire on a kick and hold **W**. Switch to **S** halfway to the next kick. The [24-second gameplay clip](build/Sixtrack-gameplay.mp4) shows the earlier version. Try **Boss Rush / Practice**, choose Pulse, pick Fork, Vinyl and Buckshot, then press **1** for The Conductor. Every round launches six records. Use **1–6** in combat to choose the pitch. **R** restarts the fight.
 
 The desktop game opens at **1280 × 720**. Press **G** or **F11** for fullscreen. The 16:9 layout scales uniformly, so other aspect ratios can show bars.
 
@@ -103,6 +103,8 @@ Start Run drops straight into Synth with Pulse and one round. Collect **8 XP** t
 
 The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
 
+**Play a trail without spending another round.** Fire on a kick or the **&** halfway between kicks. Steer away, then cross the trail on a later kick. The note sounds again, **PLUCK +1 NOTE** appears and the loop keeps its place. Dash across it when you want the round back.
+
 **Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. At Tier 5, Antenna extends the radius to 54 units and Sustain gives you nine seconds. The small mint note stays still until its final 1.5 seconds, when it blinks three times. With Reduced Effects it turns solid gold for that warning. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
 Each pickup makes a soft 100 ms tap. Its pitch rises by an octave over the set. Collecting several notes in one sweep plays one tap at the new pitch, with at least a quarter of a second between taps.
@@ -133,12 +135,12 @@ Aim and **left-click** to attack, or press **F** to aim at the nearest enemy. Ea
 
 | Weapon | Reach | Base damage | On beat | Recovery |
 | --- | ---: | --- | --- | ---: |
-| Saber | 100 | 2 per enemy in a 100° arc | 3 per enemy | 0.25 s |
-| Lance | 145 | 3 to the first enemy in line | 4 to that enemy | 0.375 s |
+| Saber | 100 | 2 per enemy in a 100° arc | 3.3 per enemy | 0.25 s |
+| Lance | 145 | 3 to the first enemy in line | 4.3 to that enemy | 0.375 s |
 
 Sweep across a pack with Saber, then lead the next group through the loop. Lance lets you stay a little farther from a boss, but a miss leaves you exposed for longer.
 
-**Attack on the kick to cut bullets touching the blade.** This only works on the initial manual strike. Repeats, Rattle follow-ups and automatic attacks from holding Latch cannot parry. You can still take damage from contact and boss hazards.
+**Attack on the kick to cut nearby bullets.** To find the parry radius, add eight units to the blade’s hit radius and multiply by 1.3. This only works on the initial manual strike. Repeats, Rattle follow-ups and automatic attacks from holding Latch cannot parry. You can still take damage from contact and boss hazards.
 
 Both weapons keep your installed chips, relics, upgrades and sound effects on each pitch. Offbeat width, reclaim charges and The Conductor’s guard apply as usual. See the [chip effects for each weapon](WEAPON_MODULES.md#the-reward-sequence).
 
@@ -201,7 +203,7 @@ Each campaign has seven upgrade drafts. Your first draft offers three different 
 | Razor | 0.5 damage per enemy crossed once per dash | 2.5 damage |
 | Hook | +20% trail reclaim range | 30 units, up from 15 |
 | Stretch | +10% dash range in both targeting modes | 225 units, up from 150 |
-| Rewind | 8% shorter dash cooldown | 0.45 seconds, down from 0.75 |
+| Rewind | 8% shorter normal dash cooldown | 0.45 seconds, down from 0.75. A kick dash stays at 0.30 |
 | Antenna | +10% XP pickup range, including during a dash | 54 units, up from 36 |
 | Sustain | 0.6 seconds of XP lifetime | 9 seconds, up from 6 |
 | Drag | 4% slower non-boss movement | 20% slower |
@@ -217,11 +219,11 @@ Tap rolls once per enemy per strike, shared by all branches, waves, discs and Fr
 
 | Relic | Effect |
 | --- | --- |
-| Bass Drop | On-beat shots damage nearby enemies and clear incoming bullets around you. |
+| Bass Drop | Kick shots deal 1.3 damage to nearby enemies and clear incoming bullets in a 123.5-unit radius. |
 | Double Time | Halve the loop length. Campaign repeats now come every two beats. |
 | Gravity | Trails pull nearby enemies into the firing line or Vinyl groove before each repeat. |
 | Backlash | Reclaim a round to blast nearby enemies and erase incoming shots. |
-| Fracture | Repeats add two piercing side beams that deal one damage each. |
+| Fracture | Repeats add two piercing side beams that deal 1 damage each, or 1.3 on a pluck. |
 | Relay | The first direct hit on each enemy per strike arcs to a nearby enemy for one damage. |
 | Crossfire | A repeating round can trigger one explosion per other round it crosses, shared across its paths and waves. |
 
@@ -254,7 +256,7 @@ Each track opens with kick, snare and hi-hat. The music responds to the average 
 - **Other two-set tracks** — From Set 2, any missing parts enter one per bar until the full mix is playing.
 - **Odd Time** — Combat can bring parts in early. Every four bars, the minimum mix moves up one step, counting both 7/8 and 5/8 bars.
 
-Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
+Tempo stays at 120 BPM. Beat scoring begins on the first kick in both Standard and Quick Start.
 
 When a boss appears mid-bar, the current groove finishes the bar at intro volume. The boss music and entrance chime join on beat one without restarting the song. An entrance already on beat one starts immediately, including Boss Rush and retries. Attack and warning sounds still follow the fight.
 
@@ -296,7 +298,7 @@ God Mode is available from Controls, Pause or F8. It blocks damage from collisio
 
 **Press F9 during a fight** to jump straight to the next choice or fight. You receive the usual healing and unlock the next chamber at the start of the next track. Pick upgrades, relics, chips and weapon replacements yourself. Skipping the final boss ends the run. Skipping marks the run as a test even with God Mode off. Start a fresh run to compete for a personal best again.
 
-Every dash travels up to 150 units, plus 15 units per tier of Stretch. The base cooldown is 0.75 seconds from launch. By default Space follows your aim. Turn on Dash to cursor with F7 to target the pointer even after using F to shoot the nearest enemy. A nearer target shortens the dash. The target is fixed at launch.
+Every dash travels up to 150 units, plus 15 units per tier of Stretch. The base cooldown is 0.75 seconds from launch. Launch on a kick for a 0.30-second recovery if you have not already used that kick to turn. By default Space follows your aim. Turn on Dash to cursor with F7 to target the pointer even after using F to shoot the nearest enemy. A nearer target shortens the dash. The target is fixed at launch.
 
 ### Movement and shooting
 
@@ -308,20 +310,25 @@ Each Pulse shot kicks the ship away from the target. Buckshot increases recoil a
 
 ### Beat bonuses
 
-Click on the kick for one extra damage on a shot and all its repeats, once per beat. **Dash through a trail on the kick** to clear the firing delay and charge your next shot. Time the crossing itself. Gold crosshairs and the CHARGED meter show how long you have, through the end of the next kick's timing window. Reclaiming several trails gives one charge.
+**Count “one & two & three & four &.”** Kicks are half a second apart. The crosshair shows when a shot can earn an accent. Fire once per kick or add shots on the **&**. Leave at least 22 simulation ticks (about 183 ms) between manual shots for the bonus. You can still fire as soon as your weapon recovers. Automatic Latch shots cannot earn accents.
 
-The charge adds one damage to the initial hit, including a Latch shot. For example, reclaim on one kick and click Pulse on the next to deal three damage up front and two on each repeat. Holding the trigger spends the charge as soon as Latch can fire, so release it to save the shot for the beat.
+| Timing | Fire | Steer | Dash |
+| --- | --- | --- | --- |
+| Kick (±85 ms) | +1.3 damage on the opening wave and each repeat | Turn 90° or more to redirect momentum instantly | Recover in 0.30 s |
+| **&** (±60 ms) | +7.8 radius on the shot and its repeats | Reverse for 20% extra speed for 0.125 s | Normal dash |
+| First kick of the bar | Usual kick bonus | **Snap** adds 32.5% speed for 0.25 s to the turn | **Breakbeat** also clears bullets within 39 units along the dash |
 
-**Fire halfway between kicks** for a wider repeat. The mint **&** marks the ±60 ms window. A manual shot in that window snaps its repeats to the eighth note and adds six units to their radius. Initial width and damage stay the same. Each eighth can earn this bonus once. Automatic follow-ups from Latch earn neither timing bonus.
+Look beside your ship for the result. **KICK +1.3** shows the damage bonus, **OFFBEAT WIDE** marks a wider shot and **DASH 0.30s** shows the shorter recovery. When actions overlap, one label stays visible. A hit to your ship always shows the HP loss first.
 
-Shots and reclaims on the kick use a ±85 ms timing window once beat scoring begins. Increase the offset in the pause menu if sound reaches you late. The crosshair highlights the adjusted timing window. The beat strip follows the music.
+A turn and a dash share one movement bonus per kick. The first qualifying move wins. A dash ends a speed boost. Shooting, plucking and reclaiming have independent timing checks. Increase **Beat offset** in Pause if the sound reaches you late. The beat strip follows the music.
 
-The first kick of each bar is the **downbeat**. Watch for gold on the beat strip and crosshair. From the first bar, including the tutorial, you can earn **one movement bonus per downbeat** within the same ±85 ms window. The first qualifying move wins.
+**Pluck a trail.** A manual shot on a kick or the **&** leaves a playable trail. Move clear of it. Look for the two mint arrows closing on the nearest part of the trail. Steer back through them on a kick to play an extra repeat. Try firing to the right on **1**, holding **W**, then switching to **S** on the **&** to return on **2**. Check your pluck count in Pause.
 
-- **Snap** — Turn 90° or more while moving to redirect your momentum instantly and gain 25% speed for half a beat (0.25 seconds). The trails turn gold during the boost. Dashing ends it.
-- **Breakbeat** — Launch a dash on the downbeat to shatter enemy bullets within 30 units of your path. A bass hit and gold dash trail mark the bonus. It lasts through landing, even on a long dash with Stretch.
+A plain Pulse pluck deals 2.6 damage from a kick trail or 1.3 from an offbeat trail. Each trail can be plucked once between scheduled repeats. Its own scheduled kick already plays the note. Crossing several trails can play one note per kick, with the oldest eligible trail first on a tie. The shot keeps its pitch, aim and original place in the phrase. With Vinyl, cross the groove to refresh the moving records.
 
-Of the two movement bonuses, **Breakbeat** displays its name beside your ship. A manual shot or trail reclaim on its own shows **DOWNBEAT**. Shot damage and reclaim charges still use their own timing, so you can earn them alongside either movement bonus.
+**Reclaim a trail.** Dashing through a trail always reloads it. Cross on the kick to clear the firing delay and charge your next shot. Time the crossing itself. The gold crosshair and **CHARGED** meter last through the next kick's timing window. Reclaiming several trails gives one charge.
+
+The charge adds 1.3 damage to the initial hit, including a Latch shot. Reclaim on one kick and click Pulse on the next. **KICK +2.6** means 3.6 damage up front and 2.3 on each scheduled repeat before any target bonuses. Holding the trigger spends the charge as soon as Latch can fire, so release it to save the shot for the beat.
 
 ### Enemy rhythm
 
@@ -330,6 +337,8 @@ Watch for a closing ring and listen for a rising chime. Enemies form over half a
 Each enemy has a quiet sound that pans with its position and gets louder near the ship. Bugs and gunners tick on every beat. Tanks, shields and flankers accent beats 1 and 3, darts answer on 2 and 4, and amplifiers pulse on 1 and 2. Bosses keep their own entrance paths and sound on each volley.
 
 Enemies glide between short pushes. Bugs push on every beat, tanks on beats 1 and 3, and darts on beats 2 and 4. Listen for extra accents from the track, especially the echoes in Dub Techno and the half-time snare in Dubstep.
+
+**Watch the tank’s core.** In 4/4, tanks push on beats one and three and open their gold cores on two and four. A kick shot, its scheduled repeat or a pluck launched on an open beat deals 1.3 extra damage to that tank, once per strike. A single well-timed Pulse shot can take down a three-HP tank.
 
 Gunners move on the beat to find their preferred range. Watch the ring around the gunner fill. A white aiming mark appears one beat before the shot and the gunner briefly stops moving. Each gunner fires every five beats. New gunners take the least crowded beat available. Projectiles travel at a steady speed after launch.
 
@@ -422,16 +431,16 @@ To test persistent video settings and measure HDR highlight limits on a Linux di
 
 Run rendering checks on an isolated display. Use `--resolution 1920x1080 -- --benchmark` on the candidate export for the stress test. Verify the exported game before updating `build/Sixtrack.x86_64` for manual playtesting. For an optional gameplay preview, stage captures and renders in the temporary directory and verify the video and audio before updating `build/Sixtrack-gameplay.mp4`. Keep `build/.gdignore`.
 
-For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:46, 2:11, 2:43, 2:26, 2:34 and 2:38.
+For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:13, 2:42, 2:23, 2:34 and 2:38.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 8 | 11.33 s | 6 | 4.43 s |
-| 2 | 20 | 23.72 s | 24 | 16.00 s |
-| 3 | 24 | 29.60 s | — | — |
-| 4 | 28 | 24.52 s | — | — |
+| 1 | 8 | 11.72 s | 6 | 4.51 s |
+| 2 | 20 | 24.76 s | 24 | 15.72 s |
+| 3 | 24 | 29.42 s | — | — |
+| 4 | 28 | 28.07 s | — | — |
 
-The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots steer away from closing enemies and bullets, dodge Shredder’s locked charge and cross Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, rapid bursts, timed turns, plucks, overlapping Rattle waves, tank openings, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots steer away from closing enemies and bullets, dodge Shredder’s locked charge and cross Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
 ## Web playtest
 

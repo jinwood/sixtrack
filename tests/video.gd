@@ -316,7 +316,7 @@ func check_loop_picker(scene: Main) -> void:
 	var g:=scene.game
 	var best:=scene.record
 	await click_practice(scene,"loop4")
-	check(g.classic and g.capacity==6 and g.trails.is_empty() and g.timed(),"six loaded rounds with beat scoring")
+	check(g.classic and g.capacity==6 and g.trails.is_empty() and g.on_beat(g.nearest_beat()),"six loaded rounds with beat scoring")
 	check(g.loop_test_beats==4 and g.period()==16 and g.test_run,"full-bar playtest")
 	var opening:=g.incoming.map(func(m): return m.pos)
 	g.aim=g.pos+Vector2.RIGHT

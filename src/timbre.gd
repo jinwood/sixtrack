@@ -46,7 +46,7 @@ func _ready() -> void:
 	for key in Sim.STATS: cache[key]=synthesize([key],0)
 	cache["arrival"]=synthesize(["arrival"],0)
 	# Buckshot and Press have dedicated samples. Rattle supplies its own tails.
-	for chip in ["fork","rail","vinyl","saber","lance"]:
+	for chip in ["fork","rail","vinyl","saber","lance","pluck"]:
 		for slot in NOTES.size(): cache[chip+str(slot)]=synthesize([chip],slot)
 	for slot in NOTES.size():
 		for i in 4:
@@ -223,7 +223,8 @@ func cue(key: String, clock: float, xp_index:=0) -> void:
 	# Simultaneous chain hits and crossings should sound like one accent.
 	if clock-last_cue.get(key,-1.)<.075: return
 	last_cue[key]=clock
-	play(xp_sounds[key][xp_index] if xp_index else cache[key],-5.)
+	var gain:=-3. if key in ["offbeat","breakbeat"] else -5.
+	play(xp_sounds[key][xp_index] if xp_index else cache[key],gain)
 
 func layer(slot: int, mods: Array, echo: bool, extra: bool, lead: bool, charged: bool) -> AudioStreamWAV:
 	var recipe: Array[String]=[]
@@ -266,6 +267,7 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	else:
 		play(samples[key],gain,1.,bus)
 	if overlay: play(overlay,gain,1.,bus)
+	if data.get("pluck",false): play(cache["pluck"+str(data.slot)],-4.,1.,bus)
 	for voice in data.voices:
 		# Press takes the main sample when mixed with Buckshot.
 		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
@@ -360,6 +362,9 @@ func synthesize(recipe: Array, slot: int, harmonic:=2) -> AudioStreamWAV:
 				"shifter": x+=.058*tone*sin(5.*p+4.*sweep)*cos(2.*p)
 				"one": x+=.09*tone*(sin(8.*p)+.5*sin(12.*p))
 				"offbeat": x+=.074*snap*(sin(11.*p)+sin(15.*p))+.04*tone*sin(6.*p)
+				"pluck":
+					# A short pick attack on the same pitch as the replayed chamber.
+					x+=.10*snap*sin(8.*p+2.*sweep)+.085*tone*(sin(2.*p)+.65*sin(3.*p))
 				"fork":
 					x+=.06*tone*(sin(1.985*p)+sin(2.015*p))
 					pan+=.045*tone*(sin(1.985*p)-sin(2.015*p))

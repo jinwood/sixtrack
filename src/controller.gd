@@ -4,7 +4,7 @@ const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 # Per-sample playback levels in dB. Warnings need to cut through a volley,
 # while repeatable actions and pickups sit behind the player's shots.
 const CUE_DB := {
-	"warn":8., "hurt":-2., "empty":6., "accent":0., "xp":-6.,
+	"warn":8., "hurt":-2., "empty":6., "accent":2., "xp":-6.,
 	"switch0":8., "switch1":8., "switch2":8., "chamber":-16.,
 	"end0":-6., "end1":-7.
 }
@@ -237,7 +237,7 @@ func consume() -> void:
 			visual("flare",event.pos,event.color,.22,27)
 			continue
 		if event.kind=="launch":
-			var tint: Color=GOLD if event.color==GOLD else palette.ship
+			var tint: Color=palette.ship if event.color==Sim.ACID else event.color
 			rig.shower(now,event.pos,tint,31,-event.data,245)
 			rig.light(now,event.pos,tint,1.4,42)
 			if not rig.simple: visual("jet",event.pos,tint,.32,event.data)
@@ -950,6 +950,23 @@ func capture_screens() -> void:
 	await capture_moment("specialists")
 	rig.simple=true
 	await capture_moment("specialists_reduced")
+	# A single round, its playable crossing and the exposed tank core.
+	reset_effects()
+	game.start("standard",7)
+	game.incoming.clear()
+	game.aim=game.pos+Vector2.RIGHT*230.
+	game.fire()
+	game.spawn(game.pos+Vector2.RIGHT*160.,"tank")
+	for i in 68:
+		game.moving=Vector2.UP if i<36 else Vector2.DOWN
+		game.tick()
+		track_motion()
+		consume()
+		now+=Sim.DT
+		if i==6: await capture_moment("kick_reduced")
+		if i==49: await capture_moment("pluck_ready_reduced")
+	rig.simple=false
+	await capture_moment("pluck")
 	shutdown()
 
 func shutdown() -> void:

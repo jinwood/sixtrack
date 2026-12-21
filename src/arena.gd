@@ -155,6 +155,21 @@ func paint_enemy(m: Sim.Actor, off: Vector2, position_on_deck:=m.old.lerp(m.pos,
 			facet([Vector2(6,0),Vector2(0,4),Vector2(-6,0),Vector2(0,-4)],tint,1.3)
 		_: dot(Vector2.ZERO,3.3,tint)
 	dot(Vector2.ZERO,1.6,PAPER)
+	if m.kind=="tank" and not game.odd_time and game.state!="soundcheck":
+		# The two halves pull apart ahead of beats two and four.
+		var beat:=game.nearest_beat()
+		var open:=game.tank_open(beat) and game.on_beat(beat)
+		var time:=game.song_seconds-game.offset_ms*.001
+		var phase:=fposmod(time,1.)
+		var spread:=1. if open else 0.
+		if not rig.simple and phase<.5: spread=smoothstep(.25,.5-Sim.BEAT_WINDOW,phase)
+		if open:
+			dot(Vector2.ZERO,6.,GOLD)
+			dot(Vector2.ZERO,3.,PAPER)
+		for side in [-1.,1.]:
+			var x: float=side*(3.+6.*spread)
+			draw_line(Vector2(x,-5),Vector2(x,5),INK,4.,true)
+			draw_line(Vector2(x,-5),Vector2(x,5),GOLD if open else tint,2.,true)
 	if m.flash>0.: dot(Vector2.ZERO,m.radius,Color(PAPER,m.flash*(2. if rig.simple else 6.)))
 	draw_set_transform(Vector2.ZERO)
 	if size_scale<1.: return
@@ -185,7 +200,7 @@ func paint_wake(at: Vector2, off: Vector2) -> void:
 		if prev.distance_squared_to(point)<.1: continue
 		var side:=point.direction_to(prev).orthogonal()*8.
 		var strength:=1.-float(i)/wake.size()
-		var tint:=Color(GOLD if game.frame<game.snap_until else BLUE,.78*strength)
+		var tint:=Color(GOLD if game.frame<game.snap_until else (MINT if game.frame<game.reverse_until else BLUE),.78*strength)
 		for signum: float in [-1.,1.]:
 			draw_line(prev+normal*signum,point+side*signum,tint,.65+strength,true)
 		prev=point
@@ -474,6 +489,30 @@ func paint_blade(l: Sim.Trail, returning: float) -> void:
 	if flash>0.:
 		image("halo",edge,25.,Color(col,flash))
 		dot(edge,2.6,Color(PAPER,flash))
+
+func pluck_cue(l: Sim.Trail) -> void:
+	# Mark the nearest playable point, even on a fan, blade or record groove.
+	if not l.cleared or l.plucked: return
+	var beat:=game.nearest_beat()
+	if game.song_seconds>game.beat_time(beat)+Sim.BEAT_WINDOW: beat=game.next_kick(beat)
+	if not game.pluck_available(l,beat): return
+	var at:=l.nearest(game.pos)
+	var distance:=at.distance_to(game.pos)
+	if distance>145.: return
+	var ready:=game.on_beat(beat)
+	var fade:=1.-smoothstep(95.,145.,distance)
+	var axis:=at.direction_to(game.pos)
+	var side:=axis.orthogonal()*5.
+	var lead:=clampf((game.beat_time(beat)-game.song_seconds-Sim.BEAT_WINDOW)*3.,0.,1.)
+	var gap:=14. if not l.orbit and at.distance_to(l.origin)<13. else 5.
+	if not rig.simple: gap+=8.*lead
+	for signum in [-1.,1.]:
+		var tip: Vector2=at+axis*gap*signum
+		var back: Vector2=tip+axis*5.*signum
+		var shape:=PackedVector2Array([back-side,tip,back+side])
+		draw_polyline(shape,Color(INK,fade),4.,true)
+		draw_polyline(shape,Color(PAPER if ready else MINT,fade),2.,true)
+	if ready: dot(at,3.,MINT)
 
 func paint_trail(l: Sim.Trail) -> void:
 	if l.orbit:
@@ -959,19 +998,19 @@ func damage_label(player: Vector2, age: float) -> void:
 	box(x-26,y-10,52,20,Color(RED,fade))
 	text("-1 HP",x,y,16,Color(INK,fade),MID,true)
 
-func downbeat_label(player: Vector2) -> void:
-	var age:=(game.frame-game.downbeat_flash)*Sim.DT
+func rhythm_label(player: Vector2) -> void:
+	var age:=(game.frame-game.rhythm_flash)*Sim.DT
 	if age>=.42: return
 	var fade:=1.-smoothstep(.24,.42,age)
-	var x:=clampf(player.x,69.,771.)
+	var half_width:=game.rhythm_text.length()*4+9
+	var x:=clampf(player.x,22.+half_width,818.-half_width)
 	var dy:=43. if rig.simple else 42.+16.*smoothstep(0.,.42,age)
 	var y:=player.y+(dy if player.y<125. else -dy)
-	var half_width:=game.downbeat_text.length()*4+9
-	var tint:=MINT if game.downbeat_text=="OFFBEAT" else GOLD
+	var tint:=game.rhythm_tint
 	box(x-half_width,y-9,half_width*2,18,Color(INK,.94*fade))
 	for side in [-1,1]:
 		box(x+side*(half_width-3)-1,y-5,2,10,Color(tint,fade))
-	text(game.downbeat_text,x,y,12,Color(tint,fade),MID)
+	text(game.rhythm_text,x,y,12,Color(tint,fade),MID)
 
 func arena() -> void:
 	var g:=game
@@ -1005,6 +1044,7 @@ func arena() -> void:
 		# Draw in arena coordinates, translating both ends by the shake offset.
 		draw_set_transform(off)
 		paint_trail(l)
+		pluck_cue(l)
 		draw_set_transform(Vector2.ZERO)
 	for orb in g.orbs: paint_orb(orb,off)
 	for drop in g.sound_drops: paint_sound(drop,off)
@@ -1038,22 +1078,23 @@ func arena() -> void:
 			var angle:=side*PI+(.24 if rig.simple else g.song_seconds*5.)
 			draw_arc(player,30.,angle,angle+1.06,14,GOLD,1.6,true)
 	if hurt_age<.85: damage_label(player,hurt_age)
-	else: downbeat_label(player)
+	else: rhythm_label(player)
 	if g.state=="burst" and g.boss:
 		collapse(g.boss.pos+off,1.-g.finale)
 	hud(hurt_age)
 	if g.state=="play" and hovered()=="":
 		var q:=g.aim+OFFSET-view_corner
-		var ready:=g.on_beat(g.nearest_beat())
+		var beat:=g.nearest_beat()
+		var ready:=g.on_beat(beat) and g.shot_accent_ready() and beat!=g.last_perfect
 		var between:=g.offbeat_tick()>=0
-		var cue:=GOLD if g.on_downbeat() else (LIME if ready else (MINT if between else PAPER))
+		var cue:=GOLD if ready and g.on_downbeat() else (LIME if ready else (MINT if between else PAPER))
 		var radius:=6. if g.focused else 8.
 		var charged:=g.charged()
 		ring(q,radius,INK,4.)
 		ring(q,radius,cue,2 if ready or between else 1)
 		if between: text("&",q.x+16,q.y-14,12,MINT,MID,true)
 		dot(q,1.8,BLUE)
-		if g.timed(): ring(q,radius+14*(1.-g.kick_phase(alpha)),Color(cue,.6),1)
+		ring(q,radius+14*(1.-g.kick_phase(alpha)),Color(cue,.6),1)
 		for v: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			var start:=q+v*(radius-2.)
 			var end:=q+v*(radius+(8. if charged else 4.))
@@ -1256,7 +1297,9 @@ func chamber_strip() -> void:
 		var x:=295+i*33
 		text("+",x-16,493,11,GREY,MID)
 		module_icon(key,Vector2(x,493),9.,Color(g.catalog.modules[key].color))
-	if next<0:
+	if next<0 and g.capacity==1 and g.reclaims>0 and g.trails[0].cleared and not g.trails[0].plucked:
+		text("CROSS ON KICK TO PLUCK",228,510,10,MINT)
+	elif next<0:
 		text("DASH TO RECLAIM",228,510,11,GOLD)
 	else:
 		text("%d LOADED  /  %d LOOPING"%[g.capacity-g.trails.size(),g.trails.size()],228,510,10,GREY)
@@ -1292,5 +1335,5 @@ func beat_strip() -> void:
 		if kick:
 			var span:=steps-i if group==groups-1 else 4
 			box(x,486,stride*span-3,2,Color(GOLD if i==0 else LIME,1. if group==active else .24))
-		elif i%2==0 and g.timed(): dot(Vector2(x+(stride-3)*.5,487),1.35,MINT)
+		elif i%2==0: dot(Vector2(x+(stride-3)*.5,487),1.35,MINT)
 		if i==g.bar_tick()/Sim.STEP: box(x,513,stride-3,3,GOLD if group==0 else LIME)

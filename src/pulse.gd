@@ -172,6 +172,9 @@ class Strike:
 	var age:=0
 	var echo: bool
 	var damage: float
+	var radius: float
+	var breaks_armour:=false
+	var pluck:=false
 	var touched: Dictionary={}
 	var crossings: Dictionary={}
 	func _init(repeat: bool, amount: float) -> void:

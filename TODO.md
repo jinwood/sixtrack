@@ -3,6 +3,9 @@
 ## Next playtest
 
 - [x] Make four beats the default, add one chamber at the start of each new Standard track and reward manual offbeats with wider repeats.
+- [x] Enable timing from the first bar, let players pluck timed trails, reward turns and dash launches, and expose tank cores on two and four.
+- [ ] **Try the first pluck in Standard.** Fire across the stage, strafe away and reverse on the &. Can a player tell when to cross the trail and when to dash through it? Check whether they notice the extra note without losing the kick, including with reduced effects. Are bonus labels readable during a full eighth-note phrase?
+- [ ] **Compare timing with rapid input.** Try Override, a six-round Quick Start crowd and a moving boss without God Mode. Check whether firing on two and four feels worthwhile against tanks, and whether dashing on each kick makes it too easy to avoid damage. Try Focus, Saber and a Vinyl build. Check whether the shorter dash recovery and stronger parries make Saber too safe.
 - [ ] Listen for a four-kick pattern with two extra offbeats. Check whether players notice the mint cue and can reclaim one pitch deliberately.
 - [ ] **Check the opening with a new player.** Watch whether they discover how to reclaim shots, collect expiring notes and use Shift without opening Controls. Note where they get stuck.
 - [x] **Measure each XP bar separately.** The [pacing check](README.md#verify-and-export) reports opening set medians for Standard and Quick Start. The minimum after the first bar is 20 XP.

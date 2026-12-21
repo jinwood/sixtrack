@@ -415,12 +415,18 @@ func check_weapon_pitch(scene: Main) -> void:
 	g.xp=g.xp_goal()-1
 	start=bank.cursor
 	g.strike(g.trails[3],true)
-	for i in g.STEP: g.advance_strike(g.trails[3])
+	for i in g.STEP: g.advance_bursts(g.trails[3])
 	scene.consume()
 	for i in 3:
 		var voice:=bank.players[(start+i)%bank.VOICES]
 		check(voice.pitch_scale==1.,"repeat, layer and Rattle keep their original pitches near full XP")
 		if i!=1: check(voice.stream==scene.music.shot301,"repeat keeps chamber four")
+	start=bank.cursor
+	g.strike(g.trails[3],true,false,true)
+	scene.consume()
+	check(bank.players[start].stream==scene.music.shot301,"pluck repeats the original note")
+	check(bank.players[(start+2)%bank.VOICES].stream==bank.cache.pluck3,"pluck adds the matching pick attack")
+	check(bank.cache.pluck3.data!=bank.cache.pluck0.data,"pick attack follows the chamber pitch")
 	g.modules.assign(["fork","rail","vinyl"])
 	g.build.clear()
 	g.trails.clear()
@@ -448,7 +454,7 @@ func check_weapon_pitch(scene: Main) -> void:
 		for echo in [false,true]:
 			start=bank.cursor
 			g.strike(blade,echo)
-			for i in 2*g.STEP: g.advance_strike(blade)
+			for i in 2*g.STEP: g.advance_bursts(blade)
 			scene.consume()
 			check(bank.cursor==(start+3)%bank.VOICES,"Rattle follows the blade twice")
 			for i in 3:
@@ -564,7 +570,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		var trail:=scene.Sim.Trail.new(g.pos,Vector2.RIGHT,3,0,["press","buckshot","rattle"])
 		var start:=bank.cursor
 		g.strike(trail,echo)
-		for i in scene.Sim.STEP*2: g.advance_strike(trail)
+		for i in scene.Sim.STEP*2: g.advance_bursts(trail)
 		scene.consume()
 		for key in scene.Sim.SOUND_MODULES:
 			var part: AudioStreamPlayer=bank.parts[key+"3"]

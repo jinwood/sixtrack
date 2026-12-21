@@ -95,7 +95,7 @@
     },
     "reset": {
       "title": "Rewind",
-      "description": "{value}% shorter dash cooldown.",
+      "description": "Normal dash cooldown -{value}%.",
       "color": "#58efff",
       "relic": false,
       "per_tier": 8

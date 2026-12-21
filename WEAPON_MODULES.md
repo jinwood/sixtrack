@@ -12,7 +12,7 @@ Open **Boss Rush / Practice**. Select **Pulse** as your starting weapon. Press *
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Pitch | A2 | E3 | G3 | — | A3 | C4 | E4 | — |
 
-The same phrase returns every four beats. Dash through a groove to remove its note and recover that round. The next time you play it, it still launches all six records.
+The same phrase returns every four beats. Steer through a groove on a later kick to pluck the note and refresh the records. Dash through the groove to remove its note and recover that round. The next time you play it, it still launches all six records.
 
 The gun cycles through loaded pitches. Use **1–6** or click a loaded chamber to choose your next pitch. Pause to see the full weapon.
 
@@ -62,7 +62,13 @@ Plain Pulse fires a straight beam up to 1,000 units or to the arena edge. It hit
 
 A shot saves its origin, aim, focus and pattern. Repeats use those values and the original beat, even after the ship moves. The normal period is four beats (two seconds at 120 BPM). The return marker crosses the trail in the final half of the cycle. Repeats consume no ammo and cause no recoil.
 
-A manual shot within ±85 ms of the kick adds one damage to its opening wave and each repeat. Aim for the **&** halfway between kicks within ±60 ms to add six units to repeat radius instead. The initial shot stays the same width. Each bonus is available once per corresponding note. A mint flash and a short chime mark an offbeat.
+A manual shot within ±85 ms of the kick adds 1.3 damage to its opening wave and each repeat. Aim for the **&** halfway between kicks within ±60 ms to add 7.8 units to the radius of the initial shot and every repeat. Each bonus is available once per corresponding note. Leave at least 22 ticks (about 183 ms) between manual shots to earn it. A mint flash and a short chime mark an offbeat.
+
+**Pluck** a timed shot by steering clear and crossing its trail on a later kick. Any branch of a fan, blade or groove can trigger it. One note plays per kick, once per trail between regular repeats. A pluck keeps the original schedule, spends no charge and never parries. It counts as a repeat for score, Overdrive, Fracture and Crossfire.
+
+A pluck multiplies direct damage by 1.3. Include repeat upgrades and one point for a saved kick before multiplying. Plain Pulse deals 2.6 on a plucked kick and 1.3 on a plucked offbeat. Rattle follow-ups, record cuts and Fracture beams also get the multiplier. Secondary explosions and arcs keep their usual damage.
+
+Rattle plays all three waves even when they overlap a scheduled burst. Vinyl refreshes the records in place and retains the delay between cuts.
 
 In [Playtests](README.md#loop-length-playtest), **2 Beats** halves the normal repeat period, Vinyl lap time and spacing between cuts. Double Time halves those intervals again. Trigger delays, Rattle’s follow-ups and the kick stay at their usual timings.
 
@@ -75,7 +81,7 @@ In [Playtests](README.md#loop-length-playtest), **2 Beats** halves the normal re
 | Vinyl | Place a spinning record at the cursor. It travels around a groove of radius 40 every four beats. Hold Shift to shrink the radius to 30. |
 | Buckshot | Three full-strength lanes at 0° and ±14°, up to 150 units. Each wave hits a target once. |
 
-Enemies retain fractional health between hits. An offbeat Press shot leaves a three-HP tank with half a hit point. On the kick, Press deals 3.5 damage. A Buckshot round can hit three separate enemies.
+Enemies retain fractional health between hits. An offbeat Press shot leaves a three-HP tank with half a hit point. Press deals 3.8 damage on a kick, or 5.1 against a tank on beats two and four in 4/4. The exposed core adds 1.3 damage per tank struck by a kick shot, its repeat or a pluck launched on those beats. A Buckshot round can hit three separate enemies.
 
 Pulse starts with 135 recoil and a 0.112 s trigger delay. Buckshot raises those to 215 and 0.15 s. Press sets them to 285 and 0.25 s. Rattle enforces at least 0.25 s between shots. Focus and Anchor reduce recoil as usual.
 
@@ -95,11 +101,11 @@ Aim using the dashed circle. The centre stays within weapon range and shifts inw
 
 A plain record has a 14-unit hit radius. Press doubles the lap time and raises that radius to 18. Buckshot limits placement to 150 units and gives each record a radius of 10, even with Press. Rail adds three units and removes the sixteenth-note delay after a hit.
 
-Each record can cut a target once per repeat cycle. The first cut gets the full damage bonus. Additional records can cut the same target for one damage at intervals of at least a quarter cycle. A repeat refreshes damage without restarting motion. Double Time doubles rotation speed. Gravity draws enemies toward the groove and Fracture fires from the moving record.
+Each record can cut a target once per repeat cycle. The first cut gets the full damage bonus. Additional records can cut the same target for 1 damage (1.3 on a pluck) at intervals of at least a quarter cycle. A repeat refreshes damage without restarting motion. Double Time doubles rotation speed. Gravity draws enemies toward the groove and Fracture fires from the moving record.
 
 ## Upgrades and relics
 
-- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. Each tier of Overdrive adds 2 units of radius and 0.25 damage. Each tier of Aperture adds 0.75 units of radius. The same bonuses apply to records and beams.
+- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim (+1.3 damage) affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. Each tier of Overdrive adds 2 units of radius and 0.25 damage. Each tier of Aperture adds 0.75 units of radius. The same bonuses apply to records and beams.
 - Latch starts another round when ready. The manual trigger earns the beat bonus. Automatic rounds gain 0.25 initial damage per tier and can spend a reclaim charge.
 - Double Time repeats a campaign pattern every two beats (one second). Fracture adds two independent piercing side beams once per repeat. Gravity uses the nearest branch.
 - Crossfire can trigger once per other round crossed by a repeating strike. Branches of one round never trigger each other. Backlash triggers once per reclaimed round.
@@ -113,11 +119,13 @@ The pilot uses six rounds, Focus and Rapid Fire against the moving 64 HP Conduct
 
 | Rules | Fastest | Median | Slowest |
 | --- | ---: | ---: | ---: |
-| Stacked, four beats (campaign weapon) | 10.23 s | 14.09 s | 26.23 s |
-| Individual chambers, four beats | 12.67 s | 16.40 s | 20.53 s |
-| Stacked, two beats | 10.23 s | 14.02 s | 24.76 s |
+| Stacked, four beats (campaign weapon) | 9.75 s | 14.45 s | 27.61 s |
+| Individual chambers, four beats | 12.67 s | 16.80 s | 25.86 s |
+| Stacked, two beats | 9.75 s | 14.43 s | 26.23 s |
 
-With the campaign weapon, Fork + Press + Rattle cleared in 10.23 seconds with two hits taken. Vinyl alone took 26.23 seconds and eleven hits. Try these in Practice to check how much a player gains by placing grooves ahead of the boss or closing to Press range.
+With the campaign weapon, Fork + Press + Rattle cleared in 9.75 seconds with two hits taken. Vinyl and Rail + Vinyl both took 27.61 seconds and twelve hits. Try these in Practice to check how much a player gains by placing grooves ahead of the boss or closing to Press range.
+
+With Focus off, Eighth Notes beat Rapid Fire on 37 of the 42 Conductor loadouts. With Focus on, Eighth Notes won 25 of 42. Rapid Fire won the remaining trials. The pilot chases the boss and dashes when empty. It can pluck a trail along the way but never steers toward one deliberately.
 
 ## Stacked reference · 19 December 2026
 
