@@ -34,13 +34,13 @@ To test the offers quickly, start a run and press **F9** during each set or boss
 
 The Maestro ends the run. Campaign upgrades remain set rewards.
 
-**Weapon Choice** appears after the relic. After half a second, click a card or press its number. Each draft allows one pick.
+**Weapon Choice** appears after the relic. It deals three different cards from the chips you haven't installed and the two weapons you aren't using. Some drafts offer only chips. After half a second, click a card or press **1–3** to take one.
 
-- **1–3** install one of three unowned chips. Chip order makes no difference.
-- **4–5** replace your weapon with one of the other two. You keep all installed chips and give up the chance to add one this draft. Hover over a weapon to preview the effects on your stack.
+- **Add to** installs a chip on your current weapon. Chip order makes no difference.
+- **Replace** switches weapons and keeps your installed chips. Hover over a weapon to preview the effects on your stack.
 - **0** or **Pass** keeps the current setup. With three chips already fitted in Full Rush, only the two replacements (**1–2**) and Pass appear.
 
-The new weapon stays equipped until another weapon choice. For example, take Saber after The Conductor and use it through Trance and Dark Breakbeat. After Blue Note, keep Saber and add a chip, spend that pick on Pulse or Lance, or pass. Aftershock offers the final chance to switch.
+The new weapon stays equipped until you switch again. If you pick Saber after The Conductor, you keep it through tracks 2 and 3. After Blue Note, Pulse and Lance can appear alongside chips. Aftershock offers the final chance to switch.
 
 | Chip | Pulse | Saber and Lance |
 | --- | --- | --- |

@@ -540,8 +540,8 @@ func music() -> void:
 		g.invulnerable=6.
 		for tick in 2*Sim.BAR:
 			g.tick()
-			check(g.arrangement==(4 if level==Sim.SYNTH else 3),"boss backing from the first kick")
-			if looped:
+			check(g.arrangement==(4 if level in [Sim.SYNTH,Sim.ORCHESTRA] else 3),"boss backing from the first kick")
+			if looped or level in Sim.PULSE_LOOPS:
 				for event in g.events:
 					var key: String=event.get("audio","")
 					check(key!="kick" and not key.begins_with("beat"),"no doubled drums over the boss loop")
@@ -591,7 +591,7 @@ func music() -> void:
 		check(not g.waiting_for_boss_music() and g.song_frame==5*Sim.BAR,"boss mix lands on beat one "+g.genre())
 		check(g.events.count({"audio":"boss_accent"})==int(not looped),"one entrance accent for later bosses")
 		check(g.events.filter(func(e): return e.get("voice")=="boss" and e.arrival).size()==1,"one boss chime "+g.genre())
-		check(g.events.has({"audio":"beat1_2_0"})==(not looped),"sequenced downbeat only on later tracks")
+		check(g.events.has({"audio":"beat1_2_0"})==(level==Sim.DUBSTEP),"sequenced downbeat only under Aftershock")
 		if not looped:
 			advance(g,Sim.BAR-1)
 			g.tick()
@@ -599,7 +599,7 @@ func music() -> void:
 			advance(g,Sim.BAR-1)
 			g.tick()
 			check(g.events.count({"audio":"boss_accent"})==1,"accent repeats two bars after entry")
-	for level in [Sim.SYNTH,Sim.DARK_BREAKBEAT,Sim.DUB_TECHNO]:
+	for level in [Sim.SYNTH,Sim.DARK_BREAKBEAT,Sim.DUB_TECHNO,Sim.ORCHESTRA]:
 		g.soundcheck(level)
 		g.tick()
 		check(g.events.is_empty(),"Soundcheck leaves the downbeat to the pulse loop "+g.genre())
@@ -1336,7 +1336,7 @@ func weapon_rewards() -> void:
 	for mode in ["standard","classic","rush"]:
 		var g:=Sim.new()
 		if mode=="rush": g.start_rush(0,["vinyl","rail","fork"],6,126,"lance")
-		else: g.start(mode,126)
+		else: g.start(mode,19) # Rolls Saber, then Lance, then Pulse.
 		g.sound_modules[0]={"Chorus":2}
 		for level in range(1,7):
 			if not g.rush:
@@ -1355,7 +1355,7 @@ func weapon_rewards() -> void:
 			var chips:=g.modules.duplicate()
 			var cards:=g.build.duplicate()
 			var pick:=g.offers.find(replacement)
-			check(pick>=0 and original not in g.offers and g.offers.size()==(2 if g.rush else 5),"only alternate weapons, even when sockets are full")
+			check(pick>=0 and original not in g.offers and g.offers.size()==(2 if g.rush else 3),"only alternate weapons, even when sockets are full")
 			g.choose(pick)
 			check(g.state=="module" and g.weapon==original,"weapon replacement respects input delay")
 			advance(g,Sim.PICK_DELAY)
@@ -1371,6 +1371,31 @@ func weapon_rewards() -> void:
 		g.start_rush(2,[],3,1,"saber")
 		g.start(mode if mode!="rush" else "standard",126)
 		check(g.weapon=="pulse","campaign starts fresh after melee practice")
+
+func weapon_pool() -> void:
+	var g:=Sim.new()
+	for weapon in Sim.Pulse.WEAPONS:
+		var positions: Dictionary={}
+		var counts: Dictionary={}
+		for seed_id in 128:
+			g.start_rush(0,["fork","vinyl"],6,seed_id,weapon)
+			var before:=g.rng.state
+			g.draft_modules()
+			var cards:=g.offers.duplicate()
+			g.draft_modules()
+			check(g.offers==cards and g.rng.state==before,"repeatable deal independent of enemy and relic rolls")
+			check(cards.size()==3 and weapon not in cards,"three choices excluding the equipped weapon")
+			var swaps:=0
+			for key in cards:
+				check(cards.count(key)==1 and key not in g.modules,"no duplicates or installed chips")
+				if key in Sim.Pulse.WEAPONS: swaps+=1
+				else: check(key in g.catalog.modules,"only chips or weapons")
+				positions.get_or_add(key,{})[cards.find(key)]=true
+			counts[swaps]=true
+		check(counts.size()==3,"zero, one or two swaps can appear")
+		for key in g.catalog.modules.keys()+Sim.Pulse.WEAPONS:
+			if key!=weapon and key not in g.modules:
+				check(positions.get(key,{}).size()==3,key+" can appear in every card position")
 
 func opening_drafts() -> void:
 	var g:=Sim.new()
@@ -1449,15 +1474,16 @@ func mechanics() -> void:
 	var picked:=g.offers[1]
 	var points:=g.score
 	g.choose(1)
-	check(g.state=="module" and picked in g.build and not g.relic and g.offers.size()==5,"relic granted before separate module pick")
-	var chosen:=g.offers[1]
-	g.choose(1)
+	check(g.state=="module" and picked in g.build and not g.relic and g.offers.size()==3,"relic granted before separate module pick")
+	var chip:=g.offers.find_custom(func(key): return key in g.catalog.modules)
+	var chosen:=g.offers[chip]
+	g.choose(chip)
 	g.pass_module()
 	check(g.state=="module" and g.modules.is_empty(),"module input guard")
 	advance(g,Sim.PICK_DELAY)
-	g.choose(5)
+	g.choose(3)
 	check(g.state=="module" and g.modules.is_empty(),"unlisted module key ignored")
-	g.choose(1)
+	g.choose(chip)
 	check(g.level==2 and g.wave==0 and g.capacity==2 and g.score==points,"Trance adds the second chamber and keeps score")
 	check(g.state=="play" and g.boss==null and picked in g.build,"relic active in level two")
 	g.fire()
@@ -1611,16 +1637,16 @@ func full_run(mode: String) -> void:
 			advance(g,Sim.PICK_DELAY)
 			g.choose(0)
 			if level in [1,3,5]:
-				check(g.state=="module" and g.choice_count()==5 and g.capacity==rounds,"weapon deal before next chamber")
+				check(g.state=="module" and g.choice_count()==3 and g.capacity==rounds,"weapon deal before next chamber")
 				sequence.append("module")
 				var clock:=g.song_frame
 				advance(g,Sim.BAR)
 				check(g.song_frame==clock+Sim.BAR and g.state=="module","synth continues during module choice")
-				check(g.offers.slice(3)==["saber","lance"],"both weapons offered with the chips")
-				for key in g.offers.slice(0,3):
-					check(g.offers.count(key)==1 and key in g.catalog.modules and key not in g.catalog.mods and key not in installed,"unique unowned modules only")
-				installed.append(g.offers[0])
-				g.choose(0)
+				check(g.next_name()=="TRACK %02d"%(level+1),"weapon choice previews the next track number")
+				var chip:=g.offers.find_custom(func(key): return key in g.catalog.modules)
+				check(chip>=0 and g.offers[chip] not in installed,"at least one new chip")
+				installed.append(g.offers[chip])
+				g.choose(chip)
 			check(g.state=="play" and g.level==level+1,"next level after rewards")
 	var expected:=["upgrade","upgrade","boss"] if g.classic else ["next","upgrade","next","upgrade","boss"]
 	for level in range(2,7):
@@ -1664,9 +1690,12 @@ func bot_runs(mode:="standard",measure:=false,pick:="pulse") -> void:
 							choice=g.offers.find(key)
 							break
 				g.choose(choice)
-			elif g.state=="module":
-				if pick!="pulse" and g.level==Sim.SYNTH: g.choose(g.offers.find(pick))
-				else: g.choose(seed_id%3)
+			elif g.state=="module" and g.pick_delay==0:
+				if measure: g.choose(seed_id%3)
+				elif pick!="pulse" and g.level==Sim.SYNTH: g.choose(g.offers.find(pick))
+				else:
+					var chips:=g.offers.filter(func(key): return key in g.catalog.modules)
+					g.choose(g.offers.find(chips[seed_id%chips.size()]))
 			# Include the boss and all transitions, picking cards as soon as allowed.
 			if measure and (g.level!=current_level or g.state=="win"):
 				times[current_level-1].append(float(tick-entered)/Sim.HZ)
@@ -1827,7 +1856,8 @@ func rush_modes() -> void:
 			if offer:
 				for key in g.offers: check(key not in g.modules,"no duplicate starting modules")
 				advance(g,Sim.PICK_DELAY)
-				g.choose(0)
+				var chip:=g.offers.find_custom(func(key): return key in g.catalog.modules)
+				g.choose(maxi(0,chip))
 		check(g.state=="win" and g.modules.size()==Sim.Pulse.LIMIT and g.build.size()==10,"custom Full Rush finishes within the socket limit")
 	g.start_rush(0,[],1,83)
 	check(g.rush and not g.practice and g.modules.is_empty() and g.test_run,"full rush defaults")
@@ -1910,6 +1940,7 @@ func conductor_guard() -> void:
 	check(is_equal_approx(core.hp,hp-6.275) and g.core_guarded(),"only the part of Press past six damage is reduced")
 	g.strike(fan,true)
 	check(is_equal_approx(core.hp,hp-6.85),"repeats share the core guard across rounds")
+	check(g.events.count({"audio":"boss_guard"})==1,"one chord when the guard goes up, even across repeated hits")
 	var bug:=g.spawn(origin+Vector2.RIGHT*60,"bug")
 	g.strike(Sim.Trail.new(origin,Vector2.RIGHT,2,0,g.modules),false)
 	check(bug.hp==0,"guard does not protect reinforcements")
@@ -1930,6 +1961,32 @@ func conductor_guard() -> void:
 	g.start_rush(Sim.TRANCE,[],6,12)
 	for i in 8: g.strike(Sim.Trail.new(g.pos,g.boss.pos-g.pos,0,0),false)
 	check(g.boss.hp==g.boss_health()-8 and not g.core_guarded(),"other bosses retain their damage rules")
+
+func boss_phrases() -> void:
+	# The attacks add no sounds of their own. The backing carries the first
+	# five bosses, and The Maestro has only the rising warning.
+	var g:=Sim.new()
+	for level in range(1,7):
+		g.start_rush(level,[],6,7)
+		g.spawn_in=30.
+		g.invulnerable=30.
+		if level in [Sim.DUBSTEP,Sim.ORCHESTRA]: g.boss.hp=1
+		var warnings:=0
+		# Listen through Prism's first reunion and three full Conductor sweeps.
+		for tick in 7*Sim.BAR+Sim.STEP:
+			g.tick()
+			if level==Sim.SYNTH:
+				var warm:=g.frame%(2*Sim.BAR)>=2*Sim.BAR-Sim.WARNING_TICKS
+				check((g.warning>=0)==warm,"red band matches the two beats of Warm")
+			elif level==Sim.DARK_BREAKBEAT:
+				var glow:=g.frame%Sim.BAR>=Sim.BAR-Sim.WARNING_TICKS
+				check((g.encounter.lane_hit>g.frame)==glow,"lane warning matches the two beats of Glow")
+			for event in g.events:
+				var key: String=event.get("audio","")
+				warnings+=int(key=="warn")
+				check(not key.begins_with("boss_") or key=="boss_accent","no extra attack sound from "+g.headliner()+" "+key)
+			g.events.clear()
+		check((warnings>0)==(level==Sim.ORCHESTRA),"only The Maestro uses the rising warning")
 
 func prism_cycle() -> void:
 	var g:=Sim.new()
@@ -2028,7 +2085,11 @@ func signatures() -> void:
 	e=g.encounter
 	var pull:=e.pulling
 	var distance:=g.pos.distance_to(e.wave_center)
-	advance(g,Sim.QUARTER)
+	advance(g,42)
+	check(e.wave_radius<e.RING_GAP,"no second ring before Murk's echo")
+	advance(g,1)
+	check(e.wave_radius>=e.RING_GAP,"second ring on tick 43 of the wave")
+	advance(g,Sim.QUARTER-43)
 	var change:=g.pos.distance_to(e.wave_center)-distance
 	check(e.double_wave and e.wave_radius>0. and (change<0 if pull else change>0),"paired rings follow the warning")
 	advance(g,5*Sim.QUARTER)
@@ -2862,6 +2923,7 @@ func _initialize() -> void:
 	rush_modes()
 	boss_variations()
 	conductor_guard()
+	boss_phrases()
 	prism_cycle()
 	signatures()
 	maestro_layers()
@@ -2889,6 +2951,7 @@ func _initialize() -> void:
 	pulse_hits()
 	melee()
 	weapon_rewards()
+	weapon_pool()
 	opening_drafts()
 	mechanics()
 	var expected:=schedule(60)
@@ -2897,10 +2960,13 @@ func _initialize() -> void:
 	print("Frame-pacing comparison 24–1000 Hz: ",expected)
 	full_run("standard")
 	full_run("classic")
-	bot_runs()
-	bot_runs("standard",false,"saber")
-	bot_runs("standard",false,"lance")
-	if "--pace" in OS.get_cmdline_user_args():
+	# The playtest build checks both campaign routes without the long bot trials.
+	var args:=OS.get_cmdline_user_args()
+	if "--quick" not in args or "--pace" in args:
+		bot_runs()
+		bot_runs("standard",false,"saber")
+		bot_runs("standard",false,"lance")
+	if "--pace" in args:
 		bot_runs("standard",true)
 		bot_runs("classic",true)
 	print("FAILURES: ",failures)

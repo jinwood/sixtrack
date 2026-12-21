@@ -152,16 +152,27 @@ func check_cards(scene: Main) -> void:
 	g.draft_modules()
 	g.pick_delay=0
 	var keys: Array=g.catalog.modules.keys()
-	for i in [0,3]:
-		g.offers.assign(keys.slice(i,i+3)+["saber","lance"])
+	for cards_in_row in [keys.slice(0,3),keys.slice(3,6),["saber","fork","lance"],["rail","saber","vinyl"]]:
+		g.offers.assign(cards_in_row)
 		scene.queue_redraw()
 		await RenderingServer.frame_post_draw
 		check(g.build==original and g.modules.is_empty(),"module preview preserves both loadouts")
+		for i in 3:
+			scene.pointer=Vector2(186+234*i,250)
+			check(scene.hovered()=="pick%d"%i,"chips and swaps share one numbered row")
 		scene.pointer=Vector2(420,468)
 		check(scene.hovered()=="pass_module","module pass available")
 	check(not scene.buttons.any(func(b): return b.key.begins_with("chamber_")),"module deals modify the whole weapon")
+	g.modules.assign(["fork","rail","vinyl"])
+	g.draft_modules()
+	g.pick_delay=0
+	scene.queue_redraw()
+	await RenderingServer.frame_post_draw
+	for i in 2:
+		scene.pointer=Vector2(303+234*i,250)
+		check(scene.hovered()=="pick%d"%i,"a full rack centres the two swaps")
 	scene.key_press(KEY_0)
-	check(g.state=="play" and g.level==scene.Sim.DUB_TECHNO and g.modules.is_empty() and g.build==original,"pass keeps relics and leaves slot empty")
+	check(g.state=="play" and g.level==scene.Sim.DUB_TECHNO and g.modules==["fork","rail","vinyl"] and g.build==original,"pass keeps chips and relics")
 
 # Exercise the floating-point canvas even when the test display is SDR.
 # Hold the same frame while changing only the available highlight range.
@@ -225,6 +236,7 @@ func check_weapon_picker(scene: Main) -> void:
 	check(g.weapon=="pulse" and g.capacity==1,"Standard starts with Pulse")
 	for key in [KEY_E,KEY_TAB]: scene.key_press(key)
 	check(g.weapon=="pulse" and g.trails.is_empty(),"no alternate attack or hot swap")
+	g.rng.seed=19 # Both requested replacements roll in sequence.
 	for key in ["saber","lance"]:
 		g.level=1 if key=="saber" else 3
 		g.wave=g.set_count()
@@ -463,7 +475,8 @@ func verify() -> void:
 	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
 	scene.key_press(KEY_1)
 	check(scene.game.state=="module" and scene.game.build.size()==2,"keep relic before choosing module")
-	click.position=scene.to_global(Vector2(654,225))
+	var chip:=scene.game.offers.find_custom(func(key): return key in scene.game.catalog.modules)
+	click.position=scene.to_global(Vector2(186+234*chip,225))
 	await process_frame
 	await RenderingServer.frame_post_draw
 	scene._input(click)
@@ -472,9 +485,9 @@ func verify() -> void:
 	for i in scene.Sim.PICK_DELAY: scene._physics_process(scene.Sim.DT)
 	await process_frame
 	await RenderingServer.frame_post_draw
-	scene.key_press(KEY_6)
+	for key in [KEY_4,KEY_5,KEY_6]: scene.key_press(key)
 	check(scene.game.state=="module","unlisted module keys ignored")
-	var selected:=scene.game.offers[2]
+	var selected:=scene.game.offers[chip]
 	scene._input(click)
 	check(scene.game.level==2 and scene.game.state=="play" and scene.game.modules==[selected],"card installs module")
 	scene.key_press(KEY_3)

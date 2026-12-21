@@ -150,44 +150,47 @@ func module_selection() -> void:
 	var weapon:=g.weapon.to_upper()
 	heading("TRACK %02d COMPLETE    /    EQUIPPED   %s"%[g.level,weapon],"WEAPON CHOICE",23)
 	var preview:=g.weapon
-	var swap_y:=239 if full else 337
-	var first_swap:=g.offers.size()-(Sim.Pulse.WEAPONS.size()-1)
-	for i in g.offers.size():
+	var has_swap:=false
+	var count:=g.choice_count()
+	for i in count:
 		var key:=g.offers[i]
 		var swap:=key in Sim.Pulse.WEAPONS
-		var r:=Rect2(75+(i-first_swap)*354,swap_y,336,87) if swap else Rect2(75+234*i,165,222,131)
+		var r:=Rect2(426-117*count+234*i,165,222,205)
 		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
 		var active:=ready and r.has_point(pointer)
-		var x:=r.position.x
+		var x:=r.get_center().x
 		var y:=r.position.y
 		var col:=weapon_color(key) if swap else Color(g.catalog.modules[key].color)
 		sleeve(r,col,active)
-		text("[%d]"%(i+1),r.end.x-12,y+16,11,col,RIGHT)
+		text(("REPLACE " if swap else "ADD TO ")+weapon,r.position.x+14,y+19,10,col)
+		text("[%d]"%(i+1),r.end.x-14,y+19,11,col,RIGHT)
+		var center:=Vector2(x,y+70)
 		if swap:
+			has_swap=true
 			if active: preview=key
-			weapon_icon(key,Vector2(x+43,y+44),col)
-			text(key.to_upper(),x+85,y+19,22,col,LEFT,true)
-			text(weapon_summary(key),x+85,y+43,10,PAPER)
+			weapon_icon(key,center,col)
+			text(key.to_upper(),x,y+125,25,col,MID,true)
+			text(weapon_summary(key),x,y+153,11,PAPER,MID)
 			var pattern:=Sim.Pulse.new(g.modules,false,key)
 			var stats:="%s DMG   /   %d REACH"%[str(pattern.damage).trim_suffix(".0"),pattern.reach] if pattern.groove==0 else "ORBITING DISCS"
-			text(stats,x+85,y+65,10,GREY)
+			text(stats,x,y+178,10,GREY,MID)
 		else:
 			var entry: Dictionary=g.catalog.modules[key]
-			text("ADD TO "+weapon,x+14,y+16,10,col)
-			var center:=Vector2(x+111,y+53)
 			image("halo",center,52.,Color(col,.46))
-			module_icon(key,center,17.,col)
-			text(entry.title.to_upper(),x+111,y+89,22,col,MID,true)
-			text(item_description(entry,g.weapon),x+111,y+113,11,PAPER,MID)
+			module_icon(key,center,22.,col)
+			text(entry.title.to_upper(),x,y+125,25,col,MID,true)
+			text(item_description(entry,g.weapon),x,y+153,11,PAPER,MID)
+			text("CHIP SLOT %d / %d"%[g.modules.size()+1,Sim.Pulse.LIMIT],x,y+178,10,GREY,MID)
 		if not ready:
 			draw_rect(r,Color(INK,.24))
-			box(x+12,r.end.y-2,(r.size.x-24)*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
+			box(r.position.x+12,r.end.y-2,(r.size.x-24)*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
 	module_slots(121,preview)
-	if full: text("ALL THREE CHIP SLOTS ARE FULL",420,170,12,GREY,MID)
-	var label:="REPLACE "+weapon if full else "OR REPLACE "+weapon
-	text(label+"    /    KEEP INSTALLED CHIPS",420,swap_y-20,11,MINT,MID)
+	var hint:="CHIPS APPLY TO ALL CHAMBERS"
+	if has_swap: hint="SWAPPING KEEPS YOUR CHIPS"
+	if full: hint="ALL CHIP SLOTS FULL    /    SWAPPING KEEPS YOUR CHIPS"
+	text(hint,420,398,11,MINT,MID)
 	var through:=mini(g.level+2,Sim.ORCHESTRA)
 	var lock:="THROUGH TRACK %02d"%through if through<Sim.ORCHESTRA else "THROUGH THE FINALE"
-	text("YOUR WEAPON STAYS EQUIPPED "+lock,420,swap_y+106,10,GREY,MID)
+	text("YOUR WEAPON STAYS EQUIPPED "+lock,420,424,10,GREY,MID)
 	if ready: button("pass_module",Rect2(344,456,152,28),"[0]   PASS")
 	text("NEXT  /  "+g.next_name(),420,503,11,Sim.ACCENTS[g.level],MID)

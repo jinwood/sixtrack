@@ -22,7 +22,7 @@ The white rectangle on the map shows your view. Dots mark the ship, enemies and 
 
 Combat highlights can reach up to 3.5 times reference white, limited by the display’s available brightness. Menus, the HUD and reduced effects stay at or below reference white. The gameplay clip and PNG captures use SDR.
 
-See the [work list](TODO.md) for playtest priorities, planned content and release checks.
+See the [design guide](DESIGN.md) for the reasoning behind the game, the [work list](TODO.md) for playtest priorities and [Verify and export](#verify-and-export) for local builds.
 
 ## Loop length playtest
 
@@ -42,7 +42,9 @@ The beat strip shows the current meter and groups. An arrow under the meter prev
 
 ## Soundcheck
 
-Choose **Soundcheck** from the main menu to audition the six tracks. Click a track or use 1–6 or the arrow keys. The five bars on the right let you isolate the kick or hear **Drums**, **+ Bass**, the track’s next layer and **Full Mix**. The fourth bar is labeled **+ Pad** on Synth, **+ Acid** on Trance, **+ Impacts** on Dark Breakbeat, **+ Chords** on Dub Techno, **+ Organ** on Dubstep and **+ Strings** on Orchestra. Escape returns to the menu.
+Choose **Soundcheck** from the main menu to audition the six tracks. Click a track or use 1–6 or the arrow keys. The five bars on the right let you isolate the kick or hear **Drums**, **+ Bass**, the track’s next layer and **Full Mix**. The fourth bar is labeled **+ Pad** on Synth, **+ Acid** on Trance, **+ Impacts** on Dark Breakbeat, **+ Chords** on Dub Techno, **+ Organ** on Dubstep and **+ Choir** on Orchestra. Escape returns to the menu.
+
+On **Track 6**, press **Tab** or click the arrangement name to cycle through the arrangements. **Riot**, hard trance under a choir singing the chamber pitches as a round, is the one the campaign, Boss Rush and practice play. The others are **Orchestra** (the original bowed octaves and strings), **Overdrive** (hard trance with reverse bass and sliding acid), **Pressure** (half-time dub with a gated bass growl), **Rivet** (industrial metal with muted power chords) and **Furnace** (hard techno with an overdriven kick and a gated riff). The phrase and mix level carry over. Try the fourth bar to compare **+ Choir**, **+ Strings**, **+ Acid**, **+ Growl**, **+ Guitars** and **+ Riff**. Selecting Track 6 again resets to Riot. The other five are exclusive to Soundcheck.
 
 | Track | Style | Boss | Musical cue |
 | --- | --- | --- | --- |
@@ -76,7 +78,7 @@ Open **Playtests → Weapon Lab** or run [weapon_lab.tscn](weapon_lab.tscn) in G
 
 Eighth Notes fires every 0.25 seconds. Rapid Fire pulls the trigger whenever the weapon is ready. Both use normal beat bonuses, hit detection, fractional damage and repeats. No upgrades or relics apply. The timer stops at the final kill. A trial still running at 90 seconds shows DNF and has blank time fields in the CSV.
 
-To refresh the full comparison from the Linux build, run `./build/Sixtrack.x86_64 --headless -- --weapon-csv="$PWD/build/Sixtrack-weapons.csv"`. Use the [Godot verification command](#verify-and-export) to measure source changes before rebuilding.
+Run [`make balance`](#verify-and-export) to refresh `build/Sixtrack-weapons.csv` from source. To compare a previously exported build, use `./build/Sixtrack.x86_64 --headless -- --weapon-csv="$(mktemp -d)/weapons.csv"`. The game prints the temporary path.
 
 ## Boss Rush
 
@@ -87,6 +89,16 @@ Click a boss or press **1–6** for a single fight. **Rounds** cycles from one t
 Click **Full Rush** or press **Enter** to start with your chosen weapon, modules and three rounds. After each of the first five wins you choose an upgrade and a relic. Bosses 1, 3 and 5 also offer a weapon choice. A full rack still lets you replace your weapon or pass. Each new boss restores full health and adds one round up to six. Press **R** to retry the current fight with your starting build and score for that fight. Pause to return to Boss Select.
 
 Each attempt gives the boss a new path and changes the gaps between incoming shots. Attacks still land on their musical cues. Watch the warnings to see where to dodge.
+
+**Listen to the bass in the first two fights.** In Practice, press **1** for The Conductor. Three seconds in, the bass thickens as the red band appears. You have two beats to move clear. The bass returns to normal when the sweep hits.
+
+Press **2** in Practice for Prism. At four seconds, the reverse bass sharpens and trades offbeats between the left and right channels as the reflections appear. Listen for the softer solo groove to return as they rejoin at fourteen seconds.
+
+Press **3** in Practice for Blue Note. One second in, the red lanes appear and six warm pulses move from the sides towards the centre. Get clear before the lights meet at two seconds. The warning repeats every bar.
+
+Press **4** in Practice for Shredder. The pad starts rising at one second as the amber path follows you. At 1.5 seconds the path turns red and the rough pulses double in speed. Step aside then. The pitch drops with the dash at two seconds, and the trail fires sideways at 2.75 seconds.
+
+Press **5** in Practice for Aftershock. At four seconds, listen to the bass as the arrows appear. The pulses slow down for a push and speed up for a pull. The ring launches at five seconds. Dash through it as it reaches you. The next attack reverses direction.
 
 | Boss | Rush HP | What to watch for |
 | --- | ---: | --- |
@@ -119,7 +131,7 @@ Each full XP bar triggers a one-second **Set Complete** splash showing the set n
 | Override | Repair 1 HP and choose an upgrade | Feedback |
 | Feedback | Repair 1 HP | Redline |
 | Redline | Repair 1 HP and choose an upgrade | The Conductor |
-| The Conductor | Choose a relic, then install a chip, replace Pulse or pass | Next track |
+| The Conductor | Choose a relic, then pick a weapon card or pass | Next track |
 
 Each new chamber lets you sustain one more loop. Latch can appear on the first pick, with the same odds as any other basic upgrade. Cards accept input half a second after they appear.
 
@@ -129,7 +141,7 @@ Tracks 2–6 each offer **one upgrade halfway through their sets**. You get to u
 
 ### Melee
 
-After The Conductor, pick **4** for Saber or **5** for Lance to replace Pulse. This spends your chip pick. Your choice lasts until you take another replacement at a later weapon draft. The last opportunity is after Aftershock.
+Look for **Saber** or **Lance** among the three cards after The Conductor, Blue Note or Aftershock. Taking a weapon spends your pick for that draft. You keep it until you choose another weapon.
 
 Aim and **left-click** to attack, or press **F** to aim at the nearest enemy. Each attack spends one round and leaves a repeating cut where you struck. Dash across the pink fan or gold thrust to get the round back. Neither weapon pushes the ship back.
 
@@ -162,12 +174,11 @@ Each pickup plays a preview on the selected pitch. Fire that chamber or listen f
 | --- | --- | --- |
 | Basic upgrade | Seven set rewards in the campaign, or after bosses 1–5 in Full Rush | Record sleeve and upgrade icons |
 | Relic | After each of the first five bosses | Gold-marked record and a gold ring in Pause |
-| Weapon choice | After the relic from The Conductor, Blue Note and Aftershock | **Weapon Choice** shows your chips and both alternative weapons |
+| Weapon choice | After the relic from The Conductor, Blue Note and Aftershock | **Weapon Choice** draws three cards from uninstalled chips and the other two weapons |
 
 Take one reward per draft. Click a card or use its number. Hover over a replacement to preview what your installed chips will do.
 
-- **1–3** install one of three unowned chips on your current weapon.
-- **4–5** replace your weapon and keep the chips you already have. Returning to Pulse also costs a pick.
+- **1–3** select the matching card. **Add to** installs a chip. **Replace** switches weapons and keeps your chips. A draft can contain three chips, two chips and a weapon, or a chip and two weapons.
 - **0** passes and keeps your build. In Full Rush with three chips already fitted, **1–2** select the replacements and **0** still passes.
 
 Stack up to three chips in any order. Every chamber inherits the whole stack, including rounds you unlock later.
@@ -258,13 +269,19 @@ Each track opens with kick, snare and hi-hat. The music responds to the average 
 
 Tempo stays at 120 BPM. Beat scoring begins on the first kick in both Standard and Quick Start.
 
-When a boss appears mid-bar, the current groove finishes the bar at intro volume. The boss music and entrance chime join on beat one without restarting the song. An entrance already on beat one starts immediately, including Boss Rush and retries. Attack and warning sounds still follow the fight.
+When a boss appears mid-bar, the current groove continues at intro volume. If The Conductor marks a red band, Blue Note marks lanes or Shredder starts tracking during that bar, the musical warning comes in at the same quiet level. The full boss mix and entrance chime arrive on beat one without restarting the song. An entrance already on beat one starts immediately, including Boss Rush and retries.
 
-The Conductor keeps the full Synth groove and adds a rolling bass line between kicks. The drums and bass play in a single eight-bar loop at 120 BPM, so they stay together even when the frame rate varies. Prism adds a pulsing chord to the Trance groove. The chord moves between the left and right channels as the reflections split off and settles back as they rejoin the core.
+The Conductor’s guard closes with a muted chord. The Maestro’s attacks have no sounds of their own beyond the rising warning, so Riot stays in front. Watch the markings for the split, lanes, charge and push or pull.
 
-Dark Breakbeat alternates two drum patterns over a low, detuned bass. In Blue Note’s fight, the bass and percussion hit together on beat one, the last triplet of beat two and beat four. Each hit marks a fan of shots. Below half health, extra snare hits answer the fans as the lanes alternate between columns and rows.
+The Conductor keeps the full Synth groove and adds a rolling bass line between kicks. **Warm** adds drive and opens a filter on those same notes for the last two beats of every second bar. The drums and bass play in a single eight-bar loop at 120 BPM, so they stay together even when the frame rate varies.
 
-Dub Techno puts a short bass note after each kick. Chords echo between the left and right channels. Shredder fires with the chord stabs on beats one, two-and, three and four. Below half health, a rising wash leads into each charge.
+Prism adds a pulsing chord to the Trance groove. **Bite** brings out the upper harmonics of its reverse bass with a short filter sweep on each offbeat. The effect fades in over the first second of the split and out over the last. The kick and hats keep playing at the same level.
+
+Dark Breakbeat alternates two drum patterns over a low, detuned bass. In Blue Note’s fight, the bass and percussion hit together on beat one, the last triplet of beat two and beat four. Each hit marks a fan of shots. **Glow** turns the pad into six pulses on beats three and four. They converge as the lane lights close in, leaving the next downbeat clear for the strike. Below half health, extra snare hits answer the fans as the lanes alternate between columns and rows.
+
+Dub Techno puts a short bass note after each kick. Chords echo between the left and right channels. Shredder fires with the chord stabs on beats one, two-and, three and four. **Serrate** raises the pad an octave while tracking. Its distortion pulses in eighth notes, then sixteenths when the path locks. The pad drops with the dash and a chord answers the sideways shots. Below half health, a rising wash leads into each charge and the pattern repeats every bar.
+
+In Aftershock’s fight, **Murk** turns the Dubstep bass into a dark wobble two beats before the ring launches on the half-time snare. A push slows from sixteenths to eighths. A pull speeds up from eighths to sixteenths. If Aftershock is below half health when the arrows appear, a short echo marks the second ring about 0.36 seconds after the first.
 
 Aftershock and The Maestro use a low, slightly detuned note that bends down a semitone into the bass and gets 2 dB louder below half health.
 
@@ -281,7 +298,7 @@ The final hit brakes the music for one beat. Six ascending notes ring out as the
 | F | Aim your primary attack at the nearest enemy |
 | 1–6 or click a chamber | Select the next shot and sound module target. When empty, select a loop for sound. |
 | 1–3 on an upgrade or relic screen | Pick an upgrade or relic |
-| 1–5 on Weapon Choice | Install a chip or replace your weapon using the number on the card |
+| 1–3 on Weapon Choice | Install a chip or replace your weapon using the number on the card |
 | 0 on Weapon Choice | Pass and keep the current build |
 | P / Escape | Pause, resume or leave a menu |
 | M / G | Mute / fullscreen |
@@ -381,12 +398,13 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Beat scoring stays on the simulation clock.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Shredder also keeps shredder_serrate.ogg in sync and turns it up only from the start of tracking until the trail expires. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
 - src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
 - phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections.
 - F6 reduces spark density and peak brightness. It disables bloom, shake, grid ripples, dash ribbons and loose fragments while preserving warning bands, enemy shots and reload markers.
+- src/boss_music.gd tunes boss volleys and warnings to the eight-bar progression. It also synthesizes the chord for The Conductor’s guard in A minor, C major and G major at startup, so changing chords leaves the note spacing intact.
 - src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
 - src/preview.gd draws record sleeves for upgrades and relics, plus the shared weapon slots, chips and replacement cards. src/turntable.gd steers the title screen’s six traces with the pointer.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
@@ -395,11 +413,17 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 **Before launch**, revise the placeholder soundtrack across all six tracks.
 
-All six tracks follow the opening eight-bar harmony. Synth plays its kick, snare and hi-hat from one eight-bar loop. The hi-hat lands halfway between kicks even as other parts enter. The separate bass uses the isolated notes with a 5 dB lift. The Conductor uses the same drum grid under the rolling bass. Odd Time keeps the live sequencer for its variable-length bars. At **+ Pad**, a warm synth chord swells between kicks and changes every two bars with the bass. Your shots carry the melody. The pad in `audio/score/synth_texture.ogg` continues through **Full Mix** and follows the shortened bars in Odd Time. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Dark Breakbeat and Dub Techno keep unpitched Synth hits with the drums and bring the pitched samples in with the bass. Their boss arrangements follow the volley times in src/simulation.gd. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
+All six tracks follow the opening eight-bar harmony. Synth plays its kick, snare and hi-hat from one eight-bar loop. The hi-hat lands halfway between kicks even as other parts enter. The separate bass uses the isolated notes with a 5 dB lift. The Conductor uses the same drum grid under the rolling bass. Odd Time keeps the live sequencer for its variable-length bars. At **+ Pad**, a warm synth chord swells between kicks and changes every two bars with the bass. Your shots carry the melody. The pad in `audio/score/synth_texture.ogg` continues through **Full Mix** and follows the shortened bars in Odd Time. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Dark Breakbeat and Dub Techno keep unpitched Synth hits with the drums and bring the pitched samples in with the bass. Their boss arrangements follow the volley times in src/simulation.gd. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. Track 6 plays Riot, with its kick and drums in the loops. The Maestro plays the full mix from the entrance.
 
 Run `python3 tools/score.py --synth` to regenerate the Synth drums, bass, full mix layer and The Conductor. Run `python3 tools/score.py --grooves` to regenerate Tracks 3 and 4 and their bosses with NumPy and FFmpeg (libvorbis and libmp3lame). In `build/Dark-Breakbeat.mp3` and `build/Dub-Techno.mp3`, the boss takes over at 0:16 and the low-health part enters at 0:24.
 
-Run `python3 tools/score.py` to regenerate all music, including the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the previews for Tracks 3 and 4, build/Prism.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
+Run `python3 tools/finale.py` to regenerate Overdrive, Pressure and Rivet and their 16-second full mixes in `build/overdrive.mp3`, `build/pressure.mp3` and `build/rivet.mp3`. Use `python3 tools/finale.py --overdrive` for just the hard trance arrangement. Both commands also render a 48-second listening version in `build/overdrive-song.mp3`.
+
+Run `python3 tools/furnace.py` to regenerate Furnace's Soundcheck stems and its 16-second loop in `build/Furnace-loop.mp3`. It also renders the full song, with a breakdown and drop, at the game's tempo in `build/Furnace-120.mp3` and faster in `build/Furnace-140.mp3`.
+
+Run `python3 tools/riot.py` to regenerate Riot, the music for Track 6 and The Maestro. It needs a C++ compiler to build `tools/riot_dsp.cpp` in a temporary directory. Add `--song` for the two-minute version, with a breakdown and drop, in `build/Riot.mp3`.
+
+Run `python3 tools/score.py` to regenerate the campaign music, including the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the previews for Tracks 3 and 4, build/Prism.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
 ## Art sources
 
@@ -407,31 +431,29 @@ The ship, thrusters, weapons, shells and reward records are drawn in code. The p
 
 ## Verify and export
 
-Run from this directory with the Godot 4.8 executable on PATH. The Steam installation on Linux also works, using the full path to godot.x11.opt.tools.64.
+Run **`make playtest`** from the repository root to refresh [the Linux build](build/Sixtrack.x86_64). Restart the game to pick up the new binary. Use `make help` for a short command list.
 
-```sh
-work="$(mktemp -d)"
-export XDG_DATA_HOME="$work/data"
-godot --headless --import
-godot --headless --script tests/run.gd -- --pace
-godot --headless --script tests/score.gd
-godot --headless --script tests/phosphor.gd
-godot --headless --script tests/open_stage.gd
-godot --headless --script tests/weapon_lab.gd
-godot --headless res://weapon_lab.tscn -- --weapon-csv="$work/weapons.csv"
-godot --headless --export-release Linux "$work/Sixtrack.x86_64"
-"$work/Sixtrack.x86_64" --headless --quit-after 120
-```
+You need GNU Make, Python 3.8+, GNU `timeout` and Godot 4.8. The [Linux runner](tools/linux.py) looks for `godot` on PATH, then the default Linux Steam installation. Use `make playtest GODOT=/path/to/godot` to override it. Install matching Linux export templates for playtest and release builds.
+
+| Command | Checks and outputs |
+| --- | --- |
+| `make playtest` | Quick combat, campaign progression, frame scheduling, Open Stage and Phosphor checks. Exports and launches the candidate headlessly for 120 frames before updating `build/Sixtrack.x86_64`. |
+| `make test` | All five headless suites, including 30 seeded survival runs, the audio mixer and Weapon Lab. Leaves the build unchanged. |
+| `make balance` | Combat and survival tests, Standard and Quick Start pacing, then 672 Weapon Lab trials from source. Updates `build/Sixtrack-weapons.csv` after validation. |
+| `make visual` | Video settings, menu input and pixel tests, then an automated PNG capture check from source on a virtual display. |
+| `make release` | All headless suites, pacing and video tests, then startup, Weapon Lab, screenshots and a 1080p benchmark on the candidate export. Updates only the local Linux executable. |
+
+The quick build skips the long bot trials. Add focused suites before the build with `make playtest EXTRA="score weapon_lab video"`. Choose any subset, for example `make playtest EXTRA=score` after changing the mixer.
+
+The runner imports assets first, isolates test saves and checks both exit codes and Godot errors. Only verified files replace the previous outputs, using a rename on the same filesystem. Temporary files and captures are removed on exit. None of these commands deploys the game or generates gameplay video.
+
+Rendered checks require `xvfb-run` with `xauth`, or `kwin_wayland` with Xwayland and `dbus-run-session`. They fail if neither is available. Use `make visual KEEP_CAPTURES=1` to inspect the verified PNGs in a temporary directory. The benchmark prints the adapter name so you can distinguish a software render from a GPU performance measurement.
 
 The Weapon Lab export runs 504 wave trials and 168 boss trials across both trigger settings and both focus states. Compare the same loadout, stage, focus and trigger columns before and after tuning. Divide `clear_ticks` and `empty_ticks` by 120 to get seconds. [The trial script](src/weapon_trial.gd) uses the live campaign health, weapon code and boss encounter.
 
 The Phosphor tests check that fragments tile each shell across all six tracks, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
 
-To test persistent video settings and measure HDR highlight limits on a Linux display with an isolated temporary save folder, run `XDG_DATA_HOME="$(mktemp -d)" godot --audio-driver Dummy --script tests/video.gd`.
-
-Run rendering checks on an isolated display. Use `--resolution 1920x1080 -- --benchmark` on the candidate export for the stress test. Verify the exported game before updating `build/Sixtrack.x86_64` for manual playtesting. For an optional gameplay preview, stage captures and renders in the temporary directory and verify the video and audio before updating `build/Sixtrack-gameplay.mp4`. Keep `build/.gdignore`.
-
-For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:13, 2:42, 2:23, 2:34 and 2:38.
+For a pacing check, `make balance` runs `tests/run.gd` with `--pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:06, 2:34, 2:18, 2:27 and 2:31.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |

@@ -414,6 +414,10 @@ def groove_layers(compose, boss):
         layer *= level/rms(layer)
     stems[1] += notes/backing
 
+    return master_groove(pulse)
+
+
+def master_groove(pulse):
     # Apply the same parallel saturation to each successive density. Save
     # the difference so the game's faders reconstruct each mastered mix.
     full = stems.sum(axis=0)
@@ -450,6 +454,224 @@ def rage_layer(compose):
     return layer*(.031/rms(layer))
 
 
+def smoothstep(x):
+    x = np.clip(x, 0, 1)
+    return x*x*(3 - 2*x)
+
+
+def blue_note(layers, trim):
+    """Glow turns the pad into two beats of triplets as the marked lanes close."""
+    _, _, bass, slam, pad = layers
+    mix = sum(layers)
+    t = np.arange(BAR//2) / RATE
+    phase = 6*t
+    age = phase % 1
+
+    taps = smoothstep(age/.167)*smoothstep((1-age)/.34)*np.exp(-age*.50)
+    pan = .89*np.cos(np.pi*(phase-.27))*(1-t)
+    stereo = np.sqrt(np.column_stack((1-pan, 1+pan))) * (.16 + 1.48*taps[:, None])
+    gate = smoothstep(envelope(t, .006, .012))[:, None]
+    delay = BAR//8
+    # The auditioned drive and per-bar return levels use the in-game gain.
+    gains = (.023070875, .023715649, .023400128, .025772177,
+             .024295783, .024392332, .022837049, .023343070)
+    for bar, gain in enumerate(gains):
+        zone = slice(bar*BAR + BAR//2, (bar+1)*BAR)
+        soft = np.apply_along_axis(band, 0, np.tanh(116*pad[zone]*trim + .09), 142, 1630)
+        wet = resonant_lowpass(soft, 318*2.38**t, 1.27, .44) * stereo
+        # Fold the alternating pulses and their cross-channel echo into the centre.
+        echo = np.apply_along_axis(band, 0, wet[:, ::-1], 350, 1260)
+        wet[delay:] += .27*echo[:-delay]
+        mid = wet.mean(axis=1, keepdims=True)
+        wet = (mid + (wet-mid)*(1.15 - .89*t[:, None])) * (.88 + .34*t[:, None])
+        dry = .59*pad[zone] + .08*bass[zone] + .10*slam[zone]
+        mix[zone] += gate * (gain/trim*wet - dry)
+    return mix
+
+
+def stereo_width(sound, width):
+    mid = sound.mean(axis=1, keepdims=True)
+    return mid + (sound-mid)*width
+
+
+def stereo_echo(sound, delay, feedback, high):
+    """Two darkening repeats on opposite sides, contained within the phrase."""
+    result = sound.copy()
+    for _ in range(2):
+        tap = np.apply_along_axis(band, 0, sound[:, ::-1], 248, high)
+        sound = np.zeros_like(tap)
+        sound[delay:] = feedback*tap[:-delay]
+        result += sound
+        high *= .71
+    return result
+
+
+def glide_pad(pad, t):
+    """Shift the pad up an octave by lock-on, then dive back during the dash."""
+    speed = 1 + smoothstep((t-.06)/.44) - smoothstep((t-1.)/.24)
+    clock = np.cumsum(speed)/RATE
+    grain = np.apply_along_axis(band, 0, np.tanh(157*pad + .08), 115, 1580)
+    upper = np.zeros_like(grain)
+    # Re-anchor overlapping eighth notes every sixteenth to keep the chord in time.
+    hop = BAR//16
+    for start in range(-hop, BAR, hop):
+        block = slice(max(0, start), min(BAR, start+2*hop))
+        center = min(start+hop, BAR-1)
+        read = t[center] + clock[block] - clock[center]
+        window = .5 - .5*np.cos(TAU*(t[block]*RATE-start)/(2*hop))
+        for channel in range(2):
+            upper[block, channel] += window*np.interp(read, t, grain[:, channel], period=BAR/RATE)
+    width = 1.14 - .80*smoothstep((t-.45)/.06) + .76*smoothstep((t-.9375)/.07) + .46*smoothstep((t-1.685)/.068)
+    low = np.apply_along_axis(band, 0, np.tanh(174*pad + .08), 147, 1680)
+    cutoff = 360 + 674*smoothstep(t/.5) + 789*smoothstep((t-.78)/.23) - 1310*smoothstep((t-1.)/.26)
+    body = resonant_lowpass(.37*low + stereo_width(upper, width[:, None]), cutoff, 1.48, .4)
+    level = (.42 + .65*smoothstep((t-.16)/.40) + .28*smoothstep((t-.70)/.25))*(1 - .94*smoothstep((t-1.044)/.42))
+    body *= level[:, None]
+    return body/rms(body)
+
+
+def folded_drive(signal, drive, bias, fold, shape, low, high):
+    """Oversample the distortion threefold before filtering the folded harmonics."""
+    n = len(signal)
+    x = 3*np.fft.irfft(np.fft.rfft(signal, axis=0), 3*n, axis=0)
+    x = np.tanh(drive*x + bias)
+    x = (1-fold)*x + fold*np.sin(shape*x)
+    f = np.fft.rfftfreq(n, 1/RATE)
+    response = (1 - np.exp(-(f/low)**4))/(1 + (f/high)**8)
+    return np.fft.irfft(np.fft.rfft(x, axis=0)[:len(f)]*response[:, None], n, axis=0)/3
+
+
+def serrate_layer(layers, trim):
+    """One bar from tracking through crossfire. The game opens only live charges."""
+    t = np.arange(BAR)/RATE
+
+    def accent(start, end, attack=.01, release=.04):
+        return smoothstep((t-start)/attack)*smoothstep((end-t)/release)
+
+    # Double the distortion pulses at lock-on. Leave the pitch glide continuous.
+    phase = 4*t + 4*np.maximum(t-.5, 0)
+    age = phase % 1
+    pulses = smoothstep(age/.06)*smoothstep((1-age)/.39)*np.exp(-1.8*age)
+    pan = .38*np.cos(np.pi*(phase-.15))
+    lock = accent(.49, 1.01, .025, .06)
+    edge = .57 + .78*lock + .94*accent(.99, 1.31, .024, .13) + .42*accent(1.737, 2., .018, .19)
+    stereo = np.sqrt(np.column_stack((1-pan, 1+pan))) * (edge*(.21 + 1.68*pulses))[:, None]
+    stabs = .61*accent(.5, .86, .008, .26) + .89*accent(1., 1.32) + .88*accent(1.75, 2.)
+    gate = smoothstep(envelope(t, .004, .012))[:, None]
+    # Match each chord's auditioned return at 100% intensity and in-game gain.
+    gains = (.005945517, .005622152, .005687595, .006197831,
+             .006101218, .005532140, .005689021, .005678032)
+    result = np.zeros_like(layers[0])
+    for bar, gain in enumerate(gains):
+        # The final charge crosses the loop seam, including the change from G to Am.
+        zone = (bar*BAR + BAR//2 + np.arange(BAR)) % LENGTH
+        bass, chord, pad = (part[zone]*trim for part in layers[2:])
+        body = glide_pad(pad, t)
+        hits = np.apply_along_axis(band, 0, np.tanh(85*chord + .08), 142, 1920)
+        hits = stereo_width(stereo_echo(hits*stabs[:, None], BAR//8, .37, 1650), 1.44)
+        hits *= .69/rms(hits)
+        rasp = folded_drive(body + .52*hits, 1.82, .16, .3, 3.56, 805, 4790)*stereo
+        rasp = stereo_echo(rasp, 3*BAR//32, .23, 3290)
+        wet = (body+hits)*(1 - .21*lock + .27*pulses)[:, None] + rasp*(.87/rms(rasp))
+        dry = .67*pad + .16*chord + .06*bass
+        result[zone] = gate*(gain*wet - dry)
+    return result
+
+
+def murk_sub(bass, hz, t):
+    """Sustain one cycle of this chord's sub through the gap under the snare."""
+    period = RATE/hz
+    phase = np.arange(512)/512
+    pos = .334*RATE + period*phase
+    samples = np.arange(len(bass))
+    fade = smoothstep(phase)
+    wave = (1-fade)*np.interp(pos, samples, bass[:, 0]) + fade*np.interp(pos-period, samples, bass[:, 0])
+    clock = (np.arange(len(t))+1)*hz/RATE
+    drift = .011*np.sin(TAU*t*1.5)
+
+    def read(speed):
+        stereo = np.column_stack((speed*clock + drift, speed*clock - drift))
+        return np.interp(stereo, phase, wave, period=1.)
+
+    return read(1.), read(.5)
+
+
+def murk_wave(bass, hz, pull, t):
+    """Open the bass filter in eighths then sixteenths for pull, reversed for push."""
+    drive, half = murk_sub(bass, hz, t)
+    src = .67*bass + .46*drive
+    delay = 3*BAR//32
+    src[delay:] += .25*drive[:-delay, ::-1]
+    climb = smoothstep((t-.06)/.92)
+    if pull:
+        phase = 4*t + 4*np.maximum(t-.5, 0) - 4*np.maximum(t-1, 0)
+    else:
+        phase = 8*t - 4*np.maximum(t-.5, 0) - 2*np.maximum(t-1, 0)
+        climb = 1-climb
+    age = phase % 1
+    pulse = smoothstep(age/.14)*smoothstep((1-age)/.49)
+    # Retain some of Wobble's brighter filter over the two darker voices.
+    top = np.apply_along_axis(band, 0, np.tanh(114*src + .08), 119, 2920)
+    cutoff = 206 + 1580*(.28+.72*climb)*pulse + 288*climb + 460*np.exp(-((t-1.1)/.095)**2)
+    top = resonant_lowpass(top, cutoff, 2.1, .29)*(.19+.92*pulse[:, None])
+    body = folded_drive(.75*src+.36*drive, 148, .48, .11, 3.77, 94, 997)
+    cutoff = 142 + (222+286*climb)*pulse**1.3 + 82*climb + 147*np.exp(-((t-1.092)/.108)**2)
+    body = np.tanh(1.25*resonant_lowpass(body, cutoff, 2.34, .33))*(.15+.94*pulse[:, None])
+    # Only the overtones of the octave-down voice sit above the original sub.
+    low = folded_drive(half+.24*src, 105, .11, .125, 3.77, 85, 450)
+    low = stereo_width(low, .16)*(.11+.98*pulse[:, None])
+    wet = body*(.93/rms(body)) + top*(.18/rms(top)) + low*(.80/rms(low))
+    hit = smoothstep((t-1.)/.02)*smoothstep((1.34-t)/.21)
+    level = (.74+.37*smoothstep((t-.35)/.55)+.37*hit)*(1-.85*smoothstep((t-1.3)/.63))
+    pan = .69*.33*np.cos(np.pi*(phase-.2))*(.43+.56*(1-climb))
+    wet *= level[:, None]*np.sqrt(np.column_stack((1-pan, 1+pan)))
+    return stereo_width(stereo_echo(wet, delay, .22, 960), .77*(.47+.96*(1-climb))[:, None])
+
+
+def murk_ring(wet, pull):
+    """The second ring first clears RING_GAP 43 simulation ticks after the snare."""
+    start = RATE + round(43*RATE/120)
+    t = np.arange(BAR-start)/RATE
+    read = round((.53 if pull else .575)*RATE)
+    tail = np.apply_along_axis(band, 0, wet, 135, 961)[read:read+len(t)]
+    tail = np.tanh(tail/(1.45*rms(tail[:RATE//5])))
+    answer = np.zeros_like(wet)
+    answer[start:] = np.apply_along_axis(band, 0, tail, 166, 2110)
+    answer[start:] *= (smoothstep(envelope(t, .006, .106))*np.exp(-5.1*t))[:, None]
+    return answer
+
+
+def bake_murk(out):
+    # Shape the decoded bass and remove some of the same dry signal on playback.
+    # Use the Dubstep mixer gain for both the drive and the final return.
+    trim = .56*10**(DUBSTEP_DB/20)
+
+    def stem(layer):
+        pcm = subprocess.check_output(['ffmpeg', '-loglevel', 'error', '-i', out / f'5_{layer}.ogg', '-f', 'f32le', '-'])
+        return np.frombuffer(pcm, '<f4').reshape(LENGTH, 2).astype(float)*trim
+
+    bass, organ = stem(0), stem(2)
+    t = np.arange(BAR)/RATE
+    gate = smoothstep(envelope(t, .004, .012))[:, None]
+    # Auditioned wave and echo levels for each two-bar phrase, in either order.
+    gains = {
+        'push': [(.019570134, .061313643), (.018648888, .065521022), (.015941602, .096687337), (.015858788, .094599961)],
+        'pull': [(.019910582, .079871501), (.018919055, .082302855), (.016521244, .119970755), (.016567874, .102637780)],
+    }
+    for name, levels in gains.items():
+        wave = np.zeros_like(bass)
+        ring = np.zeros_like(bass)
+        for phrase, (gain, reply) in enumerate(levels):
+            bar = 2*phrase
+            zone = slice(bar*BAR, (bar+1)*BAR)
+            hz = 440*2**((roots[bar]-69)/12)
+            wet = murk_wave(bass[zone], hz, name=='pull', t)
+            wave[zone] = gate*(wet*gain - .12*bass[zone] - .09*organ[zone])
+            ring[zone] = reply*murk_ring(wet, name=='pull')
+        encode(out / f'aftershock_{name}.ogg', wave/trim, 'libvorbis')
+        encode(out / f'aftershock_{name}_ring.ogg', ring/trim, 'libvorbis')
+
+
 def bake_groove(out, level, compose):
     # Match the game's normal layer gain and -3 dB boss gain. Keep the
     # listening copies louder than the backing used under combat sounds.
@@ -460,7 +682,8 @@ def bake_groove(out, level, compose):
     for key, layer in zip(['pulse', 1, 0, 2, 3], layers):
         encode(out / f'{level}_{key}.ogg', layer*trim/gain, 'libvorbis')
     regular = sum(layers)
-    core = sum(groove_layers(compose, True))
+    boss_layers = groove_layers(compose, True)
+    core = blue_note(boss_layers, trim) if compose == dark_breakbeat else sum(boss_layers)
     rage = rage_layer(compose)
     encode(out / f'{boss}.ogg', core*trim/boss_gain, 'libvorbis')
     encode(out / f'{boss}_rage.ogg', rage*trim/boss_gain, 'libvorbis')
@@ -468,7 +691,16 @@ def bake_groove(out, level, compose):
     # One ordinary loop, then one boss loop with the low-health part
     # fading in over a beat at the start of the fifth bar.
     fade = np.clip((np.arange(LENGTH)-4*BAR)/(RATE/2), 0, 1)
-    preview = np.concatenate((regular, core+rage*fade[:, None]))
+    boss_mix = core + rage*fade[:, None]
+    if compose == dub_techno:
+        serrate = serrate_layer(boss_layers, trim)
+        encode(out / 'shredder_serrate.ogg', serrate/boss_gain, 'libvorbis')
+        # Above half health, skip alternate charges. Never start halfway
+        # through a charge when the low-health wash fades in.
+        for bar in (0, 2, 4, 5, 6, 7):
+            start = bar*BAR + BAR//2
+            boss_mix[start:start+BAR] += serrate[start:start+BAR]/trim
+    preview = np.concatenate((regular, boss_mix))
     preview[-RATE//4:] *= np.linspace(1, 0, RATE//4)[:, None]
     encode(f'build/{name}.mp3', preview, 'libmp3lame')
     return regular*trim/boss_gain
@@ -664,12 +896,68 @@ def synth_layers():
     return stems[:3].copy()
 
 
+def resonant_lowpass(signal, cutoff, boost, width, *, loop=False):
+    """Follow a cutoff curve in Hz. Wrap both the filter and audio at loop seams."""
+    size = 1024
+    window = np.hanning(size)[:, None]
+    bins = np.fft.rfftfreq(size, 1/RATE)
+    padded = np.pad(signal, ((size, size), (0, 0)), mode='wrap' if loop else 'constant')
+    filtered = np.zeros_like(padded)
+    # Overlap four Hann windows. Their squared weights sum to about 1.5.
+    for start in range(0, len(padded)-size, size//4):
+        block = slice(start, start+size)
+        center = start-size//2
+        index = center%len(cutoff) if loop else min(max(0, center), len(cutoff)-1)
+        ratio = bins / cutoff[index]
+        response = (1 + boost*np.exp(-((ratio-.83)/width)**2)) / np.sqrt(1 + ratio**8)
+        spectrum = np.fft.rfft(padded[block]*window, axis=0)
+        filtered[block] += np.fft.irfft(spectrum*response[:, None], axis=0)*window/1.5
+    return filtered[size:-size].copy()
+
+
+def warm_drive(bass):
+    """Open a resonant low-pass over two beats of the existing bass line."""
+    drive = np.apply_along_axis(band, 0, np.tanh(57*bass + .24), 102, 1730)
+    cutoff = 258 * (835/258)**(np.arange(len(bass)+1)/len(bass))
+    wet = resonant_lowpass(drive, cutoff, 1.62, .29)
+
+    # Two progressively darker stereo echoes, a dotted sixteenth apart.
+    echo = wet
+    delay = 3*BAR//32
+    for high, pan in [(2700, (.58, 1.22)), (2220, (1.24, .57))]:
+        echo = np.apply_along_axis(band, 0, echo[:, ::-1], 260, high)
+        echo = np.roll(echo, delay, axis=0) * pan * .2
+        echo[:delay] = 0
+        wet += echo
+    return wet
+
+
+def conductor(layers):
+    """Warm follows the red zone on beats 3 and 4 of every second bar."""
+    _, sub, synth = layers
+    roll = rolling_bass()
+    mix = layers.sum(axis=0) + roll
+    t = np.arange(BAR//2) / RATE
+    fade = envelope(t, .006, .012)
+    gate = (fade**2 * (3 - 2*fade))[:, None]
+    # Match the auditioned return levels for A, A, C and G. Crossfade only
+    # the pitched parts so the kick and hats keep the exact same transients.
+    for phrase, gain in enumerate((.03563221, .03563202, .03161925, .03832924)):
+        end = (phrase+1)*2*BAR
+        zone = slice(end-BAR//2, end)
+        line, low, high = roll[zone], sub[zone], synth[zone]
+        wet = warm_drive(line + .285*low + .22*high)
+        dry = .64*line + .16*low + .30*high
+        mix[zone] += gate * (gain*wet*(.93 + .24*t[:, None]) - dry)
+    return mix
+
+
 def bake_synth(out):
     layers = synth_layers()
     # Match the old -3 dB hits when played at the loop mixer's .56 gain.
     for name, layer in zip(('drums', 'bass', 'full'), layers):
         encode(out / f'synth_{name}.ogg', layer*(10**(-3/20)/.56), 'libvorbis')
-    encode(out / 'conductor.ogg', layers.sum(axis=0) + rolling_bass(), 'libvorbis')
+    encode(out / 'conductor.ogg', conductor(layers), 'libvorbis')
     return layers.sum(axis=0)
 
 
@@ -693,8 +981,44 @@ def synth_texture():
     return pad*(.008/rms(pad))
 
 
+def prism_bite(bass, clock, pump):
+    """Twin Drive with a short, bright filter accent on each reverse-bass offbeat."""
+    beat = clock % .5
+    body = np.apply_along_axis(band, 0, np.tanh(96*bass + .22), 135, 2180)
+    cutoff = 300 + (485 - 97*np.cos(TAU*clock/2))*np.exp(-9*abs(beat-.251))
+    cutoff += 72*np.sin(TAU*clock/4 + .6)
+    body = resonant_lowpass(body, cutoff, 1.85, .34, loop=True)
+
+    edge = np.apply_along_axis(band, 0, np.tanh(158*bass + .32), 335, 3300)
+    peak = 360 + (1350 + 176*np.cos(TAU*(clock-.25)/2))*np.exp(-14*abs(beat-.247))
+    edge = resonant_lowpass(edge, peak, 4.6, .215, loop=True)
+    drive = .55*body + edge*(1.24*rms(body)/rms(edge))
+
+    # Alternate sides above the centred bass. The replies fall a sixteenth apart.
+    pan = .61*np.cos(TAU*(clock-.25))
+    drive *= np.sqrt(np.column_stack((1-pan, 1+pan)))
+    bounce = np.apply_along_axis(band, 0, drive[:, ::-1], 215, 1550)
+    bounce = np.roll(bounce, BAR//16, axis=0)
+    drive += .55*bounce + .16*np.roll(bounce[:, ::-1], BAR//8, axis=0)
+    drive *= pump[:, None]
+
+    # Short room behind the moving harmonics, with tails across the loop.
+    room = np.random.default_rng(38)
+    t = np.arange(RATE)/RATE
+    for channel in drive.T:
+        ir = band(room.normal(size=RATE), 285, 1800)
+        ir *= envelope(t, .017, .12)*np.exp(-6*t)
+        ir = np.roll(ir, round(.018*RATE))
+        response = np.fft.rfft(ir / np.linalg.norm(ir), LENGTH)
+        channel += .16*np.fft.irfft(np.fft.rfft(channel)*response)
+    return .0142871*drive
+
+
 def prism(trance_layers):
-    """Shutters (V). Keep the change in stereo motion separate from the backing."""
+    """Keep the solo backing and the change heard at full separation in sync."""
+    scale = .56/10**(-3/20)
+    backing = trance_layers.sum(axis=0)*scale
+    bass, _, acid = trance_layers*scale
     stems.fill(0)
     voicings = [(45,52,60,59), (45,52,60,59), (45,52,60,59), (45,52,55,60),
                 (48,55,64,59), (48,55,62,64), (43,50,59,57), (43,50,59,53)]
@@ -721,11 +1045,14 @@ def prism(trance_layers):
     stems[1] = stems[0]*(.15 + .84*np.sin(TAU*step/4)[:,None]*np.array([-1, 1]))
     stereo_space([(0, .19), (1, .19)])
 
-    # Match V's chord level (.0078 RMS over the opening eight bars).
     # Both loops play at -3 dB, with the usual .56 gain on the Trance layers.
     pump = 1 - .8*np.exp(-((clock%.5)/.093)**1.68)
     stems[:2] *= (.01557316/10**(-3/20))*pump[:,None]
-    stems[0] += trance_layers*(.56/10**(-3/20))
+    # The second loop fades in with the copies. Make space for Bite by
+    # pulling back just the pitched parts, leaving the kick and hats intact.
+    stems[1] *= .62
+    stems[1] += prism_bite(bass, clock, pump) - .23*stems[0] - .23*acid - .28*bass
+    stems[0] += backing
     for step, dry in synth_samples(1):
         put(0, step/4, dry, 1)
     return stems[0], stems[1]
@@ -853,9 +1180,11 @@ if __name__ == '__main__':
         gain = 10**(DUBSTEP_DB/20) if compose == dubstep else 1.
         mixes.append((base + accents)*gain)
         if compose == trance:
-            core, reflections = prism(stems[:3].sum(axis=0))
+            core, reflections = prism(stems[:3])
             encode(out / 'prism.ogg', core, 'libvorbis')
             encode(out / 'prism_reflections.ogg', reflections, 'libvorbis')
+        if compose == dubstep:
+            bake_murk(out)
     for mix in mixes:
         print('RMS %.3f  peak %.3f' % (np.mean(mix**2)**.5, abs(mix).max()))
         mix[-(RATE//3):] *= np.linspace(1, 0, RATE//3)[:, None]

@@ -1153,7 +1153,7 @@ func hud(hurt_age: float) -> void:
 	box(SCREEN.position.x,SCREEN.position.y,SCREEN.size.x,height,palette.night)
 	box(SCREEN.position.x,OFFSET.y+Sim.SIZE.y,SCREEN.size.x,height,palette.night)
 	health_meter(hurt_age)
-	text("%02d / %s / %s"%[g.level,g.genre(),"BOSS" if g.boss else "SET %02d"%(g.wave+1)],149,16,10,palette.beam if g.level==Sim.SYNTH else g.accent())
+	text(g.stage_label(),149,16,10,palette.beam if g.level==Sim.SYNTH else g.accent())
 	if now<palette_until:
 		text("[C]  "+palette.name,149,34,12,palette.beam)
 	else:

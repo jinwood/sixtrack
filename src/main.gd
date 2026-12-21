@@ -144,7 +144,7 @@ func rush_menu() -> void:
 		var y:=r.get_center().y
 		text("%02d"%(i+1),379,y,11,col)
 		text(Sim.HEADLINERS[i],412,y,16,PAPER,LEFT,true)
-		text(Sim.GENRES[i]+"    >",761,y,11,col,RIGHT)
+		text(">",761,y,13,col,RIGHT)
 	text("STARTING MODULES   %d / %d"%[practice_modules.size(),Sim.Pulse.LIMIT],365,382,12,BLUE)
 	text("APPLY TO "+practice_weapon.to_upper(),776,382,10,GREY,RIGHT)
 	var keys: Array=game.catalog.modules.keys()
@@ -186,9 +186,13 @@ func soundcheck() -> void:
 	ring(Vector2(420,262),140,Color(col,.46),1.,fposmod(g.song_seconds,2.)*.5 if not rig.simple else 1.)
 	text("120 BPM",192,39,11,GREY)
 	button("home",Rect2(607,25,110,26),"MAIN MENU")
-	text("TRACK  %02d / 06"%g.level,62,219,11,col)
-	text(g.genre(),61,255,28 if g.level==Sim.DARK_BREAKBEAT else 34,PAPER,LEFT,true)
+	text("NOW PLAYING",62,219,11,col)
+	text("TRACK %02d"%g.level,61,255,34,PAPER,LEFT,true)
 	text(g.headliner(),62,289,13,col)
+	var texture: String=MIX_TEXTURES[g.level-1]
+	if g.level==Sim.ORCHESTRA:
+		button("finale",Rect2(62,315,163,28),"TAB   "+Sim.FINALES[g.finale_index].to_upper()+"   >",false,col)
+		texture=["+ CHOIR","+ STRINGS","+ ACID","+ GROWL","+ GUITARS","+ RIFF"][g.finale_index]
 	text("MIX  /  %d OF 4"%g.arrangement,625,219,11,col)
 	for i in 5:
 		var rect:=Rect2(625+28*i,237,24,34)
@@ -196,22 +200,21 @@ func soundcheck() -> void:
 		draw_rect(rect,Color(INK,.84))
 		var h:=4.+i*5.
 		box(rect.position.x+4,266-h,16,h,PAPER if rect.has_point(pointer) else (col if i<=g.arrangement else Color("4b5660")))
-	text(["KICK","DRUMS","+ BASS",MIX_TEXTURES[g.level-1],"FULL MIX"][g.arrangement],625,289,11,PAPER)
+	text(["KICK","DRUMS","+ BASS",texture,"FULL MIX"][g.arrangement],625,289,11,PAPER)
 	for i in Sim.GENRES.size():
 		var x:=34+i*129
 		var active:=g.level==i+1
 		var r:=Rect2(x,468,125,38)
 		buttons.append({"key":"track%d"%(i+1),"rect":r})
 		draw_rect(r,col if active else palette.night.lerp(palette.beam,.21 if r.has_point(pointer) else .063))
-		text("%02d"%(i+1),x+10,488,10,INK if active else Sim.ACCENTS[i])
-		text(Sim.GENRES[i],x+31,487,12 if i+1==Sim.DARK_BREAKBEAT else 13,INK if active else PAPER,LEFT,true)
+		text("TRACK %02d"%(i+1),r.get_center().x,487,14,INK if active else Sim.ACCENTS[i],MID,true)
 
 func headliner_intro() -> void:
 	var g:=game
 	var phase:=1.-float(g.reward_left)/Sim.REWARD_TICKS
 	image("halo",portrait.position,120,Color(g.accent(),.43))
 	ring(portrait.position,56,Color(g.accent(),.48),1.,1. if rig.simple else phase)
-	heading("TRACK %02d   /   %s   /   BOSS"%[g.level,g.genre()],g.headliner(),201)
+	heading("TRACK %02d  /  BOSS"%g.level,g.headliner(),201)
 	box(276,304,288,1.5,DIM)
 	box(276,304,288*phase,1.5,g.accent())
 
@@ -226,7 +229,7 @@ func completion_screen() -> void:
 	for r in [181,185,194,198,202]:
 		ring(center,r,Color(tint,.1),1.)
 	ring(center,194,Color(tint,.55),2.,1. if rig.simple else smoothstep(0.,.94,elapsed))
-	text("TRACK %02d / %02d    •    %s"%[g.level,Sim.GENRES.size(),g.genre()],420,169,13,tint,MID)
+	text("TRACK %02d / %02d"%[g.level,Sim.GENRES.size()],420,169,13,tint,MID)
 	headline(g.completion_title(),420,229,64)
 	if not g.boss:
 		text("SET %02d   /   %s"%[g.wave+1,g.room_name()],420,284,13,GREY,MID)
@@ -241,7 +244,7 @@ func completion_screen() -> void:
 		return
 	text(g.headliner()+" DEFEATED",420,284,13,GREY,MID)
 	if g.standard() and g.level<Sim.ORCHESTRA:
-		text("NEXT   /   %s   •   %d ROUNDS"%[Sim.GENRES[g.level],g.level+1],420,311,12,LIME,MID)
+		text("NEXT   /   TRACK %02d   •   %d ROUNDS"%[g.level+1,g.level+1],420,311,12,LIME,MID)
 	text("CLICK OR PRESS ANY KEY TO CONTINUE",420,395,11,PAPER,MID)
 	box(300,349,240,2,DIM)
 	box(300,349,48*(g.level-1),2,tint)
@@ -266,7 +269,7 @@ func guide() -> void:
 		["MELEE","Click to swing or thrust","MELEE RELOAD","Dash through the cut"],
 		["SPACE  /  RMB","Dash","G","Fullscreen"],
 		["F","Fire at nearest","1 – 6","Select loaded chamber"],
-		["1 – 5","Choose a numbered card","F4","Frame limit"],
+		["1 – 3","Choose a numbered card","F4","Frame limit"],
 		["R  /  BOSS RUSH","Retry","F5","VSync"],
 		["[  /  ]","Beat offset","F6","Effects"],
 		["C","Cycle palette","0","Pass weapon choice"],
@@ -297,7 +300,7 @@ func god_option(x: int, y: int) -> void:
 
 func pause_menu() -> void:
 	var g:=game
-	heading(g.stage_label()+"   /   "+g.genre()+"   /   "+g.room_name(),"PAUSED",32)
+	heading(g.stage_label()+"   /   "+g.room_name(),"PAUSED",32)
 	text("HEALTH    %d / %d"%[g.hp,g.max_hp],76,70,11,PAPER)
 	text("LOADED    %d / %d"%[g.capacity-g.trails.size(),g.capacity],76,88,11,MINT)
 	text("EQUIPPED WEAPON",763,67,10,GREY,RIGHT)

@@ -12,7 +12,7 @@ enum { SYNTH=1, TRANCE, DARK_BREAKBEAT, DUB_TECHNO, DUBSTEP, ORCHESTRA }
 const Pulse=preload("res://src/pulse.gd")
 const MODULE_STOPS := [SYNTH, DARK_BREAKBEAT, DUBSTEP]
 enum Mix { KICK, DRUMS, BASS, TEXTURE, FULL }
-const PULSE_LOOPS := [DARK_BREAKBEAT, DUB_TECHNO]
+const PULSE_LOOPS := [DARK_BREAKBEAT, DUB_TECHNO, ORCHESTRA]
 const BOSS_LOOPS := [SYNTH, TRANCE, DARK_BREAKBEAT, DUB_TECHNO]
 const GENRES := ["SYNTH","TRANCE","DARK BREAKBEAT","DUB TECHNO","DUBSTEP","ORCHESTRA"]
 const HEADLINERS := ["THE CONDUCTOR","PRISM","BLUE NOTE","SHREDDER","AFTERSHOCK","THE MAESTRO"]
@@ -209,6 +209,9 @@ var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
 var pick_delay := 0
+# Track 6 plays the first arrangement. The rest are Soundcheck auditions.
+const FINALES := ["riot","orchestra","overdrive","pressure","rivet","furnace"]
+var finale_index := 0
 var arrangement := 0
 var bar_threats := 0.
 var bar_start_kills := 0
@@ -413,10 +416,9 @@ func select_chamber(slot: int) -> void:
 	chamber_cursor=slot
 
 func next_name() -> String:
-	if state=="module": return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
-	if rush and not relic: return "RELIC CHOICE"
 	if state=="draft" and relic and has_module_reward(): return "WEAPON CHOICE"
-	if relic: return "TRACK %02d  /  %s"%[level+1,GENRES[level]]
+	if state=="module" or relic: return "TRACK %02d"%(level+1)
+	if rush: return "RELIC CHOICE"
 	return set_title(route()[wave+1])
 
 func next_bar_length() -> int:
@@ -661,7 +663,7 @@ func start_room(continue_song:=false) -> void:
 		encounter.begin(hash([rng.seed,level,boss_attempt]))
 		pos=Vector2(CENTER.x-3,340)
 		boss=spawn(Vector2(CENTER.x,119),"boss")
-		# The fight starts now. Keep the outgoing groove until beat one.
+		# The fight starts now. The entrance chime waits for beat one.
 		boss_downbeat=song_frame+posmod(-song_frame,BAR)
 		spawn_in=2.9 if classic else 4.5
 	elif odd_time:
@@ -833,6 +835,7 @@ func spawn_random() -> void:
 func soundcheck(track: int) -> void:
 	odd_time=false
 	level=track
+	finale_index=0
 	wave=set_count()
 	start_room()
 	state="soundcheck"
@@ -846,7 +849,8 @@ func soundcheck(track: int) -> void:
 	arrangement=Mix.FULL
 
 func room_mix() -> int:
-	if boss: return Mix.FULL if level==SYNTH or raging() else Mix.TEXTURE
+	# Riot's lead carries its tune, so The Maestro never holds it back.
+	if boss: return Mix.FULL if level in [SYNTH,ORCHESTRA] or raging() else Mix.TEXTURE
 	# Keep a minimum arrangement even when the player clears the arena.
 	if odd_time: return mini(Mix.FULL,Mix.DRUMS+bar_number/4)
 	if wave>=2: return Mix.FULL
@@ -910,9 +914,14 @@ func boss_beat() -> void:
 
 # The pulse loops also carry the scoring kick across choices and victory.
 # Soundcheck displays a boss but always plays the normal track.
+func finale_mix() -> String:
+	if level!=ORCHESTRA: return ""
+	return FINALES[finale_index if state=="soundcheck" else 0]
+
 func baked_beat() -> bool:
 	# Synth keeps its live sequencer for variable-length bars and solo kick.
 	if level==SYNTH: return not odd_time and arrangement!=Mix.KICK
+	if finale_mix()=="orchestra": return false # The old backing has no drums.
 	return level in PULSE_LOOPS or (state=="play" and boss!=null and not waiting_for_boss_music() and level in BOSS_LOOPS)
 
 func music_step() -> void:
@@ -1103,16 +1112,17 @@ func draft_modules() -> void:
 	state="module"
 	relic=false
 	pick_delay=PICK_DELAY
-	offers.clear()
-	var pool: Array=catalog.modules.keys()
+	var pool:=Pulse.WEAPONS.duplicate()
+	pool.erase(weapon)
+	if modules.size()>=Pulse.LIMIT:
+		offers.assign(pool)
+		return
+	pool.append_array(catalog.modules.keys())
 	for key in modules: pool.erase(key)
 	# A module deal must not advance the spawn and relic random stream.
 	var deal:=RandomNumberGenerator.new()
 	deal.seed=rng.seed ^ (level<<16)
-	if modules.size()<Pulse.LIMIT:
-		for i in 3: offers.append(pool.pop_at(deal.randi_range(0,pool.size()-1)))
-	for option in Pulse.WEAPONS:
-		if option!=weapon: offers.append(option)
+	deal_cards(pool,deal)
 
 func pass_module() -> void:
 	if state=="module" and pick_delay==0: next_level()
@@ -1189,7 +1199,10 @@ func hit_target(m: Actor, damage: float, strike_data: Pulse.Strike, axis: Vector
 	if m.kind=="tank" and strike_data.breaks_armour and not strike_data.touched.has(m):
 		damage+=RHYTHM_GAIN
 		effect("ring",m.pos,GOLD,30.)
-	if m==boss and level==SYNTH: damage=encounter.conductor_damage(damage)
+	if m==boss and level==SYNTH:
+		var guarded:=core_guarded()
+		damage=encounter.conductor_damage(damage)
+		if not guarded and core_guarded() and m.hp>damage: sound("boss_guard")
 	hit(m,damage,echo,axis)
 	# One roll per enemy across the entire strike, including both Fracture rays.
 	if strike_data.touched.has(m): return
@@ -1647,9 +1660,11 @@ func perform() -> void:
 		ORCHESTRA: boss.pos=boss.pos.move_toward(Vector2(x+sin(motion/7)*212,158-64*cos(motion/4)),185.*DT)
 	encounter.advance(self)
 	var can_sweep:=level==SYNTH or (level==ORCHESTRA and frame>=QUARTER)
+	# The Conductor's loop carries Warm for the entire warning. The Maestro
+	# still uses the separate warning over Riot.
 	if can_sweep and song_frame%(2*BAR)==2*BAR-WARNING_TICKS:
 		warning=pos.y
-		sound("warn")
+		if level==ORCHESTRA: sound("warn")
 	if song_frame%(2*BAR)==0 and warning>=0:
 		if absf(pos.y-warning)<27: injure()
 		effect("pulse",Vector2(0,warning),PINK)

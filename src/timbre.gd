@@ -2,6 +2,7 @@ extends Node2D
 ## Cache short synthesized cues. Weapons share one layer per recipe and
 ## enemies have their own positional players so a crowd can't cut off a shot.
 const RATE:=22050
+const WEAPON_DB:=-2.
 const NOTES:=[110.,164.81,196.,220.,261.63,329.63]
 # The highest partial in these 72 cached phrases is 8 × E4 (2.64 kHz).
 const PART_RATE:=12000
@@ -13,6 +14,7 @@ const SHIMMER:=[4,6,3,8]
 const CUES:=["arc","cross","gravity","drop","nova","tap","battery","cut","reset","reach","magnet","pickup","sustain","armor","stride","slow","one","breakbeat","offbeat"]
 const VOICES:=36 # Six simultaneous pitches, each with a base, an upgrade and up to three modules.
 const Sim=preload("res://src/simulation.gd")
+const BossMusic=preload("res://src/boss_music.gd")
 const ENEMY_VOICES:=48
 var enemies: Array[AudioStreamPlayer2D]=[]
 var enemy_cursor:=0
@@ -89,7 +91,9 @@ func enemy(event: Dictionary, g: Sim, count: int) -> void:
 	a.stream=cache["arrival" if event.arrival else event.voice]
 	# Spread simultaneous unisons slightly in pitch. Keep the nearest cues readable.
 	var pitch:=lerpf(1.06,.94,a.position.y/g.world_size.y)
-	if event.voice=="boss": pitch*=[.8,1.5,1.25,1.,.67,1.12][g.level-1]
+	if event.voice=="boss":
+		if event.arrival: pitch*=[.8,1.5,1.25,1.,.67,1.12][g.level-1]
+		else: pitch=BossMusic.volley_pitch(g)
 	elif event.arrival: pitch*=12./Sim.STATS[event.voice][0]
 	a.pitch_scale=pitch
 	var proximity:=1.-.6*smoothstep(45.,480.,a.position.distance_to(g.pos))
@@ -253,12 +257,16 @@ func prepare(mods: Array) -> void:
 		layer(slot,mods,true,false,false,false)
 		if "double" in mods: layer(slot,mods,true,true,false,false)
 
+func rattle(samples: Dictionary, data: Dictionary) -> void:
+	var sample: AudioStream=samples["shot%d01"%data.slot] if data.blade=="" else cache[data.blade+str(data.slot)]
+	play(sample,WEAPON_DB-10.,1.,sound_bus(data))
+
 func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	var key:="shot%d%d%d"%[data.slot,data.kind,int(data.echo)]
 	var overlay:=layer(data.slot,mods,data.echo,data.extra,data.lead,data.charged)
 	# Buckshot and Press have louder transients than the plain Pulse.
 	# Leave headroom for simultaneous repeats and their added voices.
-	var gain: float=(-3. if data.kind==0 else -5.)-1.5*data.voices.size()
+	var gain: float=WEAPON_DB+(-3. if data.kind==0 else -5.)-1.5*data.voices.size()
 	if overlay: gain-=1.5
 	if "buckshot" in data.voices: gain-=2.
 	var bus:=sound_bus(data)
@@ -273,7 +281,7 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
 		play(clip,gain-2.,1.,bus)
 	for effect in data.stack:
-		play_part(effect,data.slot,data.stack[effect],-1.5*(data.stack.size()-1))
+		play_part(effect,data.slot,data.stack[effect],WEAPON_DB-1.5*(data.stack.size()-1))
 
 # Chord tones are harmonics of the chamber. Keep a strong centre voice so
 # the rhythm and harmony survive laptop speakers and mono playback.
@@ -371,7 +379,9 @@ func synthesize(recipe: Array, slot: int, harmonic:=2) -> AudioStreamWAV:
 				"rail": x+=.085*tone*sin(p*4.+3.*sin(p*3.)*snap)+.04*snap*sin(9.*p)
 				"vinyl": x+=.11*sin(p+.64*sin(42.*t))*sin(PI*i/n)*exp(-8.*t)
 				"breakbeat": x+=.15*exp(-t*13.)*tanh(1.6*sin(.5*p+13.*sweep)+.5*sin(p))
-				"boss": x+=.082*tone*tanh(1.6*sin(p+9.*sweep)+.55*sin(3.*p))
+				"boss":
+					x+=.073*tone*tanh(1.6*sin(p+9.*sweep)+.55*sin(3.*p))
+					x+=.045*exp(-t*12.)*sin(2.*p+.55*snap*sin(4.*p))
 				"heavy": x+=.058*tone*tanh(2.6*sin(p+7.*sweep)+sin(2.*p))
 				"spread":
 					var l:=sin(3.*p+14.*sweep)

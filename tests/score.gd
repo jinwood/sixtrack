@@ -106,6 +106,23 @@ func check_synth_texture(scene: Main, capture: AudioEffectCapture) -> void:
 		check(width>.0005 if mix>=3 else width<.0001,"Synth texture heard only in Pad and Full Mix")
 		check(absf(texture.get_playback_position()-scene.game.song_seconds)<.12,"changing layers keeps the Synth phrase")
 
+func check_bite(stream: AudioStream) -> void:
+	# Bite's bright attack alternates right and left on successive offbeats.
+	# Check the whole stem since the split can start on any bar, including the seam.
+	var rate:=AudioServer.get_mix_rate()
+	var playback:=stream.instantiate_playback()
+	playback.start()
+	var samples:=playback.mix_audio(1.,roundi(17.*rate))
+	playback.stop()
+	for beat in 34:
+		var start:=roundi((beat*.5+.25)*rate)
+		var energy:=Vector2.ZERO
+		for i in range(start,start+roundi(.08*rate)):
+			energy+=samples[i]*samples[i]
+		var loud:=energy.y if beat%2==0 else energy.x
+		var quiet:=energy.x if beat%2==0 else energy.y
+		check(loud>1.2*quiet,"Bite trades sides on offbeat %d"%(beat+1))
+
 func check_prism(scene: Main) -> void:
 	var g:=scene.game
 	var score:=scene.score
@@ -118,16 +135,17 @@ func check_prism(scene: Main) -> void:
 	g.spawn_in=30.
 	g.invulnerable=30.
 	# Advance across both the seven-bar encounter and eight-bar music loops.
-	var widths:={1:0.,9:.5,10:1.,27:.5,28:0.,32:0.,38:1.}
+	var widths:={1:0.,8:0.,9:.5,10:1.,26:1.,27:.5,28:0.,32:0.,36:0.,37:.5,38:1.}
 	for beat in widths:
 		while g.frame<beat*g.QUARTER:
 			g.tick()
 			g.events.clear()
 		score.follow(g,false)
-		check(is_equal_approx(reflections.volume_linear,widths[beat]*db_to_linear(-3.)),"Prism stereo movement at beat %d"%beat)
+		check(is_equal_approx(reflections.volume_linear,widths[beat]*db_to_linear(-3.)),"Bite follows Prism's separation at beat %d"%beat)
 	check(core.stream.resource_path.ends_with("prism.ogg") and reflections.stream.resource_path.ends_with("prism_reflections.ogg"),"Prism replaces the normal backing")
 	for part in [core,reflections]:
 		check(part.playing and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"Prism loops share an eight-bar clock")
+	check_bite(reflections.stream)
 	check(not score.parts[2].playing and not score.parts[3].playing and not score.cue.playing,"no extra Trance layers or boss accent")
 	scene.action("pause")
 	check(core.stream_paused and reflections.stream_paused,"pause holds both Prism loops")
@@ -144,7 +162,7 @@ func check_prism(scene: Main) -> void:
 		g.tick()
 		score.follow(g,false)
 	check(g.track_complete() and is_equal_approx(core.volume_db,linear_to_db(score.GAIN)-4.),"return to the quiet Trance drums")
-	for part in score.parts.slice(1): check(part.volume_linear<.001,"no split chord after victory")
+	for part in score.parts.slice(1): check(part.volume_linear<.001,"no Bite after victory")
 	# Enter Prism from the last campaign set with one beat left in the bar.
 	g.start("standard",82)
 	g.level=g.TRANCE
@@ -222,9 +240,10 @@ func check_groove(scene: Main, level: int, boss: String) -> void:
 	var answer:=score.parts[1]
 	check(core.stream.resource_path.ends_with(boss+".ogg") and answer.stream.resource_path.ends_with(boss+"_rage.ogg"),"dedicated boss mix for "+boss)
 	check(not score.cue.playing,"no extra boss accent")
-	for part in score.parts.slice(2): check(not part.playing,"no regular voices under "+boss)
-	for part in [core,answer]:
-		check(part.playing and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"both boss phases share the eight-bar clock")
+	var count:=3 if level==g.DUB_TECHNO else 2
+	for part in score.parts.slice(count): check(not part.playing,"no regular voices under "+boss)
+	for part in score.parts.slice(0,count):
+		check(part.playing and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"all boss parts share the eight-bar clock")
 	check_attacks(core.stream,g.VOLLEY_TICKS[level-1])
 	check_attacks(answer.stream,[40,140,200] if level==g.DARK_BREAKBEAT else [0,45])
 	g.arrangement=4
@@ -238,7 +257,7 @@ func check_groove(scene: Main, level: int, boss: String) -> void:
 			check(absf(answer.volume_linear-core.volume_linear*.5)<.002,"halfway through the one-beat fade")
 	check(is_equal_approx(answer.volume_db,score.BOSS_DB),"low-health part reaches full volume")
 	scene.action("pause")
-	check(core.stream_paused and answer.stream_paused,"pause holds both boss parts")
+	for part in score.parts.slice(0,count): check(part.stream_paused,"pause holds all boss parts")
 	scene.action("pause")
 	g.hit(g.boss,1,true)
 	g.tick()
@@ -252,6 +271,199 @@ func check_groove(scene: Main, level: int, boss: String) -> void:
 		check(is_equal_approx(part.volume_db,linear_to_db(score.GAIN)-4.),"quiet drum kit after the brake")
 	check(answer.volume_linear<.001,"leave bass out of the outro")
 	scene.set_physics_process(true)
+
+func check_warm(scene: Main) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	var mix:=score.parts[0]
+	# Compare the first bass sixteenth after the kick on beat three of
+	# successive bars. Only the second bar of each pair has the red band.
+	var stream: AudioStream=score.BOSS_STREAMS[g.SYNTH][0]
+	var playback:=stream.instantiate_playback()
+	var rate:=AudioServer.get_mix_rate()
+	playback.start()
+	var samples:=playback.mix_audio(1.,roundi(16.*rate))
+	var dry:=0.
+	for bar in 8:
+		var start:=roundi((bar*2.+1.125)*rate)
+		var energy:=0.
+		for i in range(start,start+roundi(.125*rate)): energy+=samples[i].length_squared()
+		if bar%2==0: dry=energy
+		else: check(energy>2.*dry,"Warm drives the bass under the red band in bar %d"%(bar+1))
+
+	# A campaign pick just before the warning must catch it at intro
+	# volume. A pick just after it must not play a warning without a band.
+	for offset in [-1,1]:
+		scene.action("boss1")
+		g.frame=2*g.BAR-g.WARNING_TICKS+offset
+		g.start_room(true)
+		score.follow(g,false)
+		check(not score.boss_mix,"mid-bar Conductor entry keeps the outgoing groove")
+		g.tick()
+		score.follow(g,false)
+		check((g.warning>=0)==(offset<0) and score.boss_mix==(offset<0),"Warm starts only with a live band")
+		if offset<0:
+			check(mix.stream==stream and is_equal_approx(mix.volume_db,-7.),"early Warm uses intro volume")
+		while g.waiting_for_boss_music(): g.tick()
+		score.follow(g,false)
+		check(g.warning<0 and score.boss_mix and is_equal_approx(mix.volume_db,-3.),"full Conductor mix on beat one")
+
+func side_power(samples: PackedVector2Array, start: float, end: float) -> float:
+	var rate:=AudioServer.get_mix_rate()
+	var first:=roundi(start*rate)
+	var last:=roundi(end*rate)
+	var power:=0.
+	for i in range(first,last):
+		var side:=samples[i].x-samples[i].y
+		power+=side*side
+	return power/(last-first)
+
+func check_glow(scene: Main) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	var stream: AudioStream=score.BOSS_STREAMS[g.DARK_BREAKBEAT][0]
+	var playback:=stream.instantiate_playback()
+	playback.start()
+	var samples:=playback.mix_audio(1.,roundi(16.*AudioServer.get_mix_rate()))
+	playback.stop()
+	# The stereo difference isolates the pulses from the centred kick and bass.
+	for bar in 8:
+		for pulse in 6:
+			var at:=2.*bar+1.+pulse/6.
+			var attack:=side_power(samples,at+.020,at+.090)
+			var tail:=side_power(samples,at+.138,at+.164)
+			check(attack>1.25*tail,"Glow pulse %d in bar %d"%[pulse+1,bar+1])
+
+func check_serrate(scene: Main) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	var part:=score.parts[2]
+	scene.action("boss4")
+	g.invulnerable=12.
+	g.spawn_in=12.
+	# Drop below half just after the chance for a second charge. Wait for
+	# the next real mark, then keep Serrate on for back-to-back charges.
+	for i in 4*g.BAR:
+		g.tick()
+		if g.frame==3*g.HZ+1: g.boss.hp=1
+		score.follow(g,false)
+		var active: bool=(g.frame>=g.HZ and g.frame<3*g.HZ) or g.frame>=5*g.HZ
+		check((g.encounter.launch>=0)==active,"Serrate charge timing")
+		check(is_equal_approx(part.volume_linear,score.parts[0].volume_linear if active else 0.),"Serrate follows the live charge")
+	check(part.stream.resource_path.ends_with("shredder_serrate.ogg"),"dedicated Serrate part")
+	# Decode through the wrap. Compare bright attacks against the gaps
+	# between the four lock pulses, the dash and the final sideways shots.
+	var rate:=AudioServer.get_mix_rate()
+	var playback:=part.stream.instantiate_playback()
+	playback.start()
+	var samples:=playback.mix_audio(1.,roundi(17.*rate))
+	playback.stop()
+	for bar in 8:
+		for tick: int in [60,75,90,105,120,135,120+g.SHRED_TICK]:
+			var at:=roundi((bar*2.+1.+float(tick)/g.HZ)*rate)
+			var attack:=0.
+			var tail:=0.
+			for j in range(roundi(.008*rate),roundi(.042*rate)):
+				var a:=at+j
+				var b:=a+roundi(.072*rate)
+				attack+=samples[a].distance_squared_to(samples[a-1])
+				tail+=samples[b].distance_squared_to(samples[b-1])
+			check(attack>2.*tail,"Serrate attack in bar %d at tick %d"%[bar+1,tick])
+	scene.action("retry")
+	g.tick()
+	score.follow(g,false)
+	check(part.playing and part.volume_linear<.001,"retry clears Serrate until the next mark")
+
+func murk_power(samples: PackedVector2Array, at: float) -> float:
+	var rate:=AudioServer.get_mix_rate()
+	var first:=roundi(at*rate)
+	var count:=roundi(rate/32.)
+	var power:=0.
+	for i in range(first,first+count): power+=samples[i].length_squared()
+	return power/count
+
+func check_murk(scene: Main) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	var waves:=score.parts.slice(score.LAYERS)
+	scene.set_physics_process(false)
+	# These Practice seeds start with opposite directions. Cross half health
+	# after the first mark, then listen through the eight-bar wrap.
+	for seed_value in [75,76]:
+		g.start_rush(g.DUBSTEP,[],6,seed_value)
+		g.spawn_in=25.
+		g.invulnerable=25.
+		for tick in 8*g.BAR+1:
+			g.tick()
+			if g.frame==2*g.BAR+1: g.boss.hp=1
+			if g.frame==2*g.BAR: check(g.encounter.pulling==(seed_value==75),"both wave orders")
+			# Sample just after each beat. Jumping a whole bar on an audio
+			# buffer boundary would force a seek every two simulated seconds.
+			if g.frame%g.QUARTER!=1: continue
+			score.follow(g,false)
+			var marked: bool=g.frame>=2*g.BAR and g.frame%(2*g.BAR)<g.BAR
+			var direction:=int(g.encounter.pulling)
+			for i in waves.size():
+				var audible: bool=marked and (i==direction or (i==direction+2 and g.frame>=4*g.BAR))
+				var gain:=score.GAIN*db_to_linear(score.DUBSTEP_DB) if audible else 0.
+				check(is_equal_approx(waves[i].volume_linear,gain),"Murk matches the marked direction and ring count")
+		scene.action("pause")
+		for part in waves: check(part.stream_paused,"pause holds every Murk part")
+		scene.action("pause")
+		score.follow(g,true)
+		for part in waves: check(part.volume_linear<.001,"mute silences Murk")
+		scene.action("retry")
+		g.tick()
+		score.follow(g,false)
+		for part in waves: check(part.playing and part.volume_linear<.001,"retry waits for fresh arrows")
+
+	for i in waves.size():
+		var stream: AudioStream=waves[i].stream
+		var name: String=["push","pull","push_ring","pull_ring"][i]
+		check(stream.resource_path.ends_with("aftershock_%s.ogg"%name),"Murk part "+name)
+		check(stream.loop and absf(stream.get_length()-16.)<.002,"Murk follows the eight-bar song")
+		var playback:=stream.instantiate_playback()
+		playback.start()
+		var samples:=playback.mix_audio(1.,roundi(16.*AudioServer.get_mix_rate()))
+		playback.stop()
+		for phrase in 4:
+			var start:=phrase*4.
+			if i>=2:
+				var echo:=start+1.+43./g.HZ
+				check(murk_power(samples,echo-.04)<.000001 and murk_power(samples,echo+.01)>.0001,"echo enters with the second ring")
+				continue
+			# At sixteenth-note speed the filter closes twice as often.
+			# Only that beat has a gap just before the second sixteenth.
+			for beat in 2:
+				var at:=start+beat*.5
+				var attack:=murk_power(samples,at+.03125)
+				var gap:=murk_power(samples,at+.09375)
+				check((attack>2.*gap)==(i==beat),"push slows down and pull speeds up")
+	scene.set_physics_process(true)
+
+func check_early_warning(scene: Main, level: int) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	var index:=2 if level==g.DUB_TECHNO else 0
+	var part:=score.parts[index]
+	# Both warnings require one full beat in the room. Enter one tick
+	# later and the first mark and its musical cue must both be skipped.
+	for offset in [0,1]:
+		scene.action("boss%d"%level)
+		g.frame=g.QUARTER+offset
+		g.start_room(true)
+		score.follow(g,false)
+		check(not score.boss_mix,"mid-bar entry keeps the outgoing groove")
+		while g.song_frame<g.BAR-g.WARNING_TICKS: g.tick()
+		score.follow(g,false)
+		var marked:=g.encounter.launch>=0 if level==g.DUB_TECHNO else g.encounter.lane_hit>g.frame
+		check(marked==(offset==0) and score.boss_mix==marked,"only live markings start the warning in "+g.headliner())
+		if offset==0:
+			check(part.stream==score.BOSS_STREAMS[level][index] and is_equal_approx(part.volume_db,-7.),"early warning uses intro volume")
+		while g.waiting_for_boss_music(): g.tick()
+		score.follow(g,false)
+		check(score.boss_mix and is_equal_approx(score.parts[0].volume_db,score.BOSS_DB),"full boss mix on beat one")
+		if level==g.DUB_TECHNO: check((part.volume_linear>.001)==marked,"no dash sound without a lock")
 
 func check_boss(scene: Main, capture: AudioEffectCapture) -> void:
 	var g:=scene.game
@@ -320,6 +532,129 @@ func check_boss(scene: Main, capture: AudioEffectCapture) -> void:
 	check(g.state=="win" and score.level==g.DUBSTEP,"preserve the outro through practice results")
 	scene.action("home")
 	check(score.menu.playing and score.level==0,"return to the title loop")
+
+func check_finale(scene: Main, capture: AudioEffectCapture) -> void:
+	var g:=scene.game
+	var score:=scene.score
+	# An audition left on Orchestra must not follow the player into a run.
+	scene.preview_track(g.ORCHESTRA)
+	scene.action("finale")
+	check(g.finale_mix()=="orchestra","audition the old finale")
+	scene.action("boss6")
+	g.invulnerable=30.
+	await create_timer(.7).timeout
+	check(g.finale_mix()=="riot" and score.part_count==5,"The Maestro plays Riot")
+	for i in 5:
+		var part:=score.parts[i]
+		var key: String=["1","0","2","3","pulse"][i]
+		check(part.playing and part.stream.resource_path.ends_with("riot_%s.ogg"%key),"Riot part "+key)
+		check(is_equal_approx(part.volume_linear,score.GAIN),"every Riot part plays from the entrance")
+	check(score.cue.stream.resource_path.ends_with("boss_accent.ogg"),"keep the entrance accent over Riot")
+	g.boss.hp=1
+	capture.clear_buffer()
+	await create_timer(1.1).timeout
+	for i in 5: check(is_equal_approx(score.parts[i].volume_linear,score.GAIN),"keep the full mix in the last phase")
+	var peak:=0.
+	for sample in capture.get_buffer(capture.get_frames_available()):
+		peak=maxf(peak,maxf(absf(sample.x),absf(sample.y)))
+	print("Maestro mixer peak %.4f"%peak)
+	check(peak>.01 and peak<1.,"no clipping in the last phase")
+	var warning:=scene.voices[scene.voice_index]
+	scene.play_voice("warn")
+	check(is_equal_approx(warning.volume_db,8.),"the rising warning keeps its usual level")
+	g.hit(g.boss,1,true)
+	await create_timer(.23).timeout
+	check(g.state=="burst","defeat The Maestro")
+	for part in score.parts: check(part.volume_linear<.001,"clear every Riot part for the record stop")
+	await create_timer(1.15).timeout
+	for i in [0,4]: check(is_equal_approx(score.parts[i].volume_db,linear_to_db(score.GAIN)-4.),"kick and drums return for victory")
+	for i in [1,2,3]: check(score.parts[i].volume_linear<.001,"no bass, choir or lead after victory")
+	scene.action("home")
+
+func check_abilities(scene: Main, capture: AudioEffectCapture) -> void:
+	scene.set_physics_process(false)
+	var g:=scene.game
+	var score:=scene.score
+	var guard:=score.guard
+	for key in [0,3,-2]:
+		var clip: AudioStreamWAV=guard.bank[key]
+		var pcm:=clip.data
+		check(clip.stereo and pcm.count(0)<pcm.size() and pcm.decode_s32(0)==0 and pcm.decode_s32(pcm.size()-4)==0,"clean stereo guard chord")
+		check(clip.get_length()==guard.bank[0].get_length(),"transposition preserves the guard rhythm")
+
+	check_warm(scene)
+	check_glow(scene)
+	check_serrate(scene)
+	check_early_warning(scene,g.DARK_BREAKBEAT)
+	check_early_warning(scene,g.DUB_TECHNO)
+	# The Maestro still plays the separate warning. Check its chord, including
+	# across the loop seam.
+	scene.action("boss6")
+	for phrase in range(1,5):
+		g.song_offset=phrase*2*g.BAR-g.WARNING_TICKS-g.QUARTER
+		g.frame=0
+		g.start_room(true)
+		g.invulnerable=3.
+		for tick in g.QUARTER: g.tick()
+		scene.consume()
+		var warning:=scene.voices[scene.voice_index-1]
+		var before: int=[0,0,3,-2][phrase-1]
+		check(warning.stream==scene.music.warn and is_equal_approx(warning.pitch_scale,pow(2.,before/12.)),"warning uses the outgoing chord")
+		for tick in g.WARNING_TICKS-1:
+			g.tick()
+			g.events.clear()
+		g.tick()
+		# The entrance chime shares the downbeat with the first volley.
+		var volley:=scene.timbre.enemies[(scene.timbre.enemy_cursor+1)%scene.timbre.ENEMY_VOICES]
+		scene.consume()
+		var key: int=[0,3,-2,0][phrase-1]
+		check(volley.stream==scene.timbre.cache.boss and is_equal_approx(volley.pitch_scale,pow(2.,key/12.)),"volley follows the downbeat chord")
+		check(not guard.player.playing,"the sweep adds no sound of its own")
+
+	scene.action("boss6")
+	g.invulnerable=6.
+	g.spawn_in=10.
+	g.boss.hp=25
+	for tick in 5*g.QUARTER-1:
+		g.tick()
+		g.events.clear()
+	g.tick()
+	scene.consume()
+	check(not guard.player.playing,"no attack sounds under the lock and merge")
+	scene.play_voice("boss_guard")
+	var chord:=guard.player
+	scene.action("pause")
+	check(chord.stream_paused,"pause freezes the guard chord")
+	scene.action("pause")
+	check(chord.playing and score.cue.playing,"resume the guard chord and the low accent")
+	scene.action("pause")
+	scene.action("mute")
+	scene.action("mute")
+	scene.action("pause")
+	check(not chord.playing and not score.cue.playing,"mute clears paused sounds")
+	for tick in 3*g.QUARTER-1:
+		g.tick()
+		g.events.clear()
+	g.tick()
+	for slot in 6:
+		g.strike(scene.Sim.Trail.new(Vector2(50,400),Vector2.DOWN,slot,0,["fork","buckshot","rattle"]),true)
+	capture.clear_buffer()
+	score.follow(g,false)
+	scene.consume()
+	check(score.cue.playing and not chord.playing,"only the bass accent on beat one of the sweep")
+	await wait_for_mix(capture)
+	var peak:=0.
+	for frame in capture.get_buffer(capture.get_frames_available()):
+		peak=maxf(peak,maxf(absf(frame.x),absf(frame.y)))
+	print("Maestro and six repeats mixer peak %.4f"%peak)
+	check(peak>.01 and peak<1.,"headroom for the final phase and six repeats")
+	g.hit(g.boss,g.boss.hp,true)
+	g.tick()
+	score.follow(g,false)
+	scene.consume()
+	check(not chord.playing,"victory leaves no guard chord")
+	scene.action("home")
+	scene.set_physics_process(true)
 
 func check_weapons(scene: Main, capture: AudioEffectCapture) -> void:
 	var bank:=scene.timbre
@@ -411,6 +746,7 @@ func check_weapon_pitch(scene: Main) -> void:
 		var shot:=bank.players[(start+slot*2)%bank.VOICES]
 		var layer:=bank.players[(start+slot*2+1)%bank.VOICES]
 		check(shot.stream==scene.music["shot%d00"%slot],"retain original chamber sample %d"%slot)
+		check(shot.volume_db==-6.5 and layer.volume_db==shot.volume_db,"weapon trim covers the shot and upgrade layer")
 		check(shot.pitch_scale==1. and layer.pitch_scale==1.,"XP leaves chamber and layer at their original pitches")
 	g.xp=g.xp_goal()-1
 	start=bank.cursor
@@ -460,6 +796,7 @@ func check_weapon_pitch(scene: Main) -> void:
 			for i in 3:
 				var player:=bank.players[(start+i)%bank.VOICES]
 				check(player.stream==bank.cache[key+"4"] and player.bus=="Pulse 5","melee keeps pitch and effects on follow-ups and repeats")
+				check(player.volume_db==(-12. if i>0 else (-7. if echo else -5.)),"weapon trim covers melee, repeats and Rattle")
 	scene.action("again")
 	check(g.odd_time and g.xp==0,"replay restarts Odd Time")
 	scene.action("home")
@@ -519,6 +856,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		var part: AudioStreamPlayer=bank.parts[key+"3"]
 		var preview:=part.stream
 		check(part.playing and preview!=null,"pickup previews the "+key+" part")
+		check(part.volume_db==2.,"pickup preview keeps its original level")
 		for i in 3:
 			check(AudioServer.is_bus_effect_enabled(bus,i)==(scene.Sim.SOUND_MODULES.keys()[i]==key),"only the collected effect is enabled")
 		bank.stop()
@@ -530,6 +868,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		scene.consume()
 		var player:=bank.players[start]
 		check(part.playing and part.stream==preview,"shot plays the previewed "+key+" part")
+		check(player.volume_db==-5. and part.volume_db==-2.,"weapon trim covers dry sound and accompaniment")
 		check(player.stream==scene.music.shot300 and player.bus=="Pulse 4" and player.pitch_scale==1.,"process the original voice through "+key)
 		await create_timer(.5).timeout
 		var width:=0.
@@ -775,6 +1114,8 @@ func verify() -> void:
 	await check_sound_modules(scene,capture)
 	await check_prism(scene)
 	await check_boss(scene,capture)
+	await check_finale(scene,capture)
+	await check_abilities(scene,capture)
 	scene.action("soundcheck")
 	check(not scene.score.menu.playing and not scene.score.cue.playing,"Soundcheck plays alone")
 	for level in range(1,7):
@@ -825,11 +1166,25 @@ func verify() -> void:
 		else:
 			var drums:=scene.score.parts[0]
 			var bass:=scene.score.parts[1]
-			check(drums.stream.resource_path.ends_with("%d_1.ogg"%level) and drums.volume_linear>.1,"percussion comes first")
-			check(bass.stream.resource_path.ends_with("%d_0.ogg"%level) and bass.volume_linear<.001,"no bass under the drum intro")
+			var prefix:="riot" if level==scene.Sim.ORCHESTRA else str(level)
+			check(drums.stream.resource_path.ends_with(prefix+"_1.ogg") and drums.volume_linear>.1,"percussion comes first")
+			check(bass.stream.resource_path.ends_with(prefix+"_0.ogg") and bass.volume_linear<.001,"no bass under the drum intro")
 			scene.action("mix2")
 			await create_timer(.09).timeout
 			check(bass.volume_linear>.1 and drums.volume_linear>.1 and scene.score.parts[2].volume_linear<.001,"bass joins the drums before texture")
+	var cursor:=scene.game.song_frame
+	scene.key_press(KEY_TAB)
+	check(scene.game.song_frame==cursor and scene.game.arrangement==2,"retain phrase and density")
+	check(not scene.game.baked_beat() and scene.score.part_count==4 and scene.score.parts[0].stream.resource_path.ends_with("6_1.ogg"),"Orchestra keeps its live hits")
+	for name in ["overdrive","pressure","rivet","furnace","riot"]:
+		scene.key_press(KEY_TAB)
+		check(scene.game.song_frame==cursor and scene.game.arrangement==2,"retain phrase and density")
+		check(scene.game.baked_beat() and scene.score.part_count==5,"solo pulse replaces live hits")
+		for i in 5:
+			var part:=scene.score.parts[i]
+			check(part.stream.resource_path.contains("/"+name+"_") and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"finale loops "+name)
+			check((part.volume_linear>.1)==(i in [0,1,4]),"finale bass mix")
+	scene.action("finale")
 	scene.key_press(KEY_RIGHT)
 	await physics_frame
 	await physics_frame
@@ -841,9 +1196,9 @@ func verify() -> void:
 	scene.game.start_room()
 	await create_timer(.08).timeout
 	scene.action("pause")
-	for part in scene.score.parts: check(part.stream_paused,"pause freezes the score")
+	for part in scene.score.parts.slice(0,scene.score.part_count): check(part.stream_paused,"pause freezes the score")
 	scene.action("pause")
-	for part in scene.score.parts: check(not part.stream_paused,"resume score")
+	for part in scene.score.parts.slice(0,scene.score.part_count): check(not part.stream_paused,"resume score")
 	# Advance exact ticks without the frame scheduler to measure gain ramps.
 	scene.set_physics_process(false)
 	var g:=scene.game
@@ -893,6 +1248,7 @@ func verify() -> void:
 	# Decode entire loops after the live checks so this work can't stall their timers.
 	check_groove(scene,scene.Sim.DARK_BREAKBEAT,"blue_note")
 	check_groove(scene,scene.Sim.DUB_TECHNO,"shredder")
+	check_murk(scene)
 	scene.action("home")
 	check(scene.score.level==0,"stop score")
 	AudioServer.remove_bus_effect(0,0)

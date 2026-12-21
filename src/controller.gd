@@ -145,7 +145,7 @@ func save() -> void:
 
 func play_voice(key: String) -> void:
 	if muted: return
-	if key in ["boss_accent","boss_out"]:
+	if key.begins_with("boss_"):
 		score.boss_cue(key,game)
 		return
 	var xp_index:=0
@@ -165,6 +165,9 @@ func play_voice(key: String) -> void:
 	# Pool slots can play either a menu beat or a combat sound on their next use.
 	a.volume_db=CUE_DB.get(key,-3.)
 	a.pitch_scale=1.
+	if key=="warn" and game.boss:
+		# The original rising warning starts on E. Keep its contour and level.
+		a.pitch_scale=score.BossMusic.tuning(game)
 	if key.begins_with("beat") or key=="kick":
 		if game.state not in ["play","soundcheck"] or game.waiting_for_boss_music():
 			a.volume_db=-7.
@@ -215,9 +218,7 @@ func consume() -> void:
 			if not muted: timbre.install(event.data)
 			continue
 		if event.kind=="rattle":
-			if not muted:
-				var sample: AudioStream=music["shot%d01"%event.data.slot] if event.data.blade=="" else timbre.cache[event.data.blade+str(event.data.slot)]
-				timbre.play(sample,-10.,1.,timbre.sound_bus(event.data))
+			if not muted: timbre.rattle(music,event.data)
 			visual("flare",event.pos,event.color,.085,12)
 			continue
 		if event.kind=="muzzle":
@@ -380,6 +381,10 @@ func action(key: String) -> void:
 			else:
 				g.start(mode,randi())
 		"guide": g.state="guide"
+		"finale":
+			if g.state=="soundcheck" and g.level==Sim.ORCHESTRA:
+				g.finale_index=(g.finale_index+1)%Sim.FINALES.size()
+				for voice in voices: voice.stop()
 		"soundcheck": preview_track(Sim.SYNTH)
 		"pause":
 			if g.state=="play": g.state="paused"
@@ -499,7 +504,8 @@ func key_press(k: Key) -> void:
 		return
 	match k:
 		KEY_TAB:
-			if g.state=="rush_menu":
+			if g.state=="soundcheck": action("finale")
+			elif g.state=="rush_menu":
 				var weapons:=Sim.Pulse.WEAPONS
 				action("weapon_"+weapons[(weapons.find(practice_weapon)+1)%weapons.size()])
 		KEY_C: action("colour")

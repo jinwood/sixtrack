@@ -270,7 +270,7 @@ func draw_info() -> void:
 	text("RANGE RULES",146,99,23,PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
 	button("info",Rect2(607,86,87,26),"CLOSE",false,CYAN)
 	text("STATIONARY WAVES",146,139,12,LIME)
-	text("Early, Mid and Late use Synth, Dark Breakbeat and Orchestra health.",146,161)
+	text("Early, Mid and Late use enemy health from tracks 1, 3 and 6.",146,161)
 	text("The ship aims at the nearest target. All are within Buckshot range.",146,179)
 	text("The rack refills one loop after the last shot.",146,197)
 	text("BOSS   /   THE CONDUCTOR",146,232,12,LIME)

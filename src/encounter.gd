@@ -80,7 +80,7 @@ func prism(g, center_x: float) -> void:
 		else: reflections[i-1]=at
 
 func mark_lanes(g, horizontal: bool) -> void:
-	lane_hit=g.frame+2*g.QUARTER
+	lane_hit=g.frame+g.WARNING_TICKS
 	var count:=5 if horizontal else 8
 	var pitch: float=(g.SIZE.y if horizontal else g.SIZE.x)/count
 	var selected:=floori((g.pos.y if horizontal else g.pos.x)/pitch)
@@ -91,13 +91,15 @@ func mark_lanes(g, horizontal: bool) -> void:
 		var left:=pitch*(i+.12)
 		var span:=pitch*.76
 		lanes.append(Rect2(0,left,g.SIZE.x,span) if horizontal else Rect2(left,0,span,g.SIZE.y))
-	g.sound("warn")
+	# Blue Note's backing carries Glow. Only the Maestro needs separate lane cues.
+	if g.level==g.ORCHESTRA: g.sound("warn")
 
 func mark_charge(g) -> void:
 	launch=g.frame+2*g.QUARTER
 	fire_until=launch+2*g.QUARTER
 	overshoot=rng.randf_range(60.,140.)
-	g.sound("warn")
+	# Serrate covers Shredder's whole charge. The Maestro keeps the separate warning.
+	if g.level==g.ORCHESTRA: g.sound("warn")
 
 func tracking(g) -> bool:
 	return launch-g.frame>g.QUARTER
@@ -134,7 +136,7 @@ func mark_wave(g) -> void:
 	pulling=not pulling if reverse_next_wave else rng.randf()<.5
 	reverse_next_wave=not reverse_next_wave
 	double_wave=g.raging() and g.level==g.DUBSTEP
-	g.sound("warn")
+	if g.level==g.ORCHESTRA: g.sound("warn")
 
 func maestro(g, beat: int) -> void:
 	# Stagger impacts across two bars. The sweep on beat 8 uses the
@@ -189,7 +191,7 @@ func advance(g) -> void:
 		elif g.frame==launch-g.QUARTER:
 			aim_charge(g)
 			lock_teeth(g)
-			g.sound("warn")
+			if g.level==g.ORCHESTRA: g.sound("warn")
 		var t:=clampf(float(g.frame-launch)/(g.QUARTER/2),0.,1.)
 		g.boss.pos=charge_start.lerp(charge_end,t)
 		if g.frame>=launch:

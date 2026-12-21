@@ -62,6 +62,15 @@
 
 - [x] Add [Full Rush and single-boss practice](README.md#boss-rush), loadout selection and instant retries.
 - [x] Give bosses 2–6 distinct attacks and later phases. Keep The Conductor's original warning band.
+- [ ] **Playtest Warm in The Conductor’s fight.** Listen for the bass change at three seconds, then try it with six shots looping. Does it feel part of the song and give enough warning to move clear?
+- [x] Playtest Bite in Prism’s fight.
+- [ ] **Check Bite with six shots looping.** Can you hear the sharper offbeats at the split and still follow each shot through the reunion?
+- [x] Playtest Glow in Blue Note’s fight.
+- [ ] **Check Glow with six shots looping.** Try both columns and rows with the extra snare hits.
+- [x] Playtest Serrate in Shredder’s fight.
+- [ ] **Check Serrate with six shots looping.** Does the full distortion leave room for the individual notes when Shredder charges every bar?
+- [ ] **Playtest Murk in Aftershock’s fight.** Can you hear push versus pull before the ring launches? Try six looping shots and listen for the second ring below half health.
+- [ ] **Listen to The Maestro’s last phase in Practice.** The attacks no longer have their own sounds. Can you read Shredder’s lock and the push or pull from the markings alone, and hear the kick and individual pitches with six shots looping?
 - [ ] Playtest the visibility of Prism's core, Shredder's charge path and The Maestro's overlapping attacks. Compare practice builds with campaign builds.
 
 ### Environmental hazards
@@ -114,8 +123,8 @@ Revise the placeholder score before launch. Use the opening synth and 120 BPM pu
 - [ ] **Trance.** Refine the dark reverse bass and acid accents. Keep the melody restrained and leave space for Prism's offbeat spirals.
 - [ ] **Dark Breakbeat.** Listen for the scoring kick under the syncopated drums and check that Blue Note’s triplet snare fills leave room for lane warnings.
 - [ ] **Dub Techno.** Check that Shredder’s four chord attacks and charge warnings stay distinct from the echoes at low health.
-- [ ] **Dubstep.** Shape the bass movement around Aftershock's half-time ring and aimed reply. Check that the main kick remains easy to follow.
-- [ ] **Orchestra.** Build a finale around the opening motif. Test how strings and plucked echoes build into The Maestro's final phase and resolve into victory.
+- [ ] **Dubstep.** Check that the main kick and Aftershock’s aimed reply remain easy to follow through the bass movement and second ring.
+- [ ] **Playtest Riot as the finale.** It now plays through all of Track 6. Does it feel like a finale after Aftershock? Listen for the individual pitches with six shots looping and for The Maestro’s warnings under the choir. Does the last phase still lift with the full mix playing from the entrance, and does the fight resolve into victory? Press Tab in Soundcheck on Track 6 to compare the other arrangements.
 - [ ] Review loop seams, long-run repetition, boss entrances, phase changes, pause and resume, defeat and victory. Check that the current mix carries through every reward screen without an extra downbeat.
 - [ ] Listen through a full run. Check that the kick and danger cues stay audible under six looping shots, rapid XP pickups and the transition from relic to module choice.
 - [ ] Check beat calibration on speakers and headphones. Verify that the crosshair, shot bonus and charged reclaim agree after a pause or a long card choice.
