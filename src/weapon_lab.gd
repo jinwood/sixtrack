@@ -204,11 +204,13 @@ func action(key: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
+		# The number row follows its position on every keyboard layout.
+		var key: Key=event.physical_keycode if event.physical_keycode>=KEY_1 and event.physical_keycode<=KEY_4 else event.keycode
+		match key:
 			KEY_ESCAPE: action("exit")
 			KEY_SPACE,KEY_ENTER: action("play")
 			KEY_R: action("restart")
-			KEY_1,KEY_2,KEY_3,KEY_4: action("stage%d"%(event.keycode-KEY_1))
+			KEY_1,KEY_2,KEY_3,KEY_4: action("stage%d"%(key-KEY_1))
 			KEY_LEFT: action("prev")
 			KEY_RIGHT: action("next")
 			_: return

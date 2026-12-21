@@ -5,9 +5,14 @@ const FPS_OPTIONS := [0,60,90,120,144,165,200,240,360]
 # while repeatable actions and pickups sit behind the player's shots.
 const CUE_DB := {
 	"warn":8., "hurt":-2., "empty":6., "accent":2., "xp":-6.,
-	"switch0":8., "switch1":8., "switch2":8., "chamber":-16.,
-	"end0":-6., "end1":-7.
+	"switch0":8., "switch1":8., "switch2":8., "end0":-6.
 }
+# Pause has a level for each. Pulse buses feed Shots. See default_bus_layout.tres.
+const MIXERS := {"music":&"Music","shots":&"Shots","warnings":&"Warnings"}
+const WARNINGS := ["warn","hurt","empty"]
+const SaveFile = preload("res://src/save_file.gd")
+const RunLog = preload("res://src/run_log.gd")
+const SAVE_PATH := "user://sixtrack.cfg"
 var game := Sim.new()
 var images: Dictionary = {}
 var music: Dictionary = {}
@@ -25,6 +30,9 @@ var last_shake:=Vector2.ZERO
 var progress:=ConfigFile.new()
 var record:=0
 var muted:=false
+var volumes:={"music":100,"shots":100,"warnings":100}
+var run_open:=false # An attempt that the run log has not recorded yet.
+var forced_seed:=-1 # Replay a reported run with -- --seed=N.
 var show_fps:=false
 var cap:=0
 var vsync:=false
@@ -38,7 +46,7 @@ var bench_start:=0
 var bench_ready:=0
 var bench_times:=PackedInt64Array()
 var last_draw:=0
-var screen_dir:=""
+var screen_dir:="" # Set by --capture. See src/capture.gd.
 var touch_at:=Vector2.ZERO
 var finger:=-1
 var hold_time:=0.0
@@ -47,6 +55,7 @@ var practice_weapon:="pulse"
 var practice_modules: Array[String]=[]
 var practice_rounds:=Sim.MAX_ROUNDS
 const PRACTICE_KEYS:=[KEY_Q,KEY_W,KEY_E,KEY_A,KEY_S,KEY_D]
+const MOVE_KEYS:=[KEY_W,KEY_A,KEY_S,KEY_D]
 const LOOP_TEST_SEED:=120 # Same opening formation on every retry and comparison.
 
 func _ready() -> void:
@@ -79,9 +88,11 @@ func _ready() -> void:
 	benchmark="--benchmark" in args
 	for arg in args:
 		if arg.begins_with("--capture="): screen_dir=arg.trim_prefix("--capture=")
+		if arg.begins_with("--seed="): forced_seed=maxi(0,int(arg.trim_prefix("--seed=")))
 	if benchmark or screen_dir!="":
 		hdr_auto=benchmark # PNG captures use SDR.
 		use_palette(0)
+		timbre.finish()
 		cap=0
 		game.open_stage=false # Diagnostic scenes use fixed coordinates.
 		game.start("classic",45)
@@ -98,22 +109,27 @@ func _ready() -> void:
 		game.land_arrivals()
 		show_fps=benchmark
 		bench_ready=Time.get_ticks_usec()+1000000
-		if screen_dir!="": capture_screens()
+		if screen_dir!="":
+			var shots: Node=load("res://src/capture.gd").new()
+			add_child(shots)
+			shots.run(self,screen_dir)
 	else:
-		progress.load("user://sixtrack.cfg")
+		progress=SaveFile.read(SAVE_PATH)
 		hdr_auto=progress.get_value("video","hdr_auto",true)
 		restore_palette(progress.get_value("video","palette","ULTRAVIOLET"))
 		record=progress.get_value("game","best",0)
 		game.open_stage=progress.get_value("game","open_stage",true)
 		muted=progress.get_value("audio","muted",false)
+		for key: String in volumes: volumes[key]=clampi(int(progress.get_value("audio",key,100)),0,100)
 		game.offset_ms=progress.get_value("audio","offset",0)
 		game.dash_to_cursor=progress.get_value("controls","dash_to_cursor",false)
 		cap=progress.get_value("video","limit",0)
-		vsync=progress.get_value("video","vsync",false)
+		vsync=progress.get_value("video","vsync",true)
 		rig.simple=progress.get_value("video","reduced",false)
 		show_fps=progress.get_value("video","counter",false)
 	sync_output()
 	apply_frame_settings()
+	apply_volumes()
 	previous_state=game.state
 	# Release templates cannot launch a different scene by path.
 	for arg in args:
@@ -128,11 +144,16 @@ func apply_frame_settings() -> void:
 	Engine.max_fps=cap
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 
+func apply_volumes() -> void:
+	for key: String in volumes:
+		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(MIXERS[key]),volumes[key]*.01)
+
 func save() -> void:
 	if benchmark or screen_dir!="": return
 	progress.set_value("game","best",record)
 	progress.set_value("game","open_stage",game.open_stage)
 	progress.set_value("audio","muted",muted)
+	for key: String in volumes: progress.set_value("audio",key,volumes[key])
 	progress.set_value("audio","offset",game.offset_ms)
 	progress.set_value("controls","dash_to_cursor",game.dash_to_cursor)
 	progress.set_value("video","palette",palette.name)
@@ -141,7 +162,26 @@ func save() -> void:
 	progress.set_value("video","reduced",rig.simple)
 	progress.set_value("video","limit",cap)
 	progress.set_value("video","vsync",vsync)
-	progress.save("user://sixtrack.cfg")
+	SaveFile.write(progress,SAVE_PATH)
+
+func bank_score() -> void:
+	if game.test_run or game.score<=record: return
+	record=game.score
+	save()
+
+func next_seed() -> int:
+	return forced_seed if forced_seed>=0 else randi()
+
+func begin_run() -> void:
+	timbre.finish()
+	run_open=true
+
+# Leaving early still counts. Close each attempt once, however it ends.
+func finish_run(result: String) -> void:
+	bank_score()
+	if not run_open: return
+	run_open=false
+	if not benchmark and screen_dir=="": RunLog.append(RunLog.entry(game,result))
 
 func play_voice(key: String) -> void:
 	if muted: return
@@ -164,6 +204,7 @@ func play_voice(key: String) -> void:
 	voice_index=(voice_index+1)%voices.size()
 	# Pool slots can play either a menu beat or a combat sound on their next use.
 	a.volume_db=CUE_DB.get(key,-3.)
+	a.bus=&"Warnings" if key in WARNINGS else (&"Music" if key.begins_with("beat") or key=="kick" else &"Shots")
 	a.pitch_scale=1.
 	if key=="warn" and game.boss:
 		# The original rising warning starts on E. Keep its contour and level.
@@ -258,9 +299,9 @@ func consume() -> void:
 	if previous_state!=game.state:
 		if game.state in ["draft","module","home","rush_menu","playtests","paused","soundcheck"]:
 			timbre.stop()
-		if game.state in ["lost","win"] and not game.test_run:
-			record=maxi(record,game.score)
-			save()
+		if game.state in ["lost","win"]: finish_run(game.state)
+		# A browser tab can close without warning. Pausing is the last safe moment.
+		elif game.state=="paused": bank_score()
 		if game.state!="play":
 			panning=false
 			game.held=false
@@ -325,6 +366,7 @@ func reset_effects() -> void:
 
 func preview_track(track: int) -> void:
 	reset_effects()
+	timbre.finish()
 	for a in voices: a.stop()
 	score.stop()
 	game.soundcheck(track)
@@ -345,14 +387,17 @@ func action(key: String) -> void:
 				action("playtests"))
 			add_child(lab)
 		"home","rush_menu","playtests":
+			finish_run("quit")
 			g.state=key
 			for a in voices: a.stop()
 		"rush","retry","boss1","boss2","boss3","boss4","boss5","boss6":
 			reset_effects()
 			score.stop()
 			for a in voices: a.stop()
+			finish_run("restart")
 			if key=="retry": g.retry_boss()
-			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,randi(),practice_weapon)
+			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,next_seed(),practice_weapon)
+			begin_run()
 		"pass_module":
 			if g.state!="module" or g.pick_delay>0: return
 			reset_effects()
@@ -366,20 +411,17 @@ func action(key: String) -> void:
 			g.open_stage=not g.open_stage
 			save()
 		"start","classic","odd","loop2","loop4","again":
-			if key=="again" and g.rush:
-				action("rush" if g.state=="win" and not g.practice else "retry")
+			if key=="again" and g.mode.rush:
+				action("rush" if g.state=="win" and not g.mode.practice else "retry")
 				return
 			reset_effects()
-			var mode:="standard" if key=="start" else key
-			if key=="again":
-				mode="classic" if g.classic else "standard"
-				if g.odd_time: mode="odd"
-				if g.loop_test_beats: mode="loop%d"%g.loop_test_beats
-			if mode in Sim.LOOP_TESTS:
+			finish_run("restart")
+			var id: String={"start":"standard","again":g.mode.id}.get(key,key)
+			var test:=Sim.Mode.new(id).loop_beats>0
+			if test:
 				for a in voices: a.stop()
-				g.start(mode,LOOP_TEST_SEED)
-			else:
-				g.start(mode,randi())
+			g.start(id,LOOP_TEST_SEED if test else next_seed())
+			begin_run()
 		"guide": g.state="guide"
 		"finale":
 			if g.state=="soundcheck" and g.level==Sim.ORCHESTRA:
@@ -433,7 +475,12 @@ func action(key: String) -> void:
 			g.offset_ms=clampi(g.offset_ms+(5 if key=="later" else -5),-100,100)
 			save()
 		_:
-			if key.begins_with("weapon_") and g.state=="rush_menu":
+			if key.begins_with("volume_"):
+				var id:=key.get_slice("_",1)
+				volumes[id]=clampi(volumes[id]+(10 if key.ends_with("up") else -10),0,100)
+				apply_volumes()
+				save()
+			elif key.begins_with("weapon_") and g.state=="rush_menu":
 				var id:=key.trim_prefix("weapon_")
 				if id in Sim.Pulse.WEAPONS and id!=practice_weapon:
 					practice_weapon=id
@@ -524,8 +571,8 @@ func key_press(k: Key) -> void:
 			if g.state in ["play","paused"]: action("pause")
 			elif g.state in ["guide","win","lost","soundcheck","rush_menu","playtests"]: action("home")
 		KEY_R:
-			if g.rush and g.state in ["play","paused","lost","win"]: action("retry")
-			elif g.loop_test_beats and g.state in ["play","paused","lost","win"]: action("again")
+			if g.mode.rush and g.state in ["play","paused","lost","win"]: action("retry")
+			elif g.mode.loop_beats and g.state in ["play","paused","lost","win"]: action("again")
 		KEY_LEFT,KEY_RIGHT:
 			if g.state=="soundcheck":
 				preview_track(1+posmod(g.level-1+(1 if k==KEY_RIGHT else -1),Sim.GENRES.size()))
@@ -542,7 +589,7 @@ func key_press(k: Key) -> void:
 			elif g.state=="rush_menu": action("boss%d"%(k-KEY_1+1))
 			elif g.state in ["draft","module"]: action("pick%d"%(k-KEY_1))
 			elif g.state=="play": g.select_chamber(k-KEY_1)
-			elif g.state=="playtests" or (g.loop_test_beats and g.state in ["paused","lost","win"]):
+			elif g.state=="playtests" or (g.mode.loop_beats and g.state in ["paused","lost","win"]):
 				if k in [KEY_2,KEY_4]: action("loop%d"%(k-KEY_1+1))
 		KEY_0: action("pass_module")
 		KEY_SPACE: g.dash(dash_target())
@@ -557,6 +604,18 @@ func key_press(k: Key) -> void:
 				pointer_aim=false
 				g.fire()
 
+# WASD, the chip grid and the number row follow their position, so they work on
+# AZERTY, Dvorak and other layouts. Shortcuts such as M keep the printed letter.
+func layout_key(e: InputEventKey) -> Key:
+	var at:=e.physical_keycode
+	if at>=KEY_0 and at<=KEY_6 or at in MOVE_KEYS: return at
+	if at in PRACTICE_KEYS and game.state=="rush_menu": return at
+	return e.keycode
+
+func held_axis(negative: Array, positive: Array) -> int:
+	var down:=func(k: Key) -> bool: return Input.is_physical_key_pressed(k)
+	return int(positive.any(down))-int(negative.any(down))
+
 func hovered() -> String:
 	for b in buttons:
 		if b.rect.has_point(pointer): return b.key
@@ -567,7 +626,7 @@ func _input(e: InputEvent) -> void:
 	# Clicks and F fire immediately, potentially before the next physics tick.
 	if game.state=="play": game.focused=Input.is_key_pressed(KEY_SHIFT)
 	if e is InputEventKey and e.pressed and not e.echo and not e.ctrl_pressed and not e.alt_pressed:
-		key_press(e.keycode)
+		key_press(layout_key(e))
 	elif e is InputEventMouse:
 		var previous:=pointer
 		pointer=to_local(e.position)
@@ -657,7 +716,7 @@ func _physics_process(_delta: float) -> void:
 		while g.mobs.size()+g.incoming.size()<29: g.spawn_random()
 	else:
 		g.focused=Input.is_key_pressed(KEY_SHIFT)
-		g.moving=Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
+		g.moving=Vector2(held_axis([KEY_A,KEY_LEFT],[KEY_D,KEY_RIGHT]),held_axis([KEY_W,KEY_UP],[KEY_S,KEY_DOWN])).normalized()
 		if finger!=-1 and not g.held and "auto" in g.build and now-hold_time>.18 and touch_at.distance_to(pointer)<18:
 			g.held=true
 			g.fire()
@@ -704,279 +763,9 @@ func _process(dt: float) -> void:
 			print("BENCH %s %s %.1f FPS, median %.3f ms, p99 %.3f ms, %d trails, %d enemies" % [RenderingServer.get_video_adapter_name(),get_window().size,bench_frames*1e6/(us-bench_start),bench_times[bench_frames/2]/1000.0,bench_times[int(bench_frames*.99)]/1000.0,game.trails.size(),game.mobs.size()])
 			shutdown()
 
-func capture_moment(key: String) -> void:
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(screen_dir+"/"+key+".png")
-
-func capture_set_clear(splash: String="") -> void:
-	game.xp=game.xp_goal()-1
-	game.orbs.append(Sim.XPOrb.new(game.pos,game.frame))
-	game.tick()
-	consume()
-	if splash!="":
-		for i in Sim.QUARTER: game.tick()
-		await capture_moment(splash)
-	for i in game.reward_left: game.tick()
-	consume()
-
-func capture_screens() -> void:
-	muted=true
-	await capture_moment("reference")
-	view_rng.seed=67
-	rig.rand.seed=79
-	game.mobs.clear()
-	game.events.clear()
-	for pair in [[110,115],[213,185],[275,320],[671,318],[690,100],[537,204],[585,330],[57,298],[245,82],[445,87],[303,183]]:
-		game.spawn(Vector2(pair[0],pair[1]),"bug")
-	game.spawn(Vector2(181,271),"gun")
-	game.spawn(Vector2(634,187),"tank")
-	game.spawn(Vector2(476,289),"dart")
-	game.trails.clear()
-	game.trails.append(Sim.Trail.new(Vector2(99,317),Vector2(1,-.38),0,2,[],true))
-	game.trails.append(Sim.Trail.new(Vector2(362,86),Vector2(.32,1),1,5))
-	game.trails.append(Sim.Trail.new(Vector2(701,303),Vector2(-.62,-1),2,10))
-	game.trails.append(Sim.Trail.new(Vector2(117,92),Vector2(1,.44),3,11))
-	game.aim=Vector2(575,200)
-	game.modules.clear()
-	game.frame=1198
-	game.step=79
-	game.strike(game.trails[0],true)
-	game.fire()
-	consume()
-	for i in 8: game.tick()
-	consume()
-	now+=.092
-	await capture_moment("impact")
-	rig.simple=true
-	await capture_moment("reduced")
-	rig.simple=false
-	for i in 16: game.tick()
-	consume()
-	now+=.118
-	await capture_moment("after")
-	game.xp=2
-	game.orbs.append(Sim.XPOrb.new(Vector2(184,231),game.frame-5*Sim.HZ))
-	game.orbs.append(Sim.XPOrb.new(Vector2(531,116),game.frame-2*Sim.HZ))
-	await capture_moment("xp")
-	game.xp=0
-	game.dash()
-	for i in 13:
-		game.tick()
-		consume()
-		now+=Sim.DT
-	await capture_moment("rush")
-	reset_effects()
-	game.trails.clear()
-	game.mobs.clear()
-	game.orbs.clear()
-	game.pos=Vector2(255,231)
-	game.old=game.pos
-	game.aim=Vector2(530,231)
-	game.level=Sim.TRANCE
-	game.modules.assign(["vinyl","fork","rail"])
-	game.select_chamber(0)
-	game.recoil=0.
-	game.dash_left=0.
-	for pair in [[389,273],[534,300],[588,163],[507,119],[356,131]]:
-		game.spawn(Vector2(pair[0],pair[1]),"bug")
-	game.fire()
-	consume()
-	for i in 60:
-		game.tick()
-		consume()
-		now+=Sim.DT
-	await capture_moment("vinyl")
-	reset_effects()
-	game.start("standard",7)
-	game.build.assign(["heavy","stride"])
-	game.wave=game.set_count()
-	game.start_room()
-	for i in 410:
-		game.tick()
-		game.events.clear()
-	await capture_moment("boss")
-	game.boss.hp=game.boss_health()/2-1
-	for i in 61:
-		game.tick()
-		game.events.clear()
-	await capture_moment("rage")
-	game.hit(game.boss,game.boss.hp,true)
-	game.tick()
-	consume()
-	for i in 28: game.tick()
-	now+=28.*Sim.DT
-	await capture_moment("collapse")
-	while game.state=="burst": game.tick()
-	consume()
-	for i in Sim.QUARTER: game.tick()
-	await capture_moment("complete")
-	action("continue")
-	for i in Sim.PICK_DELAY: game.tick()
-	await capture_moment("relic")
-	action("pick0")
-	for i in Sim.PICK_DELAY: game.tick()
-	await capture_moment("module_1")
-	action("pick1")
-	await capture_moment("next_level")
-	for i in Sim.QUARTER: game.tick()
-	await capture_moment("chamber")
-	for level in range(Sim.SYNTH,Sim.ORCHESTRA+1):
-		reset_effects()
-		game.level=level
-		game.modules.assign(["fork","rail","vinyl"].slice(0,level/2))
-		game.wave=game.set_count()
-		game.start_room()
-		game.invulnerable=5.
-		for i in 328:
-			game.tick()
-			game.events.clear()
-		for j in 4:
-			game.spawn(Vector2(121+j*182,240+j%2*42),["bug","tank","gun","dart"][j])
-		game.aim=Vector2(641,134)
-		await capture_moment("track_%d"%level)
-		if level in [Sim.DARK_BREAKBEAT,Sim.DUBSTEP]:
-			game.hit(game.boss,game.boss_health(),true)
-			game.tick()
-			while game.state=="burst": game.tick()
-			action("continue")
-			for i in Sim.PICK_DELAY: game.tick()
-			consume()
-			action("pick0")
-			for i in Sim.PICK_DELAY: game.tick()
-			await capture_moment("module_%d"%level)
-			action("pick2")
-	game.hit(game.boss,game.boss_health(),true)
-	for i in Sim.HZ+Sim.QUARTER: game.tick()
-	consume()
-	await capture_moment("complete_final")
-	reset_effects()
-	game.start("standard",9)
-	for i in Sim.ARRIVAL_TICKS: game.tick()
-	await capture_moment("opening")
-	await capture_set_clear("xp_complete")
-	reset_effects()
-	consume()
-	await capture_set_clear("xp_complete_upgrade")
-	await capture_moment("locked")
-	for i in Sim.PICK_DELAY: game.tick()
-	await capture_moment("draft")
-	reset_effects()
-	game.level=Sim.ORCHESTRA
-	game.wave=0
-	game.capacity=Sim.MAX_ROUNDS
-	game.build.assign(["auto","armor","arc","heavy","magnet","double","stride","cut","gravity","nova","drop"])
-	game.max_hp=7
-	game.hp=7
-	game.start_room()
-	await capture_set_clear()
-	for i in Sim.PICK_DELAY: game.tick()
-	await capture_moment("final_draft")
-	action("pick0")
-	game.toggle_god_mode()
-	await capture_moment("god_mode")
-	game.toggle_god_mode()
-	await capture_moment("crescendo")
-	game.xp=game.xp_goal()-12
-	for i in 40:
-		game.moving=Vector2.RIGHT if i<30 else Vector2.UP
-		game.tick()
-		track_motion()
-		consume()
-	await capture_moment("corner")
-	await capture_set_clear("xp_complete_intro")
-	await capture_moment("intro")
-	reset_effects()
-	game.start("classic",7)
-	game.trails[0].flash=.125
-	for screen in ["play","home","paused","guide"]:
-		if screen=="paused":
-			game.start("classic",7)
-			game.build.assign(["heavy","stride","double","auto","drop","armor","cut","gravity","nova","arc","reach","magnet"])
-			game.modules.assign(["fork","vinyl","rail"])
-			game.state="paused"
-		else: game.state=screen
-		await capture_moment(screen)
-	for screen in ["lost","win"]:
-		game.state=screen
-		await capture_moment(screen)
-	preview_track(Sim.DARK_BREAKBEAT)
-	for i in 90: game.tick()
-	await capture_moment("soundcheck")
-	game.start("classic",7)
-	for cards in [["bore","stable","lead"],["reach","reset","pickup"],["sustain","tap","slow"],["heavy","battery","auto"],["stride","cut","armor"],["drop","arc","nova"],["cross","gravity","double"],["spread","arc","gravity"]]:
-		game.wave=game.set_count() if game.catalog.mods[cards[0]].relic else 0
-		game.start_room()
-		game.state="draft"
-		game.offers.assign(cards)
-		game.relic=game.catalog.mods[cards[0]].relic
-		pointer=Vector2(430,260)
-		now+=.18
-		await capture_moment("draft_"+cards[0])
-	game.start("classic",7)
-	game.build.assign(["heavy","spread","double","battery","stable","bore","lead"])
-	game.modules.assign(["fork","buckshot","rattle"])
-	game.trails.clear()
-	game.aim=game.pos+Vector2.RIGHT*260
-	for i in 6:
-		var origin:=Vector2(120+103*i,90+240*(i%2))
-		var trail:=Sim.Trail.new(origin,origin.direction_to(game.pos),i,i*2,game.modules)
-		game.trails.append(trail)
-		game.projectile_at(origin.lerp(game.pos,.65),Vector2.DOWN*100.)
-	game.strike(game.trails[2],true)
-	consume()
-	await capture_moment("stacked")
-	rig.simple=true
-	await capture_moment("stacked_reduced")
-	rig.simple=false
-	reset_effects()
-	action("rush_menu")
-	await capture_moment("rush_menu")
-	for track in range(Sim.TRANCE,Sim.ORCHESTRA+1):
-		game.start_rush(track,[],6,7)
-		game.invulnerable=12.
-		game.boss.hp=game.boss_health()/4
-		for tick in [0,3*Sim.BAR,205,270,560,1010][track-1]:
-			game.tick()
-			game.events.clear()
-		await capture_moment("rush_%d"%track)
-	game.start("standard",7)
-	game.level=Sim.DUB_TECHNO
-	game.start_room()
-	game.spawn_in=99.
-	game.spawn(Vector2(572,98),"tank")
-	game.spawn(Vector2(725,173),"bug")
-	for i in 40: game.tick()
-	await capture_moment("amplifier")
-	game.level=Sim.DARK_BREAKBEAT
-	game.start_room()
-	game.spawn(Vector2(155,132),"flanker")
-	game.spawn(Vector2(732,210),"tank")
-	for i in 145: game.tick()
-	await capture_moment("specialists")
-	rig.simple=true
-	await capture_moment("specialists_reduced")
-	# A single round, its playable crossing and the exposed tank core.
-	reset_effects()
-	game.start("standard",7)
-	game.incoming.clear()
-	game.aim=game.pos+Vector2.RIGHT*230.
-	game.fire()
-	game.spawn(game.pos+Vector2.RIGHT*160.,"tank")
-	for i in 68:
-		game.moving=Vector2.UP if i<36 else Vector2.DOWN
-		game.tick()
-		track_motion()
-		consume()
-		now+=Sim.DT
-		if i==6: await capture_moment("kick_reduced")
-		if i==49: await capture_moment("pluck_ready_reduced")
-	rig.simple=false
-	await capture_moment("pluck")
-	shutdown()
-
 func shutdown() -> void:
 	if exiting: return
+	finish_run("quit")
 	exiting=true
 	timbre.stop()
 	score.stop()

@@ -15,11 +15,15 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 STEAM = Path.home() / ".local/share/Steam/steamapps/common/Godot Engine/godot.x11.opt.tools.64"
+# Parts of tests/run.gd. The bot trials take the longest, so each gets a process.
+BOTS = ("pulse", "saber", "lance")
+PACE = ("pace-standard", "pace-classic")
+COMBAT = ("core", *BOTS, *PACE)
 SUITES = {
-    "run": "FAILURES: 0",
     "open_stage": "Open Stage failures: 0",
     "phosphor": "Phosphor failures: 0",
     "score": "Score failures: 0",
+    "session": "Session failures: 0",
     "weapon_lab": "Weapon Lab failures: 0",
     "video": "Video settings failures: 0",
 }
@@ -90,7 +94,7 @@ def run(work, name, binary, *args, graphical=False, expect=None):
     env = dict(os.environ, XDG_DATA_HOME=str(work / data))
     if graphical:
         command = virtual_display(work, command, env)
-    label = "combat and progression" if name == "run" else name
+    label = f"combat ({name})" if name in COMBAT else name
     print(f"Running {label}…", flush=True)
     result = subprocess.run(["timeout", "-k", "10s", "5m", *command], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -151,34 +155,35 @@ def captures(work, binary):
 
 def workflow(work, target):
     editor = prepare(work)
-    suites = ["run", "open_stage", "phosphor"]
-    flags = []
+    quick = ["core", "open_stage", "phosphor", "session"]
     if target == "playtest":
-        flags = ["--", "--quick"]
+        suites = quick
         for extra in os.getenv("EXTRA", "").split():
             if extra not in ("score", "weapon_lab", "video"):
                 raise RuntimeError(f"Unknown extra suite: {extra}")
             if extra not in suites:
                 suites.append(extra)
     elif target == "balance":
-        suites = ["run"]
+        suites = [*COMBAT]
     elif target == "visual":
         suites = ["video"]
     else:
-        suites.extend(["score", "weapon_lab"])
+        suites = [*quick, *BOTS, "weapon_lab"]
         if target == "release":
-            suites.append("video")
-    if target in ("balance", "release"):
-        flags = ["--", "--pace"]
+            suites += [*PACE, "video"]
+        suites.append("score")
 
     def test(name):
-        args = flags if name == "run" else []
-        run(work, name, editor, "--script", f"tests/{name}.gd", *args,
-            graphical=name == "video", expect=SUITES[name])
+        combat = name in COMBAT
+        script = "run" if combat else name
+        args = ["--", f"--part={name}"] if combat else []
+        run(work, name, editor, "--script", f"tests/{script}.gd", *args,
+            graphical=name == "video", expect="FAILURES: 0" if combat else SUITES[name])
 
     run(work, "import", editor, "--import")
     # Only the independent test processes overlap. Each has its own save directory.
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    # Leave half the cores free. The audio and video suites wait on real time.
+    with ThreadPoolExecutor(max_workers=max(2, min(8, (os.cpu_count() or 2) // 2))) as pool:
         list(pool.map(test, suites))
     if target == "balance":
         publish(weapons(work, editor))

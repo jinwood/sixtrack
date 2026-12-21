@@ -37,9 +37,9 @@ func offbeat_tick() -> int:
 func enemy_health(kind: String) -> int:
 	return super.enemy_health(kind)+int(rules==Rules.LEGACY and kind=="bug" and level>=DARK_BREAKBEAT)
 
-func _init(stage: int, chips: Array, focus:=false, fast:=false, mode:=Rules.LIVE) -> void:
+func _init(stage: int, chips: Array, focus:=false, fast:=false, ruleset:=Rules.LIVE) -> void:
 	rapid=fast
-	rules=mode
+	rules=ruleset
 	capacity=[2,5,6,MAX_ROUNDS][stage] if rules==Rules.LEGACY else ROUNDS[stage]
 	modules.assign(chips)
 	for i in capacity: patterns.append(Pulse.new(chamber_modules(i),focus))

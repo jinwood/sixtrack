@@ -21,6 +21,8 @@ var enemy_cursor:=0
 var players: Array[AudioStreamPlayer]=[]
 var cursor:=0
 var cache: Dictionary={}
+var pending: Dictionary[String,Callable]={} # Clips still to synthesize.
+const FRAME_BUDGET:=3000 # Microseconds per frame while the title is up.
 var last_cue: Dictionary={}
 var active_stacks: Dictionary[StringName,Dictionary]={}
 var parts: Dictionary[String,AudioStreamPlayer]={}
@@ -35,36 +37,58 @@ func _ready() -> void:
 	add_child(pickup_timer)
 	for i in VOICES:
 		var a:=AudioStreamPlayer.new()
+		a.bus=&"Shots"
 		add_child(a)
 		players.append(a)
 	for key in CUES:
-		if key not in xp_sounds: cache[key]=synthesize([key],0)
+		if key not in xp_sounds: pending[key]=synthesize.bind([key],0)
 	for i in ENEMY_VOICES:
 		var a:=AudioStreamPlayer2D.new()
 		a.attenuation=0. # Distance is measured from the ship, not the viewport centre.
 		a.max_distance=4096.
+		a.bus=&"Warnings"
 		add_child(a)
 		enemies.append(a)
-	for key in Sim.STATS: cache[key]=synthesize([key],0)
-	cache["arrival"]=synthesize(["arrival"],0)
+	for key in Sim.STATS: pending[key]=synthesize.bind([key],0)
+	pending["arrival"]=synthesize.bind(["arrival"],0)
 	# Buckshot and Press have dedicated samples. Rattle supplies its own tails.
 	for chip in ["fork","rail","vinyl","saber","lance","pluck"]:
-		for slot in NOTES.size(): cache[chip+str(slot)]=synthesize([chip],slot)
+		for slot in NOTES.size(): pending[chip+str(slot)]=synthesize.bind([chip],slot)
 	for slot in NOTES.size():
 		for i in 4:
-			cache["install%d_%d"%[slot,i]]=synthesize(["install"],slot,[2,3,4,6][i])
+			pending["install%d_%d"%[slot,i]]=synthesize.bind(["install"],slot,[2,3,4,6][i])
 		# Keep the musical parts separate from the short weapon voices. A
 		# rapid reclaim retriggers the part instead of piling up long tails.
 		for key in Sim.SOUND_MODULES:
 			var id: String=key+str(slot)
 			var part:=AudioStreamPlayer.new()
 			part.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+			part.bus=&"Shots"
 			add_child(part)
 			parts[id]=part
 			for variant in 4:
-				cache[id+str(variant)]=phrase(key,slot,variant)
+				pending[id+str(variant)]=phrase.bind(key,slot,variant)
+
+# Synthesizing every clip takes most of a second. Spread it over the title
+# screen, then finish any that are left before a run starts.
+func _process(_delta: float) -> void:
+	var stop:=Time.get_ticks_usec()+FRAME_BUDGET
+	while not pending.is_empty():
+		clip(pending.keys()[0])
+		if Time.get_ticks_usec()>=stop: return
+	set_process(false)
+
+func finish() -> void:
+	for key: String in pending.keys(): clip(key)
+
+func clip(key: String) -> AudioStreamWAV:
+	if pending.has(key):
+		cache[key]=pending[key].call()
+		pending.erase(key)
+	return cache[key]
 
 func _exit_tree() -> void:
+	pending.clear()
 	clear_buses()
 
 func clear_buses() -> void:
@@ -88,7 +112,7 @@ func enemy(event: Dictionary, g: Sim, count: int) -> void:
 	var a:=enemies[enemy_cursor]
 	enemy_cursor=(enemy_cursor+1)%ENEMY_VOICES
 	a.position=event.pos
-	a.stream=cache["arrival" if event.arrival else event.voice]
+	a.stream=clip("arrival" if event.arrival else event.voice)
 	# Spread simultaneous unisons slightly in pitch. Keep the nearest cues readable.
 	var pitch:=lerpf(1.06,.94,a.position.y/g.world_size.y)
 	if event.voice=="boss":
@@ -113,7 +137,7 @@ func install(data: Dictionary) -> void:
 	for copies in data.stack.values(): total+=copies
 	var i: int=total-data.pickups.size()
 	for pickup in data.pickups:
-		pickup_notes.append({"stream":cache["install%d_%d"%[data.slot,i%4]],"bus":bus,
+		pickup_notes.append({"stream":clip("install%d_%d"%[data.slot,i%4]),"bus":bus,
 			"slot":data.slot,"key":pickup.key,"copies":pickup.copies})
 		i+=1
 	if pickup_timer.is_stopped(): play_pickup_note()
@@ -130,14 +154,14 @@ func play_pickup_note() -> void:
 func play_part(key: String, slot: int, copies: int, gain: float) -> void:
 	var id:=key+str(slot)
 	var part:=parts[id]
-	part.stream=cache[id+str((copies-1)%4)]
+	part.stream=clip(id+str((copies-1)%4))
 	part.volume_db=gain+minf(2.,.5*(copies-1))
 	part.play()
 
 # Each pitch has its own chain. Only adjust it on pickup or after a reset.
 func sound_bus(data: Dictionary) -> StringName:
 	var stack: Dictionary=data.stack
-	if stack.is_empty(): return &"Master"
+	if stack.is_empty(): return &"Shots"
 	var bus:=StringName("Pulse %d"%(data.slot+1))
 	if active_stacks.get(bus)==stack: return bus
 	var index:=AudioServer.get_bus_index(bus)
@@ -186,12 +210,12 @@ func sound_bus(data: Dictionary) -> StringName:
 	AudioServer.set_bus_mute(index,false)
 	return bus
 
-func play(stream: AudioStream, gain: float, pitch:=1., bus: StringName=&"Master") -> void:
+func play(stream: AudioStream, gain: float, pitch:=1., bus: StringName=&"Shots") -> void:
 	var a:=players[cursor]
 	cursor=(cursor+1)%VOICES
 	a.stream=stream
 	# Web samples bypass bus effects. Only stream voices that need processing.
-	a.playback_type=AudioServer.PLAYBACK_TYPE_STREAM if bus!=&"Master" else AudioServer.PLAYBACK_TYPE_DEFAULT
+	a.playback_type=AudioServer.PLAYBACK_TYPE_STREAM if bus!=&"Shots" else AudioServer.PLAYBACK_TYPE_DEFAULT
 	a.bus=bus
 	a.volume_db=gain
 	a.pitch_scale=pitch
@@ -215,11 +239,11 @@ func prepare_xp(bank: AudioStreamWAV) -> void:
 	var offset:=0
 	while offset<pcm.size():
 		for key in ["xp","pickup","sustain"]:
-			var clip:=AudioStreamWAV.new()
-			clip.format=AudioStreamWAV.FORMAT_16_BITS
-			clip.mix_rate=bank.mix_rate
-			clip.data=pcm.slice(offset,offset+size)
-			xp_sounds[key].append(clip)
+			var tap:=AudioStreamWAV.new()
+			tap.format=AudioStreamWAV.FORMAT_16_BITS
+			tap.mix_rate=bank.mix_rate
+			tap.data=pcm.slice(offset,offset+size)
+			xp_sounds[key].append(tap)
 			offset+=size
 	for key in ["pickup","sustain"]: cache[key]=xp_sounds[key][0]
 
@@ -228,7 +252,7 @@ func cue(key: String, clock: float, xp_index:=0) -> void:
 	if clock-last_cue.get(key,-1.)<.075: return
 	last_cue[key]=clock
 	var gain:=-3. if key in ["offbeat","breakbeat"] else -5.
-	play(xp_sounds[key][xp_index] if xp_index else cache[key],gain)
+	play(xp_sounds[key][xp_index] if xp_index else clip(key),gain)
 
 func layer(slot: int, mods: Array, echo: bool, extra: bool, lead: bool, charged: bool) -> AudioStreamWAV:
 	var recipe: Array[String]=[]
@@ -258,7 +282,7 @@ func prepare(mods: Array) -> void:
 		if "double" in mods: layer(slot,mods,true,true,false,false)
 
 func rattle(samples: Dictionary, data: Dictionary) -> void:
-	var sample: AudioStream=samples["shot%d01"%data.slot] if data.blade=="" else cache[data.blade+str(data.slot)]
+	var sample: AudioStream=samples["shot%d01"%data.slot] if data.blade=="" else clip(data.blade+str(data.slot))
 	play(sample,WEAPON_DB-10.,1.,sound_bus(data))
 
 func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
@@ -271,15 +295,15 @@ func shot(samples: Dictionary, mods: Array, data: Dictionary) -> void:
 	if "buckshot" in data.voices: gain-=2.
 	var bus:=sound_bus(data)
 	if data.blade!="":
-		play(cache[data.blade+str(data.slot)],gain-(2. if data.echo else 0.),1.,bus)
+		play(clip(data.blade+str(data.slot)),gain-(2. if data.echo else 0.),1.,bus)
 	else:
 		play(samples[key],gain,1.,bus)
 	if overlay: play(overlay,gain,1.,bus)
-	if data.get("pluck",false): play(cache["pluck"+str(data.slot)],-4.,1.,bus)
+	if data.get("pluck",false): play(clip("pluck"+str(data.slot)),-4.,1.,bus)
 	for voice in data.voices:
 		# Press takes the main sample when mixed with Buckshot.
-		var clip: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else cache[voice+str(data.slot)]
-		play(clip,gain-2.,1.,bus)
+		var sample: AudioStream=samples["shot%d1%d"%[data.slot,int(data.echo)]] if voice=="buckshot" else clip(voice+str(data.slot))
+		play(sample,gain-2.,1.,bus)
 	for effect in data.stack:
 		play_part(effect,data.slot,data.stack[effect],WEAPON_DB-1.5*(data.stack.size()-1))
 

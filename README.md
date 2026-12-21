@@ -289,7 +289,7 @@ The final hit brakes the music for one beat. Six ascending notes ring out as the
 
 | Input | Action |
 | --- | --- |
-| WASD / arrows | Accelerate and steer |
+| WASD / arrows | Accelerate and steer. WASD and the number row follow key position, so they also work on AZERTY, Dvorak and other layouts. |
 | Hold Shift | Brake, reduce recoil and tighten spread |
 | Mouse / left click | Aim / attack with the equipped weapon |
 | Tab in Boss Rush / Practice setup | Cycle the starting weapon |
@@ -310,6 +310,10 @@ The final hit brakes the music for one beat. Six ascending notes ring out as the
 | F8 | Toggle God Mode for testing |
 | F9 | Skip the current set or boss during play. Disables personal best for this run. |
 | [ and ] | Adjust beat timing by 5 ms |
+
+**Pause to set the Music, Shots and Warnings levels.** Shots covers weapons, reclaims, pickups and upgrades. Warnings covers enemy arrivals and attacks, the rising warning, damage and an empty rack. The bass and pad cues in the first five boss fights belong to the track, so they follow Music.
+
+Your personal best updates when a run ends, when you pause and when you leave early.
 
 God Mode is available from Controls, Pause or F8. It blocks damage from collisions, projectiles and boss attacks. It stays on across tracks and retries until turned off or the game closes. Runs that used God Mode keep their score but cannot update the personal best, even if you turn it off mid-run.
 
@@ -392,20 +396,21 @@ Each new specialist starts alone for two seconds on its debut track. Later speci
 
 ## Simulation and rendering
 
-Open the pause menu to change video settings. The game saves each change immediately. The default is uncapped, with VSync off. The two settings are independent. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. A bar takes 240 ticks in 4/4, 210 in 7/8 and 150 in 5/8. Keep the physics project setting aligned with Sim.HZ.
+Open the pause menu to change video settings. The game saves each change immediately. VSync is on by default, with no separate frame limit. Turn VSync off with F5 for the lowest input latency. The two settings are independent. An existing settings file keeps its earlier choice. Turning off VSync preserves your frame limit. The monitor and compositor may still impose a limit. Frame limits include 60, 90, 120, 144, 165, 200, 240 and 360. The simulation expects 120 physics ticks per second. One quarter note takes 60 ticks. A bar takes 240 ticks in 4/4, 210 in 7/8 and 150 in 5/8. Keep the physics project setting aligned with Sim.HZ.
 
-- src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades, the boss and timeline. Input actions fire immediately and the fixed step advances motion and repeats.
-- src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
+- src/mode.gd defines each way to play: its routes, XP goals, starting rounds, crowd pacing and whether it can set a personal best. Add a mode there instead of adding a flag to the simulation.
+- src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades and the timeline. Input actions fire immediately and the fixed step advances motion and repeats.
+- src/encounter.gd holds everything the bosses do, with a section each for movement, attacks and shots. It also tracks reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Shredder also keeps shredder_serrate.ogg in sync and turns it up only from the start of tracking until the trail expires. Beat scoring stays on the simulation clock.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/save_file.gd checks each settings file before swapping it in and keeps the previous one as a backup. src/capture.gd stages the PNG captures. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Shredder also keeps shredder_serrate.ogg in sync and turns it up only from the start of tracking until the trail expires. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
 - src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
 - phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections.
 - F6 reduces spark density and peak brightness. It disables bloom, shake, grid ripples, dash ribbons and loose fragments while preserving warning bands, enemy shots and reload markers.
 - src/boss_music.gd tunes boss volleys and warnings to the eight-bar progression. It also synthesizes the chord for The Conductor’s guard in A minor, C major and G major at startup, so changing chords leaves the note spacing intact.
-- src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
+- src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. It spreads the work over the title screen and finishes any remaining clips before a run starts. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
 - src/preview.gd draws record sleeves for upgrades and relics, plus the shared weapon slots, chips and replacement cards. src/turntable.gd steers the title screen’s six traces with the pointer.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
 
@@ -427,7 +432,7 @@ Run `python3 tools/score.py` to regenerate the campaign music, including the men
 
 ## Art sources
 
-The ship, thrusters, weapons, shells and reward records are drawn in code. The palettes live in [phosphor/phosphor.gd](phosphor/phosphor.gd). The [art directory](art/) supplies the icon, wordmark, upgrade symbols, halo and fonts. The original industrial artwork and its generator in tools/mill.cpp remain available for reference. The Linux preset excludes the retired textures and shaders.
+The ship, thrusters, weapons, shells and reward records are drawn in code. The palettes live in [phosphor/phosphor.gd](phosphor/phosphor.gd). The [art directory](art/) supplies the icon, wordmark, upgrade symbols, halo and fonts.
 
 ## Verify and export
 
@@ -437,15 +442,15 @@ You need GNU Make, Python 3.8+, GNU `timeout` and Godot 4.8. The [Linux runner](
 
 | Command | Checks and outputs |
 | --- | --- |
-| `make playtest` | Quick combat, campaign progression, frame scheduling, Open Stage and Phosphor checks. Exports and launches the candidate headlessly for 120 frames before updating `build/Sixtrack.x86_64`. |
-| `make test` | All five headless suites, including 30 seeded survival runs, the audio mixer and Weapon Lab. Leaves the build unchanged. |
+| `make playtest` | Quick combat, campaign progression, frame scheduling, Open Stage, Phosphor, save and input checks. Exports and launches the candidate headlessly for 120 frames before updating `build/Sixtrack.x86_64`. |
+| `make test` | All headless suites, including 30 seeded survival runs, the audio mixer and Weapon Lab. Leaves the build unchanged. |
 | `make balance` | Combat and survival tests, Standard and Quick Start pacing, then 672 Weapon Lab trials from source. Updates `build/Sixtrack-weapons.csv` after validation. |
 | `make visual` | Video settings, menu input and pixel tests, then an automated PNG capture check from source on a virtual display. |
 | `make release` | All headless suites, pacing and video tests, then startup, Weapon Lab, screenshots and a 1080p benchmark on the candidate export. Updates only the local Linux executable. |
 
 The quick build skips the long bot trials. Add focused suites before the build with `make playtest EXTRA="score weapon_lab video"`. Choose any subset, for example `make playtest EXTRA=score` after changing the mixer.
 
-The runner imports assets first, isolates test saves and checks both exit codes and Godot errors. Only verified files replace the previous outputs, using a rename on the same filesystem. Temporary files and captures are removed on exit. None of these commands deploys the game or generates gameplay video.
+The runner imports assets first, isolates test saves and checks both exit codes and Godot errors. Independent suites run side by side on up to half the CPU cores. To run one part of the combat suite, use `godot --headless --script tests/run.gd -- --part=saber`. The parts are `core`, `pulse`, `saber`, `lance`, `pace-standard` and `pace-classic`. Only verified files replace the previous outputs, using a rename on the same filesystem. Temporary files and captures are removed on exit. None of these commands deploys the game or generates gameplay video.
 
 Rendered checks require `xvfb-run` with `xauth`, or `kwin_wayland` with Xwayland and `dbus-run-session`. They fail if neither is available. Use `make visual KEEP_CAPTURES=1` to inspect the verified PNGs in a temporary directory. The benchmark prints the adapter name so you can distinguish a software render from a GPU performance measurement.
 
@@ -453,7 +458,7 @@ The Weapon Lab export runs 504 wave trials and 168 boss trials across both trigg
 
 The Phosphor tests check that fragments tile each shell across all six tracks, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
 
-For a pacing check, `make balance` runs `tests/run.gd` with `--pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:06, 2:34, 2:18, 2:27 and 2:31.
+For a pacing check, `make balance` runs the `pace-standard` and `pace-classic` parts of `tests/run.gd`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:06, 2:34, 2:18, 2:27 and 2:31.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |
@@ -463,6 +468,14 @@ For a pacing check, `make balance` runs `tests/run.gd` with `--pace`. It reports
 | 4 | 28 | 28.07 s | — | — |
 
 The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, rapid bursts, timed turns, plucks, overlapping Rattle waves, tank openings, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots steer away from closing enemies and bullets, dodge Shredder’s locked charge and cross Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+
+GitHub Actions runs `make test` on pull requests and pushes to `main`. See [tests.yml](.github/workflows/tests.yml).
+
+### Replay a reported run
+
+Pause and results show the run’s **seed**. Start the game with `./build/Sixtrack.x86_64 -- --seed=1234` and choose the same mode to get the same formations, drafts and boss patterns. Later spawns also depend on how you move and shoot. The seed applies until you close the game. The loop length playtests always use their own fixed seed.
+
+Each attempt also adds one line of JSON to `runs.jsonl` in the game’s data folder, usually `~/.local/share/godot/app_userdata/Sixtrack/` on Linux. It records the version, mode, seed, build and result, then the time, XP, missed notes, hits taken and Tap healing for each set or boss. The file stays on your computer. At 1 MB the game starts a new one and keeps the last as `runs.jsonl.old`.
 
 ## Web playtest
 

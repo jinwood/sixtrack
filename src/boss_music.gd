@@ -30,6 +30,7 @@ func _ready() -> void:
 	for key: int in ROOTS:
 		if not bank.has(key): bank[key]=render(key)
 	player.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+	player.bus=&"Warnings"
 	add_child(player)
 
 func play_guard(g: Sim, gain_db: float) -> void:

@@ -798,7 +798,7 @@ func check_weapon_pitch(scene: Main) -> void:
 				check(player.stream==bank.cache[key+"4"] and player.bus=="Pulse 5","melee keeps pitch and effects on follow-ups and repeats")
 				check(player.volume_db==(-12. if i>0 else (-7. if echo else -5.)),"weapon trim covers melee, repeats and Rattle")
 	scene.action("again")
-	check(g.odd_time and g.xp==0,"replay restarts Odd Time")
+	check(g.mode.odd_time and g.xp==0,"replay restarts Odd Time")
 	scene.action("home")
 	scene.reset_effects()
 
@@ -920,7 +920,7 @@ func check_sound_modules(scene: Main, capture: AudioEffectCapture) -> void:
 		bank.cursor=start
 		g.strike(scene.Sim.Trail.new(g.pos,Vector2.RIGHT,2,0),echo)
 		scene.consume()
-		check(bank.players[start].bus=="Master","reused players leave the neighbouring chamber dry")
+		check(bank.players[start].bus=="Shots","reused players leave the neighbouring chamber dry")
 	await create_timer(.08).timeout
 	scene.action("mute")
 	capture.clear_buffer()
@@ -1076,6 +1076,7 @@ func verify() -> void:
 	AudioServer.add_bus_effect(0,capture)
 	var scene:=Main.new()
 	root.add_child(scene)
+	scene.timbre.finish()
 	check(scene.music.has("xp"),"XP pickup sound imported")
 	check(scene.music.has("trance_kick"),"trance kick imported")
 	scene.muted=false

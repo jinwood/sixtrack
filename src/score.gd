@@ -53,6 +53,8 @@ func prepare_synth(samples: Dictionary) -> void:
 				synth_hits[key]=hit
 
 func _ready() -> void:
+	menu.bus=&"Music"
+	cue.bus=&"Music"
 	add_child(menu)
 	add_child(cue)
 	add_child(guard)
@@ -62,6 +64,7 @@ func _ready() -> void:
 	for i in LAYERS+MURK.size():
 		var part:=AudioStreamPlayer.new()
 		part.volume_linear=0.
+		part.bus=&"Music"
 		add_child(part)
 		parts.append(part)
 
@@ -130,7 +133,7 @@ func follow(g: Sim, muted: bool) -> void:
 	var count:=LAYERS+int(pulse)
 	if dedicated: count=BOSS_STREAMS[g.level].size()
 	elif aftershock: count+=MURK.size()
-	elif g.odd_time: count=1 # Only the pad sustains across shortened bars.
+	elif g.mode.odd_time: count=1 # Only the pad sustains across shortened bars.
 	var restart:=finale!=arrangement or level!=g.level or boss_mix!=dedicated or part_count!=count or g.song_frame<last_frame
 	if restart:
 		stop_layers()
@@ -141,7 +144,7 @@ func follow(g: Sim, muted: bool) -> void:
 		for i in count:
 			var stream: AudioStreamOggVorbis
 			if boss_mix: stream=BOSS_STREAMS[level][i]
-			elif synth: stream=SYNTH_LOOPS[Sim.Mix.TEXTURE-1 if g.odd_time else i]
+			elif synth: stream=SYNTH_LOOPS[Sim.Mix.TEXTURE-1 if g.mode.odd_time else i]
 			elif aftershock and i>=LAYERS: stream=MURK[i-LAYERS]
 			else:
 				var prefix:=str(level) if finale in ["","orchestra"] else finale
@@ -150,7 +153,7 @@ func follow(g: Sim, muted: bool) -> void:
 			stream.loop=true
 			parts[i].stream=stream
 	# In Odd Time skip the end of each bar so the pad stays with the bass.
-	var tick:=g.bar_number*Sim.BAR+g.bar_tick() if g.odd_time else g.song_frame
+	var tick:=g.bar_number*Sim.BAR+g.bar_tick() if g.mode.odd_time else g.song_frame
 	var cursor:=fmod(float(tick)/Sim.HZ,LOOP_SECONDS)
 	# The first simulation tick represents step zero. Don't seek past the
 	# opening drum transient when starting a new fight from silence.
@@ -164,7 +167,7 @@ func follow(g: Sim, muted: bool) -> void:
 	if restart: AudioServer.lock()
 	for i in count:
 		var part:=parts[i]
-		var active:=g.arrangement>=Sim.Mix.TEXTURE if g.odd_time else (i<g.arrangement or i==LAYERS)
+		var active:=g.arrangement>=Sim.Mix.TEXTURE if g.mode.odd_time else (i<g.arrangement or i==LAYERS)
 		# Follow the live charge from targeting to trail expiry. Losing health
 		# between cues must not bring in a partial charge.
 		if boss_mix and level==Sim.DUB_TECHNO and i==2: active=serrate

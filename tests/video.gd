@@ -297,7 +297,7 @@ func check_practice_picker(scene: Main) -> void:
 		await click_practice(scene,"socket_"+key,true)
 		check(scene.practice_modules==[key],"selected chip "+key)
 		await click_practice(scene,"boss%d"%track)
-		check(g.practice and g.level==track and g.modules==[key],"single boss equips "+key)
+		check(g.mode.practice and g.level==track and g.modules==[key],"single boss equips "+key)
 		var shot:=InputEventMouseButton.new()
 		shot.button_index=MOUSE_BUTTON_LEFT
 		shot.position=scene.get_global_transform()*Vector2(620,245)
@@ -328,27 +328,27 @@ func check_loop_picker(scene: Main) -> void:
 	var g:=scene.game
 	var best:=scene.record
 	await click_practice(scene,"loop4")
-	check(g.classic and g.capacity==6 and g.trails.is_empty() and g.on_beat(g.nearest_beat()),"six loaded rounds with beat scoring")
-	check(g.loop_test_beats==4 and g.period()==16 and g.test_run,"full-bar playtest")
+	check(g.mode.quick and g.capacity==6 and g.trails.is_empty() and g.on_beat(g.nearest_beat()),"six loaded rounds with beat scoring")
+	check(g.mode.loop_beats==4 and g.period()==16 and g.test_run,"full-bar playtest")
 	var opening:=g.incoming.map(func(m): return m.pos)
 	g.aim=g.pos+Vector2.RIGHT
 	g.fire()
 	scene.key_press(KEY_R)
-	check(g.loop_test_beats==4 and g.trails.is_empty() and g.attempts==0,"retry keeps the loop setting")
+	check(g.mode.loop_beats==4 and g.trails.is_empty() and g.attempts==0,"retry keeps the loop setting")
 	scene.key_press(KEY_ESCAPE)
 	await click_practice(scene,"loop2")
-	check(g.loop_test_beats==2 and g.period()==8 and g.test_run,"pause restarts with a half bar")
+	check(g.mode.loop_beats==2 and g.period()==8 and g.test_run,"pause restarts with a half bar")
 	check(not opening.is_empty() and opening==g.incoming.map(func(m): return m.pos),"both versions share the opening formation")
 	g.score=best+100
 	g.state="lost"
 	scene.consume()
 	check(scene.record==best,"loop playtests leave the record alone")
 	scene.key_press(KEY_4)
-	check(g.loop_test_beats==4 and g.state=="play" and g.score==0,"compare from results")
+	check(g.mode.loop_beats==4 and g.state=="play" and g.score==0,"compare from results")
 	scene.key_press(KEY_ESCAPE)
 	await click_practice(scene,"playtests")
 	scene.key_press(KEY_2)
-	check(g.loop_test_beats==2,"keyboard starts the reference version")
+	check(g.mode.loop_beats==2,"keyboard starts the reference version")
 	scene.key_press(KEY_ESCAPE)
 	await click_practice(scene,"playtests")
 	scene.set_physics_process(true)
@@ -378,8 +378,10 @@ func verify() -> void:
 	check(scene.palette.name=="ULTRAVIOLET","default palette")
 	scene.key_press(KEY_C)
 	check(scene.palette.name=="EMBER","palette shortcut")
-	check(Engine.max_fps==0 and not scene.vsync,"default uncapped")
+	check(Engine.max_fps==0 and scene.vsync,"VSync by default, without a separate cap")
 	# A compositor can force FIFO even with VSync disabled in the game.
+	scene.key_press(KEY_F5)
+	await process_frame
 	var initial_vsync:=DisplayServer.window_get_vsync_mode()
 	scene.key_press(KEY_F5)
 	await process_frame
@@ -512,15 +514,18 @@ func verify() -> void:
 	scene.consume()
 	scene.queue_redraw()
 	await RenderingServer.frame_post_draw
+	var earned:=scene.game.score
 	scene.action("pause")
+	scene.consume()
+	check(earned>0 and scene.record==earned,"pausing banks the score earned so far")
 	scene.action("god_mode")
 	scene.action("pause")
 	check(scene.game.test_run and scene.game.god_mode,"pause toggle marks test run")
 	scene.key_press(KEY_F8)
-	scene.game.score=20000
+	scene.game.score=earned+20000
 	scene.game.state="win"
 	scene.consume()
-	check(scene.record==0,"test run leaves personal best alone")
+	check(scene.record==earned,"test run leaves personal best alone")
 	scene.action("again")
 	check(scene.game.modules.is_empty(),"retries begin with Pulse")
 	scene.game.level=scene.Sim.ORCHESTRA
@@ -528,16 +533,17 @@ func verify() -> void:
 	scene.game.start_room()
 	scene.game.hit(scene.game.boss,scene.game.boss_health(),true)
 	for i in 130: scene._physics_process(scene.Sim.DT)
-	check(scene.game.state=="complete" and scene.record==0,"final splash precedes victory")
-	scene.game.score=1000
+	check(scene.game.state=="complete" and scene.record==earned,"final splash precedes victory")
+	var best:=earned+1000
+	scene.game.score=best
 	scene.key_press(KEY_ENTER)
-	check(scene.game.state=="win" and scene.record==1000,"Enter dismisses the final splash without restarting")
+	check(scene.game.state=="win" and scene.record==best,"Enter dismisses the final splash without restarting")
 	scene.action("home")
 	await process_frame
 	await click_practice(scene,"playtests")
 	await check_loop_picker(scene)
 	await click_practice(scene,"odd")
-	check(scene.game.odd_time and scene.game.test_run and not scene.game.loop_test_beats,"Odd Time opens from Playtests")
+	check(scene.game.mode.odd_time and scene.game.test_run and not scene.game.mode.loop_beats,"Odd Time opens from Playtests")
 	scene.key_press(KEY_ESCAPE)
 	await click_practice(scene,"playtests")
 	await click_practice(scene,"lab")
@@ -550,7 +556,7 @@ func verify() -> void:
 	check(lab.stage==2 and lab.trial.total==24,"select late wave with the mouse")
 	click.position=lab.get_global_transform()*lab.zones.stage3.get_center()
 	lab._input(click)
-	check(lab.trial.boss!=null and lab.trial.practice,"select the moving boss trial")
+	check(lab.trial.boss!=null and lab.trial.mode.practice,"select the moving boss trial")
 	lab.action("play")
 	await RenderingServer.frame_post_draw
 	lab.action("exit")
@@ -568,7 +574,7 @@ func verify() -> void:
 	scene.key_press(KEY_S)
 	scene.action("rounds")
 	scene.key_press(KEY_2)
-	check(scene.game.practice and scene.game.level==2 and scene.game.capacity==1 and scene.game.modules==["fork","buckshot","vinyl"],"one-round practice uses the whole stack")
+	check(scene.game.mode.practice and scene.game.level==2 and scene.game.capacity==1 and scene.game.modules==["fork","buckshot","vinyl"],"one-round practice uses the whole stack")
 	scene.game.invulnerable=10.
 	for i in scene.Sim.BAR: scene._physics_process(scene.Sim.DT)
 	await process_frame
@@ -598,10 +604,10 @@ func verify() -> void:
 	for i in 365: scene._physics_process(scene.Sim.DT)
 	check(scene.game.track_complete(),"practice also waits at track complete")
 	scene.key_press(KEY_R)
-	check(scene.game.state=="win" and scene.record==1000,"practice leaves personal best unchanged")
+	check(scene.game.state=="win" and scene.record==best,"practice leaves personal best unchanged")
 	scene.action("rush_menu")
 	await click_practice(scene,"rush")
-	check(scene.game.rush and not scene.game.practice and scene.game.modules==["fork","buckshot","vinyl"],"Full Rush button equips selected modules")
+	check(scene.game.mode.rush and not scene.game.mode.practice and scene.game.modules==["fork","buckshot","vinyl"],"Full Rush button equips selected modules")
 	scene.game.aim=scene.game.pos+Vector2.RIGHT*150
 	scene.game.fire()
 	check(scene.game.trails.size()==1 and scene.game.trails[0].orbit.points.size()==6,"Full Rush first shot stacks all three modules")
@@ -613,10 +619,10 @@ func verify() -> void:
 	check(scene.game.next_slot()==1 and not scene.game.held,"spent chambers ignore clicks")
 	scene.action("rush_menu")
 	scene.key_press(KEY_ENTER)
-	check(scene.game.boss!=null and scene.game.rush and not scene.game.practice and scene.game.level==1 and scene.game.modules==["fork","buckshot","vinyl"] and scene.game.capacity==3,"Enter starts Full Rush with the same selections")
+	check(scene.game.boss!=null and scene.game.mode.rush and not scene.game.mode.practice and scene.game.level==1 and scene.game.modules==["fork","buckshot","vinyl"] and scene.game.capacity==3,"Enter starts Full Rush with the same selections")
 	scene.action("home")
 	scene.action("start")
-	check(not scene.game.test_run and not scene.game.rush and not scene.game.boss,"campaign restores record eligibility")
+	check(not scene.game.test_run and not scene.game.mode.rush and not scene.game.boss,"campaign restores record eligibility")
 	var skip:=InputEventKey.new()
 	skip.keycode=KEY_F9
 	skip.pressed=true
@@ -631,9 +637,9 @@ func verify() -> void:
 	scene.game.level=scene.Sim.ORCHESTRA
 	scene.game.wave=scene.game.set_count()
 	scene.game.start_room()
-	scene.game.score=90000
+	scene.game.score=best+90000
 	scene.key_press(KEY_F9)
-	check(scene.game.state=="win" and scene.record==1000,"F9 cannot replace personal best")
+	check(scene.game.state=="win" and scene.record==best,"F9 cannot replace personal best")
 	check_lanes(scene)
 	await check_maestro(scene)
 	await check_cards(scene)

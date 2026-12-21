@@ -9,7 +9,7 @@
 - [ ] Listen for a four-kick pattern with two extra offbeats. Check whether players notice the mint cue and can reclaim one pitch deliberately.
 - [ ] **Check the opening with a new player.** Watch whether they discover how to reclaim shots, collect expiring notes and use Shift without opening Controls. Note where they get stuck.
 - [x] **Measure each XP bar separately.** The [pacing check](README.md#verify-and-export) reports opening set medians for Standard and Quick Start. The minimum after the first bar is 20 XP.
-- [ ] **Check later pacing with God Mode off.** Record set times, missed orbs and boss times for both modes. Use roughly 2–4 minutes per track as a starting point. Flag long stretches spent collecting the last few notes.
+- [ ] **Check later pacing with God Mode off.** Record set times, missed orbs and boss times for both modes. Use roughly 2–4 minutes per track as a starting point. Flag long stretches spent collecting the last few notes. The [run log](README.md#replay-a-reported-run) records these for every attempt.
 - [ ] **Compare Pulse builds.** Pass on all three module offers in one run. In another, install a chip after each of bosses 1, 3 and 5. Check that each pickup changes the full rack, including rounds unlocked later. Compare automatic cycling with choosing the next round by number.
 - [ ] **Tune movement from playtest feedback.** Check short taps, tight turns, wall slides and dash exits. Pay particular attention to Press recoil and focused Buckshot.
 - [x] **Clarify progression labels.** Filling the XP bar shows “Set Complete” and defeating a boss shows “Track Complete.”
@@ -127,6 +127,7 @@ Revise the placeholder score before launch. Use the opening synth and 120 BPM pu
 - [ ] **Playtest Riot as the finale.** It now plays through all of Track 6. Does it feel like a finale after Aftershock? Listen for the individual pitches with six shots looping and for The Maestro’s warnings under the choir. Does the last phase still lift with the full mix playing from the entrance, and does the fight resolve into victory? Press Tab in Soundcheck on Track 6 to compare the other arrangements.
 - [ ] Review loop seams, long-run repetition, boss entrances, phase changes, pause and resume, defeat and victory. Check that the current mix carries through every reward screen without an extra downbeat.
 - [ ] Listen through a full run. Check that the kick and danger cues stay audible under six looping shots, rapid XP pickups and the transition from relic to module choice.
+- [ ] Try the Music, Shots and Warnings levels in Pause. Check the kick and danger cues with Shots turned down, and beat timing with VSync on and off.
 - [ ] Check beat calibration on speakers and headphones. Verify that the crosshair, shot bonus and charged reclaim agree after a pause or a long card choice.
 
 ### Release checks
@@ -138,5 +139,6 @@ Revise the placeholder score before launch. Use the opening synth and 120 BPM pu
 ## Platform milestones to schedule
 
 - [ ] Add a Windows export preset and test on a clean Windows machine.
+- [ ] Let players remap keys. Movement and the number row already follow key position on every layout.
 - [ ] Add controller aiming, movement and menu navigation. Test an entire run without a mouse.
 - [ ] Decide which Steamworks features to support and test Steam Input bindings.

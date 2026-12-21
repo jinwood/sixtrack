@@ -155,7 +155,7 @@ func paint_enemy(m: Sim.Actor, off: Vector2, position_on_deck:=m.old.lerp(m.pos,
 			facet([Vector2(6,0),Vector2(0,4),Vector2(-6,0),Vector2(0,-4)],tint,1.3)
 		_: dot(Vector2.ZERO,3.3,tint)
 	dot(Vector2.ZERO,1.6,PAPER)
-	if m.kind=="tank" and not game.odd_time and game.state!="soundcheck":
+	if m.kind=="tank" and not game.mode.odd_time and game.state!="soundcheck":
 		# The two halves pull apart ahead of beats two and four.
 		var beat:=game.nearest_beat()
 		var open:=game.tank_open(beat) and game.on_beat(beat)
@@ -814,7 +814,7 @@ func xp_meter() -> void:
 	match g.set_reward():
 		"draft": label="UPGRADE"
 		"next": label="NEXT SET"
-	if g.odd_time: label="FINISH"
+	if g.mode.odd_time: label="FINISH"
 	text(label,516,17,10,GREY,RIGHT)
 	var flash:=not rig.simple and g.frame-g.last_pickup<Sim.STEP
 	xp_bar(324,30,194,6,flash)
@@ -1170,10 +1170,10 @@ func hud(hurt_age: float) -> void:
 	else: xp_meter()
 	if g.world_size!=Sim.SIZE:
 		stage_map()
-		if not g.odd_time and g.level==Sim.SYNTH and g.wave==0 and g.frame<Sim.BAR*2 and g.state=="play":
+		if not g.mode.odd_time and g.level==Sim.SYNTH and g.wave==0 and g.frame<Sim.BAR*2 and g.state=="play":
 			box(296,448,248,21,Color(palette.night,.9))
 			text("MIDDLE DRAG TO PAN  /  RELEASE TO FOLLOW",420,459,10,palette.beam,MID)
-	if g.odd_time and g.bar_number<2 and g.shifter and g.shifter.hp>0:
+	if g.mode.odd_time and g.bar_number<2 and g.shifter and g.shifter.hp>0:
 		box(260,448,320,21,Color(palette.night,.92))
 		var hint:="GOLD HOURGLASS   /   5/8 NEXT BAR" if g.bar_number==0 else "DESTROY THE GOLD HOURGLASS TO RESTORE 7/8"
 		text(hint,420,459,11,GOLD,MID)
@@ -1292,7 +1292,7 @@ func beat_strip() -> void:
 	var start:=g.song_frame-g.bar_tick()
 	var stride:=(198.-(groups-1)*5.)/steps
 	var active:=(g.kick_start()-start)/Sim.QUARTER
-	if not g.odd_time:
+	if not g.mode.odd_time:
 		var beats:=g.period()*Sim.STEP/Sim.QUARTER
 		text(str(beats),399,494,16,palette.ship,MID,true)
 		text("BEAT" if beats==1 else "BEATS",399,509,10,palette.ship,MID)

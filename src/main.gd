@@ -37,7 +37,7 @@ func _draw() -> void:
 
 func title() -> void:
 	bars(Vector2(55,38),10.)
-	text("SIXTRACK    /    VOL. 05",91,38,10,PAPER)
+	text("SIXTRACK    /    VOL. 05    /    "+ProjectSettings.get_setting("application/config/version"),91,38,10,PAPER)
 	text("P H O S P H O R",54,132,11,palette.beam)
 	box(171,131,155,1.,DIM)
 	# Offset ink passes on the original wordmark.
@@ -74,7 +74,7 @@ func playtests_menu() -> void:
 	text("Playtests leave your personal best unchanged.",420,483,11,GREY,MID)
 
 func loop_card(key: String, x: int, tint: Color) -> void:
-	var beats: int=Sim.LOOP_TESTS[key]
+	var beats:=Sim.Mode.new(key).loop_beats
 	var rect:=Rect2(x,169,332,119)
 	var active:=rect.has_point(pointer)
 	buttons.append({"key":key,"rect":rect})
@@ -106,6 +106,11 @@ func weapon_picker(x: float, y: float) -> void:
 		draw_rect(r,PAPER if hover else (col if selected else DIM),false,1.)
 		text(key.to_upper(),r.get_center().x,r.get_center().y,12,INK if selected else col,MID)
 	text(weapon_summary(preview),x,y+40,10,weapon_color(preview))
+
+# Show the letter printed on the player's own keyboard.
+func key_label(position_key: Key) -> String:
+	var label:=DisplayServer.keyboard_get_label_from_physical(position_key)
+	return OS.get_keycode_string(label if label!=KEY_NONE else position_key)
 
 func rush_menu() -> void:
 	text("SIXTRACK   /   PRACTICE",64,50,11,GOLD)
@@ -161,7 +166,7 @@ func rush_menu() -> void:
 		draw_rect(r,col if on or r.has_point(pointer) else DIM,false,1.)
 		module_icon(key,r.position+Vector2(17,15),9,INK if on else col)
 		text(entry.title.to_upper(),r.position.x+34,r.position.y+15,11,INK if on else col)
-		text(OS.get_keycode_string(PRACTICE_KEYS[i]),r.end.x-10,r.position.y+15,11,INK if on else col,RIGHT)
+		text(key_label(PRACTICE_KEYS[i]),r.end.x-10,r.position.y+15,11,INK if on else col,RIGHT)
 		if enabled and r.has_point(pointer):
 			hint=("Remove " if on else "Equip ")+entry.title+"   /   "+item_description(entry,practice_weapon)
 	text(hint,570,490,11,PAPER,MID)
@@ -306,10 +311,10 @@ func pause_menu() -> void:
 	text("EQUIPPED WEAPON",763,67,10,GREY,RIGHT)
 	text(g.weapon.to_upper(),763,87,19,weapon_color(g.weapon),RIGHT,true)
 	var stats:="MANUAL ATTACKS  %d   /   RECLAIMED  %d"%[g.attempts,g.reclaims]
-	if g.loop_test_beats:
+	if g.mode.loop_beats:
 		stats+="     •     LOOP KILLS   %d / %d     •     "%[g.loops,g.kills]+loop_stats()
 	text(stats,420,110,10,GREY,MID)
-	if g.odd_time:
+	if g.mode.odd_time:
 		text("7/8   2 + 2 + 3       /       5/8   2 + 3",420,189,14,GOLD,MID)
 		text("Destroy the gold hourglass to bring back 7/8 at the next bar.",420,218,12,PAPER,MID)
 	module_slots(136)
@@ -327,7 +332,7 @@ func pause_menu() -> void:
 				sound_icon(Vector2(x+21,165),key,.72)
 				text(label,x+28,165,9 if label.length()>2 else 10,Sim.SOUND_MODULES[key])
 				x+=31
-	if g.build.is_empty() and not g.odd_time:
+	if g.build.is_empty() and not g.mode.odd_time:
 		text(weapon_summary(g.weapon),420,199,14,weapon_color(g.weapon),MID)
 		text("Shots repeat from where you fired them.",420,222,11,MINT,MID)
 		text("Dash through a trail to reload.",420,242,11,PAPER,MID)
@@ -353,8 +358,8 @@ func pause_menu() -> void:
 	button("earlier",Rect2(512,313,30,29),"-")
 	text("BEAT OFFSET  %+d ms"%g.offset_ms,621,328,11,PAPER,MID)
 	button("later",Rect2(700,313,30,29),"+")
-	if g.loop_test_beats:
-		text("PLAYTEST  /  %d BEATS     •     R  /  RESTART RUN     •     PERSONAL BEST OFF"%g.loop_test_beats,420,359,10,GOLD,MID)
+	if g.mode.loop_beats:
+		text("PLAYTEST  /  %d BEATS     •     R  /  RESTART RUN     •     PERSONAL BEST OFF"%g.mode.loop_beats,420,359,10,GOLD,MID)
 	elif g.test_run:
 		text("TEST RUN  /  Personal best disabled for this run",420,359,10,GOLD,MID)
 	else:
@@ -363,19 +368,32 @@ func pause_menu() -> void:
 	var output:="HDR" if DisplayServer.window_is_hdr_output_enabled() else "SDR"
 	button("hdr",Rect2(536,386,194,33),"HDR "+("AUTO" if hdr_auto else "OFF")+"   /   "+output,false,palette.ship if output=="HDR" else PAPER)
 	if g.world_size!=Sim.SIZE:
-		text("OPEN STAGE   /   Drag with middle mouse to pan. Release to follow.",420,490,10,palette.beam,MID)
+		text("OPEN STAGE   /   Drag with middle mouse to pan. Release to follow.     •     SEED  %d"%g.run_seed,420,514,10,palette.beam,MID)
 	else:
-		text("F9  /  Skip set or boss during play. Disables personal best.",420,490,10,GREY,MID)
+		text("F9  /  Skip set or boss during play. Disables personal best.     •     SEED  %d"%g.run_seed,420,514,10,GREY,MID)
 	button("pause",Rect2(323,384,194,40),"RESUME",true,LIME)
-	if g.rush:
+	volume_controls(472)
+	if g.mode.rush:
 		button("retry",Rect2(217,432,194,32),"R  /  RETRY BOSS")
 		button("rush_menu",Rect2(429,432,194,32),"BOSS SELECT")
-	elif g.loop_test_beats:
+	elif g.mode.loop_beats:
 		loop_retry_buttons(432)
-	elif g.odd_time:
+	elif g.mode.odd_time:
 		button("playtests",Rect2(217,432,194,32),"PLAYTESTS")
 		button("home",Rect2(429,432,194,32),"MAIN MENU")
 	else: button("home",Rect2(323,432,194,32),"MAIN MENU")
+
+func volume_controls(y: int) -> void:
+	for i in MIXERS.size():
+		var key: String=MIXERS.keys()[i]
+		var x:=110+213*i
+		var level: int=volumes[key]
+		button("volume_%s_down"%key,Rect2(x,y,28,26),"-")
+		button("volume_%s_up"%key,Rect2(x+166,y,28,26),"+")
+		var tint:=GREY if muted or level==0 else PAPER
+		text("%s  %d%%"%[key.to_upper(),level],x+97,y+9,10,tint,MID)
+		box(x+37,y+19,120,3,DIM)
+		box(x+37,y+19,1.2*level,3,GREY if muted else MINT)
 
 func loop_stats() -> String:
 	var seconds:=game.combat_ticks/Sim.HZ
@@ -390,24 +408,25 @@ func loop_retry_buttons(y: int) -> void:
 func results() -> void:
 	var g:=game
 	var won:=g.state=="win"
-	var title:="ALL TRACKS CLEARED" if won and not g.practice else g.stage_label()+"   /   "+g.room_name()
-	if g.odd_time: title="ODD TIME   /   %d OF %d XP"%[g.xp,g.xp_goal()]
-	heading(title,("SET CLEARED" if g.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
+	var title:="ALL TRACKS CLEARED" if won and not g.mode.practice else g.stage_label()+"   /   "+g.room_name()
+	if g.mode.odd_time: title="ODD TIME   /   %d OF %d XP"%[g.xp,g.xp_goal()]
+	heading(title,("SET CLEARED" if g.mode.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
 	var label:="TEST RUN" if g.test_run else "RUN SCORE"
-	if g.loop_test_beats: label="PLAYTEST  /  %d BEATS"%g.loop_test_beats
-	text(label+"    /    %06d"%g.score,420,192,14,PAPER,MID)
+	if g.mode.loop_beats: label="PLAYTEST  /  %d BEATS"%g.mode.loop_beats
+	text(label+"    /    %06d"%g.score,420,188,14,PAPER,MID)
+	text("SEED  %d"%g.run_seed,420,207,10,GREY,MID)
 	var stats:=[str(g.kills),str(g.loops),str(g.reclaims),str(g.attempts)]
 	for i in 4:
 		var x:=116+154*i
 		sleeve(Rect2(x,220,144,79),palette.ship if won else palette.enemy,false)
 		text(["KILLS","LOOP KILLS","RECLAIMED","MANUAL ATTACKS"][i],x+72,242,11,palette.ship if won else palette.enemy,MID)
 		text(stats[i],x+72,272,24,PAPER,MID,true)
-	if g.loop_test_beats:
+	if g.mode.loop_beats:
 		text(loop_stats(),420,322,11,GREY,MID)
 		loop_retry_buttons(346)
 		button("home",Rect2(323,392,194,32),"MAIN MENU")
 		return
-	button("again",Rect2(323,336,194,40),"RETRY BOSS" if g.rush and (not won or g.practice) else "PLAY AGAIN",true,LIME)
-	if g.rush: button("rush_menu",Rect2(323,384,194,32),"BOSS SELECT")
-	if g.odd_time: button("playtests",Rect2(323,384,194,32),"PLAYTESTS")
-	button("home",Rect2(323,424 if g.rush or g.odd_time else 384,194,32),"MAIN MENU")
+	button("again",Rect2(323,336,194,40),"RETRY BOSS" if g.mode.rush and (not won or g.mode.practice) else "PLAY AGAIN",true,LIME)
+	if g.mode.rush: button("rush_menu",Rect2(323,384,194,32),"BOSS SELECT")
+	if g.mode.odd_time: button("playtests",Rect2(323,384,194,32),"PLAYTESTS")
+	button("home",Rect2(323,424 if g.mode.rush or g.mode.odd_time else 384,194,32),"MAIN MENU")

@@ -293,12 +293,12 @@ func synth_ramp() -> void:
 		g.start(mode,49)
 		g.wave=g.set_count()-1
 		g.start_room()
-		check(g.incoming.size()==(8 if g.classic else 7),"Redline opening crowd")
+		check(g.incoming.size()==(8 if g.mode.quick else 7),"Redline opening crowd")
 		for section in 3:
 			g.xp=ceili(g.xp_goal()*section/3.)
 			g.spawn_in=0.
 			g.pace_room()
-			var steps: int=([5,4,3] if g.classic else [9,7,6])[section]
+			var steps: int=([5,4,3] if g.mode.quick else [9,7,6])[section]
 			check(is_equal_approx(g.spawn_in,steps*Sim.STEP*Sim.DT),"fast pickups advance Redline "+mode)
 
 func pacing() -> void:
@@ -407,7 +407,7 @@ func music() -> void:
 		advance(opening,1)
 		check(opening.arrangement==Sim.Mix.TEXTURE,"pad enters in set two "+mode)
 		advance(opening,3*Sim.BAR)
-		check(opening.arrangement==(Sim.Mix.FULL if opening.classic else Sim.Mix.TEXTURE),"Synth set two limit "+mode)
+		check(opening.arrangement==(Sim.Mix.FULL if opening.mode.quick else Sim.Mix.TEXTURE),"Synth set two limit "+mode)
 		opening.start(mode,21)
 		advance(opening,2*Sim.BAR)
 		check(opening.arrangement==Sim.Mix.DRUMS,"retry restores the drum intro "+mode)
@@ -950,7 +950,7 @@ func skip_stage() -> void:
 		else: g.start(mode,43)
 		g.state="paused"
 		g.skip_stage()
-		check(g.state=="paused" and g.test_run==g.rush,"pause ignores skip")
+		check(g.state=="paused" and g.test_run==g.mode.rush,"pause ignores skip")
 		g.state="play"
 		var bosses:=0
 		var sets:=0
@@ -976,9 +976,9 @@ func skip_stage() -> void:
 				_:
 					check(false,"unexpected transition while skipping "+g.state)
 					return
-		check(g.state=="win" and bosses==(1 if g.practice else 6),"shortcut finishes "+mode)
-		check(sets==(0 if g.rush else (12 if g.classic else 16)),"skip visits each set "+mode)
-		check(g.build.size()==(0 if g.practice else (10 if g.rush else 12)) and module_stops==(0 if g.practice else 3),"all rewards offered "+mode)
+		check(g.state=="win" and bosses==(1 if g.mode.practice else 6),"shortcut finishes "+mode)
+		check(sets==(0 if g.mode.rush else (12 if g.mode.quick else 16)),"skip visits each set "+mode)
+		check(g.build.size()==(0 if g.mode.practice else (10 if g.mode.rush else 12)) and module_stops==(0 if g.mode.practice else 3),"all rewards offered "+mode)
 	g.start("standard",43)
 	check(not g.test_run and not g.god_mode,"skip flag resets on restart")
 
@@ -1090,7 +1090,7 @@ func downbeat_movement() -> void:
 	check(g.snap_until==0 and g.steer_dir==Vector2.ZERO and g.movement_beat<0,"new room clears movement bonuses")
 
 	g=clean()
-	g.classic=false
+	g.mode=Sim.Mode.new()
 	equip(g,"reach",4)
 	equip(g,"reset",5)
 	g.trails.append(Sim.Trail.new(g.pos,Vector2.UP,0,0))
@@ -1339,7 +1339,7 @@ func weapon_rewards() -> void:
 		else: g.start(mode,19) # Rolls Saber, then Lance, then Pulse.
 		g.sound_modules[0]={"Chorus":2}
 		for level in range(1,7):
-			if not g.rush:
+			if not g.mode.rush:
 				g.wave=g.set_count()
 				g.start_room()
 			var original:=g.weapon
@@ -1355,7 +1355,7 @@ func weapon_rewards() -> void:
 			var chips:=g.modules.duplicate()
 			var cards:=g.build.duplicate()
 			var pick:=g.offers.find(replacement)
-			check(pick>=0 and original not in g.offers and g.offers.size()==(2 if g.rush else 3),"only alternate weapons, even when sockets are full")
+			check(pick>=0 and original not in g.offers and g.offers.size()==(2 if g.mode.rush else 3),"only alternate weapons, even when sockets are full")
 			g.choose(pick)
 			check(g.state=="module" and g.weapon==original,"weapon replacement respects input delay")
 			advance(g,Sim.PICK_DELAY)
@@ -1363,7 +1363,7 @@ func weapon_rewards() -> void:
 			g.choose(0)
 			check(g.level==level+1 and g.weapon==replacement and g.state=="play","weapon replaces the old weapon and spends the deal")
 			check(g.modules==chips and g.build==cards and g.sound_modules[0]=={"Chorus":2},"swap preserves chips, relics and sounds")
-			if g.rush: g.retry_boss()
+			if g.mode.rush: g.retry_boss()
 			g.aim=g.pos+Vector2.UP*80
 			g.fire()
 			check(g.weapon==replacement and g.trails[0].pattern.blade==("" if replacement=="pulse" else replacement),"next attack and retry use the replacement")
@@ -1588,15 +1588,15 @@ func full_run(mode: String) -> void:
 	var installed: Array[String]=[]
 	for level in [1,2,3,4,5,6]:
 		check(g.level==level and g.wave==0,"level begins at first set")
-		var rounds: int=6 if g.classic else level
+		var rounds: int=6 if g.mode.quick else level
 		check(g.capacity==rounds,"opening rack for "+g.genre())
-		check(g.track_chamber()==(not g.classic and level>1),"track entry reward "+g.genre())
+		check(g.track_chamber()==(not g.mode.quick and level>1),"track entry reward "+g.genre())
 		if g.track_chamber():
 			check(g.events.any(func(event): return event.get("audio")=="collect%d"%(rounds-1)),"new chamber plays its pitch")
 		for i in g.set_count():
 			check(g.modules==installed and g.capacity==rounds,"modules and ammo carry through sets")
 			if level==Sim.SYNTH:
-				check(g.xp_goal()==([6,24] if g.classic else [8,20,24,28])[i],"opening XP progression "+mode)
+				check(g.xp_goal()==([6,24] if g.mode.quick else [8,20,24,28])[i],"opening XP progression "+mode)
 			if level>Sim.SYNTH or i>0:
 				for j in 19: g.hit(g.spawn(g.pos,"bug"),3,false)
 				advance(g,1)
@@ -1648,11 +1648,11 @@ func full_run(mode: String) -> void:
 				installed.append(g.offers[chip])
 				g.choose(chip)
 			check(g.state=="play" and g.level==level+1,"next level after rewards")
-	var expected:=["upgrade","upgrade","boss"] if g.classic else ["next","upgrade","next","upgrade","boss"]
+	var expected:=["upgrade","upgrade","boss"] if g.mode.quick else ["next","upgrade","next","upgrade","boss"]
 	for level in range(2,7):
 		expected.append("relic")
 		if level in [2,4,6]: expected.append("module")
-		if not g.classic and level==2:
+		if not g.mode.quick and level==2:
 			expected.append_array(["next","upgrade","next","intro","boss"])
 		else:
 			expected.append_array(["upgrade","intro","boss"])
@@ -1660,7 +1660,7 @@ func full_run(mode: String) -> void:
 	check(sequence==expected and g.state=="win","complete reward sequence "+mode)
 	g.modules.assign(["press"])
 	g.start(mode,199)
-	check(g.modules.is_empty() and g.level==1 and g.wave==0 and g.build.is_empty() and g.capacity==(6 if g.classic else 1),"fresh restart")
+	check(g.modules.is_empty() and g.level==1 and g.wave==0 and g.build.is_empty() and g.capacity==(6 if g.mode.quick else 1),"fresh restart")
 
 func bot_runs(mode:="standard",measure:=false,pick:="pulse") -> void:
 	var wins:=0
@@ -1828,7 +1828,7 @@ func rush_modes() -> void:
 	var g:=Sim.new()
 	for track in range(1,7):
 		g.start_rush(track,["press"],4,82)
-		check(g.boss!=null and g.level==track and g.test_run and g.practice,"direct practice entry")
+		check(g.boss!=null and g.level==track and g.test_run and g.mode.practice,"direct practice entry")
 		check(g.modules==["press"] and g.capacity==4 and g.build.is_empty(),"custom practice loadout")
 		g.hit(g.boss,g.boss_health(),false)
 		advance(g,3*Sim.HZ)
@@ -1860,7 +1860,7 @@ func rush_modes() -> void:
 				g.choose(maxi(0,chip))
 		check(g.state=="win" and g.modules.size()==Sim.Pulse.LIMIT and g.build.size()==10,"custom Full Rush finishes within the socket limit")
 	g.start_rush(0,[],1,83)
-	check(g.rush and not g.practice and g.modules.is_empty() and g.test_run,"full rush defaults")
+	check(g.mode.rush and not g.mode.practice and g.modules.is_empty() and g.test_run,"full rush defaults")
 	for track in range(1,7):
 		check(g.boss!=null and g.level==track and g.hp==g.max_hp,"boss to boss with full health")
 		check(g.capacity==mini(6,track+2) and g.build.size()==(track-1)*2,"rush progression")
@@ -1887,7 +1887,7 @@ func rush_modes() -> void:
 			g.choose(1)
 	check(g.state=="win" and g.kills==6 and g.build.size()==10,"full rush victory")
 	g.start("standard",7)
-	check(not g.rush and not g.test_run and not g.boss and g.capacity==1,"back to campaign")
+	check(not g.mode.rush and not g.test_run and not g.boss and g.capacity==1,"back to campaign")
 
 func opening_pattern(g: Sim) -> Array:
 	var streams:=[g.rng.state,g.heal_rng.state,g.sound_rng.state]
@@ -2898,7 +2898,7 @@ func odd_time() -> void:
 	clear_with_orbs(g)
 	check(g.state=="win","one set completes odd time")
 	g.start("classic",22)
-	check(not g.odd_time and g.bar_length==Sim.BAR and g.shifter==null,"new run restores common time")
+	check(not g.mode.odd_time and g.bar_length==Sim.BAR and g.shifter==null,"new run restores common time")
 	g=clean()
 	advance(g,Sim.QUARTER)
 	g.fire()
@@ -2907,7 +2907,7 @@ func odd_time() -> void:
 	g.fire()
 	check(g.last_perfect==Sim.BAR and g.events.has({"audio":"accent"}),"4/4 downbeat feedback")
 
-func _initialize() -> void:
+func core() -> void:
 	rhythm_inputs()
 	pluck_trails()
 	chamber_play()
@@ -2960,14 +2960,25 @@ func _initialize() -> void:
 	print("Frame-pacing comparison 24–1000 Hz: ",expected)
 	full_run("standard")
 	full_run("classic")
-	# The playtest build checks both campaign routes without the long bot trials.
-	var args:=OS.get_cmdline_user_args()
-	if "--quick" not in args or "--pace" in args:
-		bot_runs()
-		bot_runs("standard",false,"saber")
-		bot_runs("standard",false,"lance")
-	if "--pace" in args:
-		bot_runs("standard",true)
-		bot_runs("classic",true)
+
+# Each part stands alone, so tools/linux.py can run them side by side:
+#   godot --headless --script tests/run.gd -- --part=saber
+# With no arguments, run everything except the pacing measurements.
+func _initialize() -> void:
+	var parts:={
+		"core":core,
+		"pulse":bot_runs,
+		"saber":bot_runs.bind("standard",false,"saber"),
+		"lance":bot_runs.bind("standard",false,"lance"),
+		"pace-standard":bot_runs.bind("standard",true),
+		"pace-classic":bot_runs.bind("classic",true)
+	}
+	var chosen: Array=[]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--part="): chosen.append(arg.trim_prefix("--part="))
+	if chosen.is_empty(): chosen=["core","pulse","saber","lance"]
+	for part in chosen:
+		check(parts.has(part),"unknown part "+part)
+		if parts.has(part): parts[part].call()
 	print("FAILURES: ",failures)
 	quit(int(failures>0))

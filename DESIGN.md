@@ -50,6 +50,8 @@ Use motion, silhouettes, contrast and sound to teach. Show where an enemy will a
 
 The player, damage feedback, enemy fire, attack warnings, XP and reclaim paths must remain visible through bloom, fragments and grid motion. Check the busiest six-round build with full and reduced effects. A player with the sound muted should still have enough warning to dodge.
 
+Danger cues have their own volume level. Players can turn down their loops without losing a warning.
+
 ## Where to test a change
 
 | Question | First place to try it |

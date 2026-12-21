@@ -118,7 +118,7 @@ func exercise() -> void:
 	scene.action("pick0")
 	check(g.boss!=null and g.world_size==Sim.SIZE and scene.view_corner==Vector2.ZERO,"boss returns to a single screen")
 	scene.action("again")
-	check(g.open_stage and g.world_size==Sim.OPEN_SIZE and g.classic,"restart preserves Quick Start")
+	check(g.open_stage and g.world_size==Sim.OPEN_SIZE and g.mode.quick,"restart preserves Quick Start")
 	scene.action("home")
 	g.open_stage=false
 	scene.action("start")

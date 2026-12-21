@@ -40,7 +40,7 @@ func verify() -> void:
 	var chase:=Trial.new(Trial.CONDUCTOR,["buckshot"],true,true)
 	var start_pos:=chase.pos
 	var start_core:=chase.boss.pos
-	check(chase.practice and chase.capacity==6 and chase.health_pool==chase.boss_health(),"live six-round Conductor")
+	check(chase.mode.practice and chase.capacity==6 and chase.health_pool==chase.boss_health(),"live six-round Conductor")
 	var pulse:=Trial.new(Trial.CONDUCTOR,[],true,true)
 	pulse.advance()
 	chase.advance()
