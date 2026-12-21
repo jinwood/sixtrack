@@ -8,6 +8,9 @@ const SYNTH_BASS_DB:=5.
 # Existing files use 0 for bass and 1 for percussion.
 const PART_ORDER:=[1,0,2,3]
 const LAYERS:=len(PART_ORDER)
+const SYNTH_LOOPS:=[
+	preload("res://audio/score/synth_drums.ogg"),preload("res://audio/score/synth_bass.ogg"),
+	preload("res://audio/score/synth_texture.ogg"),preload("res://audio/score/synth_full.ogg")]
 const BOSS_DB:=-3.
 const BOSS_STREAMS:={
 	Sim.SYNTH:[preload("res://audio/score/conductor.ogg")],
@@ -98,7 +101,7 @@ func follow(g: Sim, muted: bool) -> void:
 	var waiting:=combat and g.waiting_for_boss_music()
 	var dedicated:=combat and g.boss!=null and not waiting and g.level in Sim.BOSS_LOOPS
 	var synth:=g.level==Sim.SYNTH and not dedicated
-	if (synth and intermission and g.boss!=null) or not (combat or intermission or g.state=="soundcheck"):
+	if (synth and g.state=="burst" and g.arrangement==0) or not (combat or intermission or g.state=="soundcheck"):
 		stop_layers()
 		return
 	# Wait for the first scoring kick when starting from silence.
@@ -106,7 +109,7 @@ func follow(g: Sim, muted: bool) -> void:
 	var pulse:=g.level in Sim.PULSE_LOOPS and not dedicated
 	var count:=LAYERS+int(pulse)
 	if dedicated: count=BOSS_STREAMS[g.level].size()
-	elif synth: count=1 # The sequencer still plays the drums and bass.
+	elif g.odd_time: count=1 # Only the pad sustains across shortened bars.
 	var restart:=level!=g.level or boss_mix!=dedicated or g.song_frame<last_frame
 	if restart:
 		stop_layers()
@@ -115,7 +118,7 @@ func follow(g: Sim, muted: bool) -> void:
 		for i in count:
 			var stream: AudioStreamOggVorbis
 			if boss_mix: stream=BOSS_STREAMS[level][i]
-			elif synth: stream=preload("res://audio/score/synth_texture.ogg")
+			elif synth: stream=SYNTH_LOOPS[Sim.Mix.TEXTURE-1 if g.odd_time else i]
 			elif i==LAYERS: stream=load("res://audio/score/%d_pulse.ogg"%level)
 			else: stream=load("res://audio/score/%d_%d.ogg"%[level,PART_ORDER[i]])
 			stream.loop=true
@@ -135,7 +138,7 @@ func follow(g: Sim, muted: bool) -> void:
 	if restart: AudioServer.lock()
 	for i in count:
 		var part:=parts[i]
-		var active:=g.arrangement>=Sim.Mix.TEXTURE if synth else (i<g.arrangement or i==LAYERS)
+		var active:=g.arrangement>=Sim.Mix.TEXTURE if g.odd_time else (i<g.arrangement or i==LAYERS)
 		var gain:=full if active and not muted else 0.
 		# Prism splits every seven bars, independently of the eight-bar loop.
 		if boss_mix and level==Sim.TRANCE and i==1: gain*=g.encounter.separation

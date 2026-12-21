@@ -103,7 +103,7 @@ Start Run drops straight into Synth with Pulse and one round. Collect **8 XP** t
 
 The heart in the upper left shows your current and maximum HP. **LOW HP** appears in amber at two HP and red at one. When you take damage, the arena border turns red and **−1 HP** appears beside the ship. Both cues stay visible with reduced effects.
 
-**Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. Antenna extends the radius to 54 units and Sustain gives you nine seconds. The small mint note stays still until its final 1.5 seconds, when it blinks three times. With Reduced Effects it turns solid gold for that warning. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
+**Fill the XP bar to clear each set.** Each enemy you defeat drops a green note worth one XP. Walk or dash within 36 units to collect it within six seconds. At Tier 5, Antenna extends the radius to 54 units and Sustain gives you nine seconds. The small mint note stays still until its final 1.5 seconds, when it blinks three times. With Reduced Effects it turns solid gold for that warning. Missed notes expire, collected XP stays banked for that set, and enemies keep spawning. Boss fights have a health bar instead of XP.
 
 Each pickup makes a soft 100 ms tap. Its pitch rises by an octave over the set. Collecting several notes in one sweep plays one tap at the new pitch, with at least a quarter of a second between taps.
 
@@ -119,7 +119,7 @@ Each full XP bar triggers a one-second **Set Complete** splash showing the set n
 | Redline | Repair 1 HP and choose an upgrade | The Conductor |
 | The Conductor | Choose a relic, then install a chip, replace Pulse or pass | Next track |
 
-Each new chamber lets you sustain one more loop. Latch has the same chance to appear as any other eligible upgrade, including on the first pick. Cards accept input half a second after they appear.
+Each new chamber lets you sustain one more loop. Latch can appear on the first pick, with the same odds as any other basic upgrade. Cards accept input half a second after they appear.
 
 Tracks 2–6 each offer **one upgrade halfway through their sets**. You get to use the upgrade before the boss arrives. After each boss, **Track Complete** shows your progress through the six tracks. Click, tap or press a key when you're ready to continue. The campaign goes to a relic choice on tracks 1–5 and to victory after The Maestro. Boss Rush and single-boss practice also wait for input.
 
@@ -187,31 +187,33 @@ For tuning, examples and interaction rules, see the [Pulse playtest notes](WEAPO
 
 ### Reward cards
 
-Seven campaign drafts each offer three basic upgrades you don't own. There are 16 basic upgrades and seven relics. Each can be taken once, including Shell. Full Rush omits the two XP cards.
+Each of the **16 basic upgrades** starts at Tier 1. Pick the same upgrade again to advance it one tier, up to **Tier 5**. Stretch, for example, adds 10%, 20%, 30%, 40% or 50% to the base dash range. The card shows the tier and total effect you'll have after the pick. Pause to see the tier you have now.
 
-Each card shows a one-line summary of its effect. Pause to review your upgrades, relics and equipped weapon modules.
+Each campaign has seven upgrade drafts. Your first draft offers three different new abilities. When you have an upgrade below Tier 5, one random slot offers the next tier of an owned ability and the other two offer new abilities. Maxed upgrades leave the pool. Full Rush uses the same rules for its five picks and omits both XP upgrades. Each of the seven boss relics is unique. Weapon chips and replacements keep their separate draft.
 
 <details>
 <summary>Upgrade and relic effects for playtesting (spoilers)</summary>
 
-| Upgrade | Effect |
-| --- | --- |
-| Latch | Hold to keep firing. Only the first shot of a burst can earn a beat bonus. |
-| Glide | Move 22% faster. |
-| Razor | Deal two damage to each enemy you dash through. |
-| Hook | Double trail reclaim distance from 15 to 30 units. |
-| Stretch | Extend dash range from 150 to 210 units in both targeting modes. |
-| Rewind | Reduce dash cooldown from 0.75 to 0.45 seconds. |
-| Antenna | Collect XP notes from 50% farther away, including along a dash. |
-| Sustain | Keep XP notes for nine seconds. The final 1.5 seconds still show in gold. |
-| Drag | Slow non-boss enemies by 15%. Bullets, attacks and music keep their timing. |
-| Shell | Gain two max HP and repair up to three HP immediately. |
-| Tap | Each enemy struck by a shot or repeat gives a 1% chance to repair one HP. All branches, waves, discs and Fracture beams share one roll per enemy per strike. Chain hits and explosions don't roll. |
-| Anchor | Shorten melee recovery by 20% or reduce Pulse recoil by 40%. With Shift held, 24% of the normal Pulse kick remains. |
-| Capacitor | Hold a reclaim charge through the next two beats. |
-| Lead In | Firing from a full magazine adds one damage to the initial hit. |
-| Aperture | Widen the initial shot by 50%. |
-| Overdrive | Widen repeats and add one damage. |
+| Upgrade | Each tier adds | At Tier 5 |
+| --- | --- | --- |
+| Latch | Hold to fire from Tier 1. Automatic shots get +0.25 initial damage per tier. | +1.25 automatic damage |
+| Glide | +5% movement speed | +25% speed |
+| Razor | 0.5 damage per enemy crossed once per dash | 2.5 damage |
+| Hook | +20% trail reclaim range | 30 units, up from 15 |
+| Stretch | +10% dash range in both targeting modes | 225 units, up from 150 |
+| Rewind | 8% shorter dash cooldown | 0.45 seconds, down from 0.75 |
+| Antenna | +10% XP pickup range, including during a dash | 54 units, up from 36 |
+| Sustain | 0.6 seconds of XP lifetime | 9 seconds, up from 6 |
+| Drag | 4% slower non-boss movement | 20% slower |
+| Shell | +1 max HP and an immediate repair of up to 2 HP | 10 max HP |
+| Tap | 0.5 percentage points of healing chance per enemy hit | 2.5% chance to repair 1 HP |
+| Anchor | 10% less Pulse recoil or 5% shorter melee recovery | 50% less recoil or 25% shorter recovery |
+| Capacitor | One extra beat of reclaim charge | 6 beats |
+| Lead In | +0.25 initial damage when firing from full ammo | +1.25 damage |
+| Aperture | +0.75 initial shot radius | +3.75 radius |
+| Overdrive | +2 repeat radius and +0.25 repeat damage | +10 radius and +1.25 damage |
+
+Tap rolls once per enemy per strike, shared by all branches, waves, discs and Fracture beams. Chain hits and explosions don't roll. Drag leaves bullets, attacks and music on their usual timing.
 
 | Relic | Effect |
 | --- | --- |
@@ -246,8 +248,10 @@ The title theme plays through Controls, Playtests and Boss Select. During a run,
 
 Each track opens with kick, snare and hi-hat. The music responds to the average number of enemies, incoming reinforcements and projectiles over the bar. Kills count toward that bar too, so clearing a crowd on the last beat keeps the music going. The mix builds on downbeats, adding bass, then the track’s extra part, then the full arrangement. New loops fade in over one beat. Two quiet bars can take one layer out.
 
-- **Four sets** — In Standard Synth and Trance, halfway through the first set the mix keeps at least the bass. The second set starts with at least bass and keeps the extra part from halfway through. Sets three and four play the full mix, even in a lull.
-- **Two sets** — The other tracks and Quick Start build with the action in the first set. From the second set, any missing parts enter one per bar until the full mix is playing.
+- **Synth** — The first four bars (eight seconds) stay on drums, even after a fast clear. Combat or halfway XP can then bring in bass. Set 1 goes no further. The pad can join after three bars of play in Set 2, with crowd pressure or halfway XP. In Standard, the full mix starts in Set 3. In Quick Start, it can enter after six bars of play in Set 2, with enough pressure or 75% XP.
+- **Tracks 2–6** — The mix accounts for larger crowds and Quick Start’s higher arrival rate. In Set 1, combat can bring in bass after two bars, the next part after five and the full mix after ten. A quiet opening can stay sparse for longer.
+- **Standard Trance** — Halfway through Set 1, the mix keeps at least the bass. Set 2 starts with at least bass and keeps the extra part from halfway through. Sets 3 and 4 play the full mix, even in a lull.
+- **Other two-set tracks** — From Set 2, any missing parts enter one per bar until the full mix is playing.
 - **Odd Time** — Combat can bring parts in early. Every four bars, the minimum mix moves up one step, counting both 7/8 and 5/8 bars.
 
 Tempo stays at 120 BPM. Beat scoring starts after 14 seconds or on entering the second set, whichever comes first. Quick Start enables it immediately.
@@ -292,7 +296,7 @@ God Mode is available from Controls, Pause or F8. It blocks damage from collisio
 
 **Press F9 during a fight** to jump straight to the next choice or fight. You receive the usual healing and unlock the next chamber at the start of the next track. Pick upgrades, relics, chips and weapon replacements yourself. Skipping the final boss ends the run. Skipping marks the run as a test even with God Mode off. Start a fresh run to compete for a personal best again.
 
-Every dash travels up to 150 units, or 210 with Stretch. The base cooldown is 0.75 seconds from launch. By default Space follows your aim. Turn on Dash to cursor with F7 to target the pointer even after using F to shoot the nearest enemy. A nearer target shortens the dash. The target is fixed at launch.
+Every dash travels up to 150 units, plus 15 units per tier of Stretch. The base cooldown is 0.75 seconds from launch. By default Space follows your aim. Turn on Dash to cursor with F7 to target the pointer even after using F to shoot the nearest enemy. A nearer target shortens the dash. The target is fixed at launch.
 
 ### Movement and shooting
 
@@ -333,7 +337,17 @@ Bosses follow the accents in the [Soundcheck table](#soundcheck). Their ports wi
 
 ### Enemy progression
 
-Standard opens the four Synth sets with 1, 3, 5 and 7 enemies. Watch for pairs in Intake and Override. Feedback and Redline bring in a steady stream of reinforcements. Enemy speed rises from 85% of normal in Intake to 90% in Override, 95% in Feedback and full speed in Redline. Trance sets keep their 10% slowdown. At peak pressure, Trance and Dark Breakbeat space arrivals four sixteenths apart. Dub Techno introduces the fastest interval of three sixteenths.
+Standard opens the four Synth sets with 1, 3, 5 and 7 enemies. Watch for pairs in Intake and Override. Feedback and Redline bring in a steady stream of reinforcements. Enemy speed rises from 85% of normal in Intake to 90% in Override, 95% in Feedback and full speed in Redline. From Trance onward, enemies move faster each track. More reinforcements arrive in pairs so both enemies get the full warning. Standard also raises its crowd limit by one per track. Boss encounters keep their existing movement and reinforcement timing.
+
+| Track | Movement multiplier in XP sets | Paired reinforcements | Standard arrivals | Quick Start arrivals |
+| --- | ---: | --- | ---: | ---: |
+| 2 · Trance | 1.04× | Every 10th cue | 34 | 57 |
+| 3 · Dark Breakbeat | 1.10× | Every 8th cue | 49 | 58 |
+| 4 · Dub Techno | 1.16× | Every 6th cue | 64 | 60 |
+| 5 · Dubstep | 1.30× | Every 5th cue | 69 | 67 |
+| 6 · Orchestra | 1.36× | Every 4th cue | 72 | 70 |
+
+Counts include opening enemies and the first 30 seconds of each first set from a fresh downbeat, with room for every arrival. A full arena drops arrivals. Movement multipliers apply to each enemy’s base speed after set pressure. Dub Techno’s strong rhythmic pushes cover extra ground, so Dubstep gets a larger speed increase to keep the progression going.
 
 Reinforcements speed up twice per Standard Synth set, at 10 and 20 seconds. Filling one third or two thirds of the XP bar early brings the corresponding speedup forward. Quick Start keeps its six bugs at the start, then opens Redline with eight enemies and uses the same XP thresholds for faster arrivals.
 
@@ -358,7 +372,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/encounter.gd tracks boss reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
-- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per later track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Beat scoring stays on the simulation clock.
+- src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
 - src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
@@ -372,9 +386,9 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 **Before launch**, revise the placeholder soundtrack across all six tracks.
 
-All six tracks follow the opening eight-bar harmony. Synth plays its drums and bass one hit at a time. A synchronized copy of the isolated bass note lifts it by 5 dB while keeping the hats and kicks at their original levels. The Conductor uses the same balance. At **+ Pad**, a warm synth chord swells between kicks and changes every two bars with the bass. Your shots carry the melody. The pad in `audio/score/synth_texture.ogg` continues through **Full Mix** and follows the shortened bars in Odd Time. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Dark Breakbeat and Dub Techno keep unpitched Synth hits with the drums and bring the pitched samples in with the bass. Their boss arrangements follow the volley times in src/simulation.gd. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
+All six tracks follow the opening eight-bar harmony. Synth plays its kick, snare and hi-hat from one eight-bar loop. The hi-hat lands halfway between kicks even as other parts enter. The separate bass uses the isolated notes with a 5 dB lift. The Conductor uses the same drum grid under the rolling bass. Odd Time keeps the live sequencer for its variable-length bars. At **+ Pad**, a warm synth chord swells between kicks and changes every two bars with the bass. Your shots carry the melody. The pad in `audio/score/synth_texture.ogg` continues through **Full Mix** and follows the shortened bars in Odd Time. Tracks 2–6 add four layers stored in audio/score/. Prism has reverse bass and a filtered pulse. Dark Breakbeat and Dub Techno keep unpitched Synth hits with the drums and bring the pitched samples in with the bass. Their boss arrangements follow the volley times in src/simulation.gd. Aftershock softens the kicks on beats two and four under a sliding sub, a half-time snare and echoed organ and reed phrases. The Maestro adds bowed octaves, strings and plucked echoes.
 
-Run `python3 tools/score.py --grooves` to regenerate Tracks 3 and 4 and their bosses with NumPy and FFmpeg (libvorbis and libmp3lame). In `build/Dark-Breakbeat.mp3` and `build/Dub-Techno.mp3`, the boss takes over at 0:16 and the low-health part enters at 0:24.
+Run `python3 tools/score.py --synth` to regenerate the Synth drums, bass, full mix layer and The Conductor. Run `python3 tools/score.py --grooves` to regenerate Tracks 3 and 4 and their bosses with NumPy and FFmpeg (libvorbis and libmp3lame). In `build/Dark-Breakbeat.mp3` and `build/Dub-Techno.mp3`, the boss takes over at 0:16 and the low-health part enters at 0:24.
 
 Run `python3 tools/score.py` to regenerate all music, including the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the previews for Tracks 3 and 4, build/Prism.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
 
@@ -408,16 +422,16 @@ To test persistent video settings and measure HDR highlight limits on a Linux di
 
 Run rendering checks on an isolated display. Use `--resolution 1920x1080 -- --benchmark` on the candidate export for the stress test. Verify the exported game before updating `build/Sixtrack.x86_64` for manual playtesting. For an optional gameplay preview, stage captures and renders in the temporary directory and verify the video and audio before updating `build/Sixtrack-gameplay.mp4`. Keep `build/.gdignore`.
 
-For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:46, 2:16, 2:50, 2:33, 2:51 and 3:00.
+For a pacing check, run `godot --headless --script tests/run.gd -- --pace`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:46, 2:11, 2:43, 2:26, 2:34 and 2:38.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |
 | 1 | 8 | 11.33 s | 6 | 4.43 s |
 | 2 | 20 | 23.72 s | 24 | 16.00 s |
 | 3 | 24 | 29.60 s | — | — |
-| 4 | 28 | 25.82 s | — | — |
+| 4 | 28 | 24.52 s | — | — |
 
-The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots dodge Shredder’s locked charge and Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots steer away from closing enemies and bullets, dodge Shredder’s locked charge and cross Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
 
 ## Web playtest
 

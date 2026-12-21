@@ -60,9 +60,27 @@ func check_synth_bass(scene: Main) -> void:
 	for key in ["kick","beat0_0_14","beat2_0_0","beat2_0_4","beat2_0_8","beat2_0_12"]:
 		check(not scene.score.synth_hits.has(key),"leave Synth percussion alone "+key)
 
+func check_synth_grid(scene: Main) -> void:
+	# Decode the real kit through the loop seam. The shared samples have
+	# six milliseconds of lead-in, identical on kicks and offbeat hats.
+	var stream:=scene.score.parts[0].stream
+	check(stream.resource_path.ends_with("synth_drums.ogg"),"Synth drums share one clock")
+	var playback:=stream.instantiate_playback()
+	var rate:=AudioServer.get_mix_rate()
+	playback.start()
+	var samples:=playback.mix_audio(1.,roundi(16.5*rate))
+	for eighth in 66:
+		var start:=roundi(eighth*.25*rate)
+		var onset:=-1
+		for i in range(start+1,start+roundi(.02*rate)):
+			if absf(samples[i].x-samples[i-1].x)>.025:
+				onset=i-start
+				break
+		check(absf(float(onset)/rate-.006)<.002,"Synth eighth stays on grid %d"%eighth)
+
 func check_synth_texture(scene: Main, capture: AudioEffectCapture) -> void:
 	var score:=scene.score
-	var texture:=score.parts[0]
+	var texture:=score.parts[2]
 	check(texture.playing and texture.stream.resource_path.ends_with("synth_texture.ogg"),"Synth has its own chord pad")
 	check(texture.stream.loop and absf(texture.stream.get_length()-16.)<.002,"Synth texture loops for eight bars")
 	# The backing samples are mono. A stereo difference at the master output
@@ -72,6 +90,10 @@ func check_synth_texture(scene: Main, capture: AudioEffectCapture) -> void:
 		await create_timer(.10).timeout
 		var expected:=score.GAIN if mix>=3 else 0.
 		check(is_equal_approx(texture.volume_linear,expected),"Synth texture level at mix %d"%mix)
+		for i in score.LAYERS:
+			var part:=score.parts[i]
+			check(is_equal_approx(part.volume_linear,score.GAIN if i<mix else 0.),"Synth layer gain")
+			check(absf(part.get_playback_position()-texture.get_playback_position())<.04,"Synth layers stay in sync")
 		# Let the dummy driver finish any block queued before the fade.
 		await create_timer(.12).timeout
 		capture.clear_buffer()
@@ -240,7 +262,7 @@ func check_boss(scene: Main, capture: AudioEffectCapture) -> void:
 	g.start_room(true)
 	await create_timer(.12).timeout
 	var mix:=score.parts[0]
-	check(mix.stream.resource_path.ends_with("synth_texture.ogg") and not score.boss_mix,"keep the pad through the outgoing bar")
+	check(mix.stream.resource_path.ends_with("synth_drums.ogg") and score.parts[2].playing and not score.boss_mix,"keep the kit and pad through the outgoing bar")
 	await create_timer(.53).timeout
 	check(mix.playing and mix.stream.resource_path.ends_with("conductor.ogg"),"Conductor plays the combined Synth and bass loop")
 	check(mix.stream.loop and absf(mix.stream.get_length()-16.)<.002,"mix follows the eight-bar cycle")
@@ -758,10 +780,9 @@ func verify() -> void:
 		scene.play_voice("beat2_0_2")
 		check(note.stream==(scene.score.synth_hits["beat2_0_2"] if level==1 else scene.music.beat2_0_2),"only Synth lifts the shared bass")
 		note.stop()
-		if level>1:
-			var count:=scene.score.LAYERS+int(level in scene.Sim.PULSE_LOOPS)
-			for part in scene.score.parts.slice(0,count):
-				check(part.playing and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"loop length")
+		var count:=scene.score.LAYERS+int(level in scene.Sim.PULSE_LOOPS)
+		for part in scene.score.parts.slice(0,count):
+			check(part.playing and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"loop length")
 		capture.clear_buffer()
 		await create_timer(.35).timeout
 		var samples:=capture.get_buffer(capture.get_frames_available())
@@ -792,7 +813,8 @@ func verify() -> void:
 		check(scene.game.arrangement==1,"preview density")
 		if level==scene.Sim.SYNTH:
 			check_synth_bass(scene)
-			check(scene.score.parts[0].volume_linear<.001,"drum intro leaves Synth pad silent")
+			check_synth_grid(scene)
+			check(scene.score.parts[0].volume_linear>.1 and scene.score.parts[2].volume_linear<.001,"drum intro leaves Synth pad silent")
 			await check_synth_texture(scene,capture)
 		else:
 			var drums:=scene.score.parts[0]

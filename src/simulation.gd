@@ -78,10 +78,8 @@ const SOUND_RADIUS := 24.
 const SOUND_MODULES := {"Delay":Color("68deff"),"Chorus":Color("ff97dd"),"Reverb":Color("ffca69")}
 const DASH_SPEED := 1020.
 const DASH_RANGE := 150.
-const LONG_RANGE := 210.
+const MAX_TIER := 5
 const BASE_RADIUS := 6.
-const WIDE_RADIUS := 9.
-const HEAVY_RADIUS := 14.
 const SIDE_ANGLE := .45
 const MINT := Color("60ffb1")
 # Sixteenths between arrivals at each pressure tier for 0–10s, 10–20s and beyond.
@@ -90,6 +88,11 @@ const SYNTH_SPACING := [[16,12,10],[14,10,8],[10,8,7],[9,7,6]]
 const MID_TRACK_SPACING := [7,6,4]
 const QUICK_REDLINE_SPACING := [5,4,3]
 const SYNTH_SPEED := [.85,.9,.95,1.]
+# Reinforce every Nth cue with a pair. Both markers keep the full warning
+# time, even when the single arrivals are already three sixteenths apart.
+const PAIR_EVERY := [0,10,8,6,5,4]
+# Dub Techno's syncopated pushes already add about 15% travel per bar.
+const TRACK_SPEED := [1.,1.04,1.10,1.16,1.30,1.36]
 const ODD_SPACING := [13,10,8]
 const CROWD_LIMIT := [[4,5,6],[6,9,11],[8,11,15],[11,17,24]]
 const ICE := Color("58efff")
@@ -194,6 +197,7 @@ var sound_drops: Array[SoundDrop] = []
 var xp := 0
 var last_pickup := -HZ
 var last_xp_tap := -HZ
+# One entry per pick. Copies advance a basic upgrade by exactly one tier.
 var build: Array[String] = []
 var offers: Array[String] = []
 var relic := false
@@ -474,20 +478,35 @@ func offbeat_tick() -> int:
 func charged() -> bool:
 	return song_seconds<charged_until
 
+func tier(key: String) -> int:
+	return build.count(key)
+
+func equipped_items() -> Array[String]:
+	var items: Array[String]=[]
+	for key in build:
+		if key not in items: items.append(key)
+	return items
+
+static func tier_value(entry: Dictionary, rank: int, stat:="per_tier") -> float:
+	return entry.get("base",0.)+rank*entry[stat]
+
+func bonus(key: String, stat:="per_tier") -> float:
+	return tier_value(catalog.mods[key],tier(key),stat)
+
 func run_speed() -> float:
-	return 256. if "stride" in build else RUN_SPEED
+	return RUN_SPEED*(1.+bonus("stride")/100.)
 
 func dash_range() -> float:
-	return LONG_RANGE if "reach" in build else DASH_RANGE
+	return DASH_RANGE*(1.+bonus("reach")/100.)
 
 func dash_cooldown() -> float:
-	return .45 if "reset" in build else .75
+	return .75*(1.-bonus("reset")/100.)
 
 func pickup_radius() -> float:
-	return PICKUP_RADIUS*(1.5 if "pickup" in build else 1.)
+	return PICKUP_RADIUS*(1.+bonus("pickup")/100.)
 
 func charge_beats() -> int:
-	return 2 if "battery" in build else 1
+	return int(bonus("battery"))
 
 func base_loop_steps() -> int:
 	return loop_test_beats*QUARTER/STEP if loop_test_beats else BAR/STEP
@@ -661,7 +680,7 @@ func start_room(continue_song:=false) -> void:
 	if boss:
 		if not waiting_for_boss_music(): boss_beat()
 	elif not continue_song or wave==0:
-		arrangement=room_mix()
+		arrangement=mini(room_mix(),mix_limit())
 	elif song_frame%BAR==0:
 		advance_mix()
 	if "slow" in build and continue_song: sound("slow")
@@ -684,9 +703,9 @@ func activate(m: Actor) -> void:
 	m.hp=enemy_health(kind)
 	if kind=="bug": m.speed+=pressure()*7
 	if kind=="dart": m.speed+=pressure()*6
-	if not classic and room_index()!=BOSS:
-		if level==SYNTH: m.speed*=.8 if odd_time else SYNTH_SPEED[wave]
-		elif level==TRANCE: m.speed*=.9
+	if room_index()!=BOSS:
+		if level>SYNTH: m.speed*=TRACK_SPEED[level-1]
+		elif not classic: m.speed*=.8 if odd_time else SYNTH_SPEED[wave]
 	if kind=="gun": m.fire_at=gun_entry()
 	if kind=="shield":
 		shield=m
@@ -818,12 +837,33 @@ func room_mix() -> int:
 	if boss: return Mix.FULL if level==SYNTH or raging() else Mix.TEXTURE
 	# Keep a minimum arrangement even when the player clears the arena.
 	if odd_time: return mini(Mix.FULL,Mix.DRUMS+bar_number/4)
-	if wave>=2 or (wave==1 and set_count()==2): return Mix.FULL
+	if wave>=2: return Mix.FULL
+	if wave==1 and set_count()==2:
+		if level!=SYNTH or 4*xp>=3*xp_goal(): return Mix.FULL
 	return Mix.DRUMS+wave+int(2*xp>=xp_goal())
+
+func mix_limit() -> int:
+	if odd_time or wave>=2: return Mix.FULL
+	if level==SYNTH:
+		# A fast Quick Start clear can cross into set two during the intro.
+		# Count the opening drums on the song clock and the next phrases
+		# in combat time so a long draft can't rush the pad or melody.
+		if song_frame<4*BAR: return Mix.DRUMS
+		if wave==0 or frame<3*BAR: return Mix.BASS
+		if not classic or frame<6*BAR: return Mix.TEXTURE
+		return Mix.FULL
+	if wave==0:
+		var bars:=frame/BAR
+		return Mix.DRUMS+int(bars>=2)+int(bars>=5)+int(bars>=10)
+	return Mix.FULL
 
 func advance_mix() -> void:
 	# A kill still counts for this bar, even if the screen is empty on beat one.
 	var intensity:=bar_threats+(kills-bar_start_kills)
+	# A normal crowd grows with the track. Scale kills and projectiles with
+	# it, including the lower thresholds used to release a layer.
+	if level>SYNTH:
+		intensity/=1.+.2*(level-1)+(.25 if classic else 0.)
 	bar_threats=0.
 	bar_start_kills=kills
 	var base:=Mix.DRUMS+wave
@@ -831,9 +871,11 @@ func advance_mix() -> void:
 	# Lower thresholds on the way down prevent oscillation at the boundary.
 	var hold:=base+int(intensity>=1)+int(intensity>=3)+int(intensity>=6)
 	var minimum:=room_mix()
+	# Neither XP nor a burst of kills should bypass the opening phrases.
+	var target:=mini(mix_limit(),maxi(minimum,rise))
 	if wave>=2:
 		arrangement=Mix.FULL
-	elif arrangement<maxi(minimum,rise):
+	elif arrangement<target:
 		# Even a fast first clear gets a bar of bass before the next layer.
 		arrangement=mini(Mix.FULL,arrangement+1)
 	if arrangement>maxi(minimum,hold):
@@ -857,6 +899,8 @@ func boss_beat() -> void:
 # The pulse loops also carry the scoring kick across choices and victory.
 # Soundcheck displays a boss but always plays the normal track.
 func baked_beat() -> bool:
+	# Synth keeps its live sequencer for variable-length bars and solo kick.
+	if level==SYNTH: return not odd_time and arrangement!=Mix.KICK
 	return level in PULSE_LOOPS or (state=="play" and boss!=null and not waiting_for_boss_music() and level in BOSS_LOOPS)
 
 func music_step() -> void:
@@ -912,7 +956,8 @@ func pace_room() -> void:
 		spawn_in=2. if classic else 2.5
 	elif classic and (level!=SYNTH or wave==0):
 		# Even at peak density, leave one sixteenth between landing and the next cue.
-		spawn_in=maxf((ARRIVAL_TICKS+STEP)*DT,.84-.14*wave-seconds*.016)
+		var opening:=.84 if level==SYNTH else .78
+		spawn_in=maxf((ARRIVAL_TICKS+STEP)*DT,opening-.14*wave-seconds*.016)
 	else:
 		var tier:=pressure()
 		var section:=mini(2,frame/(10*HZ))
@@ -930,6 +975,10 @@ func pace_room() -> void:
 			spacing=MID_TRACK_SPACING
 		limit=CROWD_LIMIT[tier][section]
 		spawn_in=spacing[section]*STEP*DT
+	if not boss and level>SYNTH:
+		var interval: int=PAIR_EVERY[level-1]
+		if serial%(interval+1)==interval-1: batch=2
+		limit=mini(44,limit+level-1)
 	# A full room drops its next arrival. Never bank a backlog of enemies.
 	for i in batch:
 		if mobs.size()+incoming.size()>=limit: break
@@ -1019,14 +1068,24 @@ func draft(is_relic := false) -> void:
 	held=false
 	relic=is_relic
 	pick_delay=PICK_DELAY
-	offers.clear()
 	var pool: Array[String]=[]
+	var upgrades: Array[String]=[]
 	for key in catalog.mods:
 		if rush and key in ["pickup","sustain"]: continue
-		if catalog.mods[key].relic==relic and not key in build:
-			pool.append(key)
-	while offers.size()<3 and not pool.is_empty():
-		offers.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
+		if catalog.mods[key].relic!=relic: continue
+		if key not in build: pool.append(key)
+		elif not relic and tier(key)<MAX_TIER: upgrades.append(key)
+	# With only seven campaign picks, reserve a slot for improving an item
+	# whenever possible. Keep the other two slots open for new abilities.
+	deal_cards(pool,rng,3 if upgrades.is_empty() else 2)
+	while offers.size()<3 and not upgrades.is_empty():
+		var key: String=upgrades.pop_at(rng.randi_range(0,upgrades.size()-1))
+		offers.insert(rng.randi_range(0,offers.size()),key)
+
+func deal_cards(pool: Array, random: RandomNumberGenerator, count:=3) -> void:
+	offers.clear()
+	while offers.size()<count and not pool.is_empty():
+		offers.append(pool.pop_at(random.randi_range(0,pool.size()-1)))
 
 func draft_modules() -> void:
 	state="module"
@@ -1058,10 +1117,11 @@ func choose(index: int) -> void:
 		next_level()
 		sound("switch%d"%Pulse.WEAPONS.find(weapon))
 		return
+	if tier(key)>=(1 if relic else MAX_TIER): return
 	build.append(key)
 	if key=="armor":
-		max_hp+=2
-		hp=mini(hp+3,max_hp)
+		max_hp+=int(catalog.mods.armor.per_tier)
+		hp=mini(hp+2,max_hp)
 	if rush and not relic:
 		draft(true)
 	elif not relic:
@@ -1090,7 +1150,7 @@ func hit(m: Actor, amount: float, echo: bool, impulse:=Vector2.ZERO) -> void:
 	effect("spark",m.pos,GOLD if m==boss else PINK,4)
 	if m.hp>0: return
 	kills+=1
-	if not boss: orbs.append(XPOrb.new(m.pos,frame,ORB_LIFETIME*3/2 if "sustain" in build else ORB_LIFETIME,world_size))
+	if not boss: orbs.append(XPOrb.new(m.pos,frame,ORB_LIFETIME+roundi(bonus("sustain")*HZ),world_size))
 	if m.kind!="boss": drop_sound(m.pos)
 	if echo: loops+=1
 	streak=mini(8,streak+1) if chain>0 else 1
@@ -1117,7 +1177,7 @@ func hit_target(m: Actor, damage: float, strike_data: Pulse.Strike, axis: Vector
 	if strike_data.touched.has(m): return
 	strike_data.touched[m]=true
 	if "tap" in build and hp<max_hp:
-		if heal_rng.randi_range(1,100)==1:
+		if heal_rng.randi_range(1,1000)<=roundi(10*bonus("tap")):
 			hp+=1
 			sound("tap")
 			effect("heal",pos,MINT)
@@ -1258,18 +1318,19 @@ func shot_radius(pattern: Pulse, radius:=BASE_RADIUS) -> float:
 	if pattern.groove>0.: radius+=pattern.disc_radius-BASE_RADIUS
 	return radius+pattern.width_bonus
 
-func strike(l: Trail, echo: bool) -> void:
+func strike(l: Trail, echo: bool, automatic:=false) -> void:
 	var lead:=not echo and "lead" in build and trails.size()==1
-	var heavy:=echo and "heavy" in build
 	var extra:=echo and "double" in build and posmod(step-l.beat,base_loop_steps())==period()
 	var boost:=not echo and charged()
-	var radius:=HEAVY_RADIUS if heavy else (WIDE_RADIUS if not echo and "bore" in build else BASE_RADIUS)
+	var radius:=BASE_RADIUS+(bonus("heavy","radius_per_tier") if echo else bonus("bore"))
 	if echo and l.offbeat: radius+=OFFBEAT_WIDTH
 	l.radius=shot_radius(l.pattern,radius)
 	if l.orbit: l.orbit.refresh()
 	l.last_strike=frame
-	l.active=Pulse.Strike.new(echo,l.pattern.damage+int(l.synced)+int(heavy)+int(lead)+int(boost))
-	if echo: l.active.damage+=l.pattern.loop_bonus
+	l.active=Pulse.Strike.new(echo,l.pattern.damage+int(l.synced)+int(boost))
+	if echo: l.active.damage+=l.pattern.loop_bonus+bonus("heavy")
+	if lead: l.active.damage+=bonus("lead")
+	if automatic: l.active.damage+=bonus("auto")
 	l.impacts=l.ends.duplicate()
 	l.flash=.18
 	var source:=l.origin
@@ -1307,10 +1368,10 @@ func fire(manual:=true) -> void:
 	chamber_cursor=(slot+1)%capacity
 	loop_cursor=slot
 	recoil=l.pattern.delay
-	if weapon!="pulse" and "stable" in build: recoil*=.8
+	if weapon!="pulse": recoil*=1.-bonus("stable","melee_per_tier")/100.
 	var kick:=l.pattern.kick
-	velocity=(velocity-pos.direction_to(aim)*kick*(.4 if focused else 1.)*(.6 if "stable" in build else 1.)).limit_length(MAX_SPEED)
-	strike(l,false)
+	velocity=(velocity-pos.direction_to(aim)*kick*(.4 if focused else 1.)*(1.-bonus("stable")/100.)).limit_length(MAX_SPEED)
+	strike(l,false,not manual)
 	charged_until=0.
 	shake=maxf(shake,1.8)
 	if manual: mark_downbeat()
@@ -1415,9 +1476,10 @@ func move() -> void:
 	if (pos.y<=EDGE.y and velocity.y<0) or (pos.y>=world_size.y-EDGE.y and velocity.y>0): velocity.y=0
 
 func dash_contact() -> void:
+	var reach:=15.*(1.+bonus("magnet")/100.)
 	for i in range(trails.size()-1,-1,-1):
 		var l:=trails[i]
-		if pos.distance_to(l.nearest(pos))>(30 if "magnet" in build else 15): continue
+		if pos.distance_to(l.nearest(pos))>reach: continue
 		trails.remove_at(i)
 		reclaims+=1
 		dry=0
@@ -1443,7 +1505,7 @@ func dash_contact() -> void:
 		for m in mobs:
 			if m.tag!=dash_id and m.pos.distance_to(pos)<m.radius+18:
 				m.tag=dash_id
-				hit(m,2,false,dash_dir)
+				hit(m,bonus("cut"),false,dash_dir)
 
 func injure() -> void:
 	if god_mode or invulnerable>0: return
@@ -1606,6 +1668,7 @@ func enemy_beat() -> void:
 
 func enemies() -> void:
 	var base:=1.+groove()
+	var drag:=1.-bonus("slow")/100.
 	var stride:=base+.75*pulse(song_frame,QUARTER,23)
 	var dart:=base+1.55*pulse(song_frame+QUARTER,2*QUARTER,17)
 	var tank:=base+1.2*pulse(song_frame,2*QUARTER,39)
@@ -1641,7 +1704,7 @@ func enemies() -> void:
 					elif d<140: speed=-speed
 			if boosted(m): speed*=1.45
 			m.vel=flank(m,stride) if m.kind=="flanker" else m.pos.direction_to(pos)*speed
-			if "slow" in build: m.vel*=.85
+			m.vel*=drag
 			m.pos+=m.vel*DT
 			if m.kind!="flanker" or m.fire_at==0: separate(m)
 			m.pos=m.pos.clamp(Vector2(7,7),world_size-Vector2(7,7))

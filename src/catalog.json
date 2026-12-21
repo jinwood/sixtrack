@@ -2,21 +2,24 @@
   "mods": {
     "auto": {
       "title": "Latch",
-      "description": "Hold to keep firing.",
+      "description": "Hold to fire. +{value} dmg.",
       "color": "#58efff",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.25
     },
     "stride": {
       "title": "Glide",
-      "description": "Move 22% faster.",
+      "description": "Move {value}% faster.",
       "color": "#dcff43",
-      "relic": false
+      "relic": false,
+      "per_tier": 5
     },
     "magnet": {
       "title": "Hook",
-      "description": "Reclaim from twice as far.",
+      "description": "+{value}% reclaim range.",
       "color": "#b296ff",
-      "relic": false
+      "relic": false,
+      "per_tier": 20
     },
     "drop": {
       "title": "Bass Drop",
@@ -50,9 +53,10 @@
     },
     "cut": {
       "title": "Razor",
-      "description": "Dashes deal 2 damage.",
+      "description": "Dashes deal {value} damage.",
       "color": "#dcff43",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.5
     },
     "arc": {
       "title": "Relay",
@@ -62,15 +66,19 @@
     },
     "heavy": {
       "title": "Overdrive",
-      "description": "Wider, stronger repeats.",
+      "description": "Loop +{value} dmg, +{width} radius",
       "color": "#ffb347",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.25,
+      "radius_per_tier": 2
     },
     "armor": {
       "title": "Shell",
-      "description": "+2 max HP. Heal 3 HP.",
+      "description": "+{value} max HP total. Heal 2.",
+      "equipped": "+{value} max HP.",
       "color": "#dcff43",
-      "relic": false
+      "relic": false,
+      "per_tier": 1
     },
     "cross": {
       "title": "Crossfire",
@@ -80,64 +88,76 @@
     },
     "reach": {
       "title": "Stretch",
-      "description": "Dash 40% farther.",
+      "description": "Dash {value}% farther.",
       "color": "#dcff43",
-      "relic": false
+      "relic": false,
+      "per_tier": 10
     },
     "reset": {
       "title": "Rewind",
-      "description": "40% shorter dash cooldown.",
+      "description": "{value}% shorter dash cooldown.",
       "color": "#58efff",
-      "relic": false
+      "relic": false,
+      "per_tier": 8
     },
     "pickup": {
       "title": "Antenna",
-      "description": "+50% XP pickup range.",
+      "description": "+{value}% XP pickup range.",
       "color": "#60ffb1",
-      "relic": false
+      "relic": false,
+      "per_tier": 10
     },
     "sustain": {
       "title": "Sustain",
-      "description": "XP lasts 9 seconds.",
+      "description": "XP lasts {value}s longer.",
       "color": "#60ffb1",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.6
     },
     "slow": {
       "title": "Drag",
-      "description": "Slow regular foes by 15%.",
+      "description": "Slow regular foes by {value}%.",
       "color": "#b296ff",
-      "relic": false
+      "relic": false,
+      "per_tier": 4
     },
     "tap": {
       "title": "Tap",
-      "description": "1% chance to heal on hit.",
+      "description": "{value}% heal chance per hit.",
       "color": "#60ffb1",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.5
     },
     "stable": {
-      "melee": "20% shorter recovery.",
+      "melee": "{value}% shorter recovery.",
       "title": "Anchor",
-      "description": "Reduce recoil by 40%.",
+      "description": "Reduce recoil by {value}%.",
       "color": "#58efff",
-      "relic": false
+      "relic": false,
+      "per_tier": 10,
+      "melee_per_tier": 5
     },
     "battery": {
       "title": "Capacitor",
-      "description": "2-beat reclaim charge.",
+      "description": "{value}-beat reclaim charge.",
+      "base": 1,
       "color": "#ffb347",
-      "relic": false
+      "relic": false,
+      "per_tier": 1
     },
     "bore": {
       "title": "Aperture",
-      "description": "Wider initial shots.",
+      "description": "+{value} initial shot radius.",
       "color": "#b296ff",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.75
     },
     "lead": {
       "title": "Lead In",
-      "description": "+1 damage at full ammo.",
+      "description": "+{value} dmg at full ammo.",
       "color": "#ffb347",
-      "relic": false
+      "relic": false,
+      "per_tier": 0.25
     }
   },
   "modules": {

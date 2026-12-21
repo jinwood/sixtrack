@@ -326,15 +326,19 @@ func pause_menu() -> void:
 		text("Click to attack. Dash through the loop to reload.",420,222,11,PAPER,MID)
 		if g.weapon!="pulse":
 			text("Attack on the beat to cut through incoming bullets.",420,242,11,GREY,MID)
-	var rows:=ceili(g.build.size()*.5)
-	for i in g.build.size():
-		var m: Dictionary=g.catalog.mods[g.build[i]]
+	var items:=g.equipped_items()
+	var rows:=ceili(items.size()*.5)
+	for i in items.size():
+		var key:=items[i]
+		var m: Dictionary=g.catalog.mods[key]
+		var rank:=g.tier(key)
 		var x:=118+324*(i/rows)
 		var y:=221+16*(i%rows)-(rows-1)*8
 		if m.relic: ring(Vector2(x,y),9,GOLD,1.)
-		mod_icon(g.build[i],Vector2(x,y),7.,upgrade_ink(g.build[i]))
-		text(m.title.to_upper(),x+16,y,10,upgrade_ink(g.build[i]))
-		text(item_description(m,g.weapon),x+105,y,10,GREY)
+		mod_icon(key,Vector2(x,y),7.,upgrade_ink(key))
+		var label: String=m.title.to_upper() if m.relic else m.title.to_upper()+"  T%d"%rank
+		text(label,x+16,y,10,upgrade_ink(key))
+		text(item_description(m,g.weapon,rank,true),x+105,y,10,GREY)
 	button("fps",Rect2(110,273,142,29),"F3  COUNTER "+("ON" if show_fps else "OFF"))
 	button("limit",Rect2(259,273,150,29),"F4  LIMIT "+("OFF" if not cap else "%d FPS"%cap))
 	button("vsync",Rect2(416,273,141,29),"F5  VSYNC "+("ON" if vsync else "OFF"),false,LIME if vsync else PAPER)

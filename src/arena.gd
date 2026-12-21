@@ -1165,11 +1165,17 @@ func hud(hurt_age: float) -> void:
 	if g.charged():
 		text("CHARGED",643,509,10,GOLD)
 		box(643,517,42.*minf(1.,(g.charged_until-g.song_seconds)*2./g.charge_beats()),2,GOLD)
-	var columns:=maxi(4,ceili(g.build.size()*.5))
-	for i in g.build.size():
-		var key:=g.build[i]
-		var at:=Vector2(723+(i%columns)*(112./columns),501 if g.build.size()<=4 else 490+22*floori(float(i)/columns))
-		mod_icon(key,at,minf(11.,54./columns),upgrade_ink(key))
+	var items:=g.equipped_items()
+	var columns:=maxi(4,ceili(items.size()*.5))
+	for i in items.size():
+		var key:=items[i]
+		var at:=Vector2(723+(i%columns)*(112./columns),501 if items.size()<=4 else 490+22*floori(float(i)/columns))
+		var ink:=upgrade_ink(key)
+		mod_icon(key,at,minf(11.,54./columns),ink)
+		var rank:=g.tier(key)
+		if rank>1:
+			dot(at+Vector2(6,6),6,INK)
+			text(str(rank),at.x+6,at.y+6,9,ink,MID)
 
 func weapon_color(key: String) -> Color:
 	match key:
@@ -1183,8 +1189,15 @@ func weapon_summary(key: String) -> String:
 		"lance": return "Drive a narrow thrust forward"
 	return "Fire a ranged shot"
 
-func item_description(entry: Dictionary, weapon: String) -> String:
-	return entry.description if weapon=="pulse" else entry.get("melee",entry.description)
+func item_description(entry: Dictionary, weapon: String, rank:=1, equipped:=false) -> String:
+	var melee:=weapon!="pulse" and entry.has("melee")
+	var hint: String=entry.melee if melee else entry.description
+	if not entry.has("per_tier"): return hint
+	if equipped: hint=entry.get("equipped",hint)
+	var value:=Sim.tier_value(entry,rank,"melee_per_tier" if melee else "per_tier")
+	if entry.has("radius_per_tier"):
+		hint=hint.replace("{width}",str(int(Sim.tier_value(entry,rank,"radius_per_tier"))))
+	return hint.replace("{value}",String.num(value,2).trim_suffix(".0"))
 
 func chamber_strip() -> void:
 	var g:=game

@@ -128,9 +128,15 @@ func check_cards(scene: Main) -> void:
 	for entry in entries:
 		var label: String=entry.get("title",entry.get("name",""))
 		check(not label.is_empty() and scene.HEAD.get_string_size(label.to_upper(),scene.LEFT,-1,54).x<=392,"card title fits "+label)
-		check(not entry.description.is_empty() and scene.MONO.get_string_size(entry.description,scene.LEFT,-1,24).x<=392,"card hint fits "+label)
-		for weapon in scene.Sim.Pulse.WEAPONS:
-			check(scene.MONO.get_string_size(scene.item_description(entry,weapon),scene.LEFT,-1,20).x<=316,"pause hint fits "+label)
+		for rank in range(1,scene.Sim.MAX_TIER+1 if entry.has("per_tier") else 2):
+			for weapon in scene.Sim.Pulse.WEAPONS:
+				var hint:=scene.item_description(entry,weapon,rank)
+				var equipped:=scene.item_description(entry,weapon,rank,true)
+				check(not hint.is_empty() and "{" not in hint and scene.MONO.get_string_size(hint,scene.LEFT,-1,24).x<=392,"card hint fits "+label+" "+hint)
+				check(scene.MONO.get_string_size(equipped,scene.LEFT,-1,20).x<=316,"pause hint fits "+label+" "+equipped)
+	for rank in range(1,scene.Sim.MAX_TIER+1):
+		check(scene.item_description(g.catalog.mods.reach,"pulse",rank)=="Dash %d%% farther."%(10*rank),"Stretch previews the total bonus")
+	check(scene.item_description(g.catalog.mods.sustain,"pulse",5)=="XP lasts 3s longer.","Sustain shows time added to the base duration")
 	for reduced in [false,true]:
 		scene.rig.simple=reduced
 		for i in range(0,cards.size(),3):

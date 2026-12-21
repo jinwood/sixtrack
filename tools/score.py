@@ -642,15 +642,35 @@ def synth_samples(pattern):
         yield step, sample(key if Path(f'audio/{key}.wav').exists() else f'beat{pattern}_0_{step%16}')
 
 
-def synth_backing():
-    """Match Score.prepare_synth without lifting the hats or changing the shared backing."""
+def synth_layers():
+    """Keep the entire Synth kit on one clock, even as the mix changes."""
     stems.fill(0)
+    # One hat exactly halfway between each pair of kicks. Use the isolated
+    # bass notes so denser mixes can't add a second, late hat on the sixteenth.
     for step, dry in synth_samples(2):
-        if step%16 in (2, 5, 6, 10, 13, 15):
-            bass = sample(f'beat0_{step//32}_{13 if step%16 == 13 else 15}')
-            dry += bass*(10**(SYNTH_BASS_DB/20)-1)
-        put(0, step/4, dry, 1)
-    return stems[0].copy()
+        pos = step % 16
+        if pos%4 == 0:
+            drum_hit = sample(f'beat0_0_{pos}')
+            put(0, step/4, drum_hit, 1)
+            if pos in (0, 8):
+                # The full pattern carries a sustained synth over the kick.
+                dry[:len(drum_hit)] -= drum_hit
+                put(2, step/4, band(dry, 95, 2800), 1)
+        elif pos%4 == 2:
+            put(0, step/4, sample('beat0_0_14'), 1)
+        if pos in (2, 5, 6, 10, 13, 15):
+            bass = sample(f'beat0_{step//32}_{13 if pos == 13 else 15}')
+            put(2 if pos == 5 else 1, step/4, bass, 10**(SYNTH_BASS_DB/20))
+    return stems[:3].copy()
+
+
+def bake_synth(out):
+    layers = synth_layers()
+    # Match the old -3 dB hits when played at the loop mixer's .56 gain.
+    for name, layer in zip(('drums', 'bass', 'full'), layers):
+        encode(out / f'synth_{name}.ogg', layer*(10**(-3/20)/.56), 'libvorbis')
+    encode(out / 'conductor.ogg', layers.sum(axis=0) + rolling_bass(), 'libvorbis')
+    return layers.sum(axis=0)
 
 
 def synth_texture():
@@ -671,12 +691,6 @@ def synth_texture():
     gate = np.minimum(1, np.min(abs(t[:, None]-[0, 1.25, 1.75, 2]), axis=1)/.015)
     pad = stems[3]*np.tile(pulse*gate, len(roots))[:, None]
     return pad*(.008/rms(pad))
-
-
-def conductor():
-    # Render the full backing and rolling bass on one sample clock. Both
-    # play at -3 dB in the game, preserving the original Synth level.
-    return synth_backing() + rolling_bass()
 
 
 def prism(trance_layers):
@@ -763,7 +777,6 @@ def bake_themes(out):
         print(name, 'RMS %.3f  peak %.3f' % (rms, abs(mix).max()))
         encode(out / f'{name}.ogg', mix, 'libvorbis')
     save('menu', menu_theme(), .014)
-    encode(out / 'conductor.ogg', conductor(), 'libvorbis')
     save('boss_accent', boss_accent(), .0085)
     save('boss_out', boss_release(), .021)
 
@@ -777,10 +790,14 @@ def sample(name):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--grooves', action='store_true', help='only render Tracks 3 and 4 and their bosses')
+    parser.add_argument('--synth', action='store_true', help='only render the Synth kit, bass, melody and Conductor')
     args = parser.parse_args()
     out = Path('audio/score')
     out.mkdir(exist_ok=True)
     Path('build').mkdir(exist_ok=True)
+    if args.synth:
+        bake_synth(out)
+        raise SystemExit
     if args.grooves:
         bake_groove(out, 3, dark_breakbeat)
         bake_groove(out, 4, dub_techno)
@@ -801,7 +818,7 @@ if __name__ == '__main__':
     # Only Track 1 plays the pad. The other genres use the dry backing.
     texture = synth_texture()
     encode(out / 'synth_texture.ogg', texture, 'libvorbis')
-    mixes = [synth_backing() + texture*(.56 / 10**(-3/20))]
+    mixes = [bake_synth(out) + texture*(.56 / 10**(-3/20))]
     for level, compose in enumerate([trance, dark_breakbeat, dub_techno, dubstep, orchestra], 2):
         if compose in (dark_breakbeat, dub_techno):
             mixes.append(bake_groove(out, level, compose))

@@ -16,7 +16,7 @@
 - [x] Implement [Pulse modules](WEAPON_MODULES.md) with a dedicated pool, one shared weapon, a three-chip limit and a separate reward screen. Test passing and persistence in the campaign and Full Rush.
 - [x] Cover all 42 loadouts in combat tests, including focus and reversed install order for the four-beat campaign.
 - [ ] Playtest whether players can predict a repeat after hearing one bar of a layered weapon. Check if the last module comes early enough to enjoy it.
-- [x] **Expand basic upgrades.** All seven campaign picks offer three unowned cards from [16 basic upgrades](README.md#reward-cards). Latch uses the normal draw and Shell is unique.
+- [x] **Expand basic upgrades.** All [16 basic upgrades](README.md#reward-cards) have five tiers. Each draft offers a higher tier when possible. Boss relics stay unique.
 - [ ] **Expand relics.** Five rewards draw from seven relics. Test new combinations with Double Time, Fracture and Crossfire in a six-round build.
 - [x] Give each reward a name and a one-line effect. Check that both fit on the sleeve and in Pause.
 

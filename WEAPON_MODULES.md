@@ -99,8 +99,8 @@ Each record can cut a target once per repeat cycle. The first cut gets the full 
 
 ## Upgrades and relics
 
-- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. Both upgrades add the same radius to records as to beams, 8 units for Overdrive and 3 for Aperture.
-- Latch starts another round when ready. The manual trigger earns the beat bonus. Additional automatic rounds can still spend a reclaim charge.
+- Beat damage applies to the opening wave of the shot and its repeats. Lead In and a charged reclaim affect only the initial opening wave. Overdrive widens repeats and adds damage to their opening wave. Aperture widens initial shots. Each tier of Overdrive adds 2 units of radius and 0.25 damage. Each tier of Aperture adds 0.75 units of radius. The same bonuses apply to records and beams.
+- Latch starts another round when ready. The manual trigger earns the beat bonus. Automatic rounds gain 0.25 initial damage per tier and can spend a reclaim charge.
 - Double Time repeats a campaign pattern every two beats (one second). Fracture adds two independent piercing side beams once per repeat. Gravity uses the nearest branch.
 - Crossfire can trigger once per other round crossed by a repeating strike. Branches of one round never trigger each other. Backlash triggers once per reclaimed round.
 - Tap and Relay each get one opportunity per target per strike, shared by all branches, waves, discs and Fracture beams. Simultaneous rounds keep independent hit records.

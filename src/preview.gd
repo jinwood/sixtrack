@@ -91,12 +91,17 @@ func selection() -> void:
 		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
 		var active:=ready and r.has_point(pointer)
 		sleeve(r,col,active,g.relic)
+		var rank:=g.tier(key)+1
 		if g.relic:
 			for j in 3: draw_line(Vector2(x+14+7*j,y+23),Vector2(x+19+7*j,y+12),GOLD,3,true)
+		else:
+			text("TIER %d / %d"%[rank,Sim.MAX_TIER],x+15,y+18,11,col)
+			for j in Sim.MAX_TIER:
+				box(x+89+j*10,y+15,7,6,col if j<rank else Color(col,.2))
 		text("[%d]"%(i+1),x+208,y+18,11,col,RIGHT)
 		reward_disc(Vector2(x+111,y+105),key,col,active)
 		text(entry.title.to_upper(),x+111,y+208,27,col,MID,true)
-		text(item_description(entry,g.weapon),x+111,y+242,12,PAPER if active else GREY,MID)
+		text(item_description(entry,g.weapon,rank),x+111,y+242,12,PAPER if active else GREY,MID)
 		box(x+13,y+274,196,1,Color(col,.53))
 		if not ready:
 			draw_rect(r,Color(INK,.24))
