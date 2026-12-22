@@ -31,7 +31,7 @@ void fragment() {
 	// Continuous outer rails show the full danger area even before charging.
 	float rail = 1.-smoothstep(1.,1.6,edge);
 	float led = step(2.5,edge)*step(edge,5.)*step(2.,mod(x,10.));
-	float fill = .14+.10*charge+.06*lit+.26*glow(edge*.16);
+	float fill = .08+.08*charge+.05*lit+.26*glow(edge*.16);
 	vec3 light = red*(fill+rail+.15*led);
 	light += mix(amber,hot,charge*.6)*led*lit;
 	light += amber*glow(front*.13)*glow(edge*.12)*1.5;

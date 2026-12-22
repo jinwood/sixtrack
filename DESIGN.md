@@ -50,6 +50,14 @@ One weapon covers the whole rack. Choosing Saber or Lance replaces the current w
 
 Use motion, silhouettes, contrast and sound to teach. Show where an enemy will arrive, which way an attack will travel and when a hit connects. For example, Prism's real core reacts to damage while the reflections stay quiet. Give reward cards concise descriptions and keep the arena free of unnecessary prompts.
 
+One colour means one behaviour, as in Geometry Wars. An enemy keeps its colour on every track so the player learns it once. Bugs, flankers and enemy fire used to share the same pink and red.
+
+Draw enemies as fine neon outlines with a small lit core and a wide glow. The core gives each one a face and a direction. A heavier redraw with filled bodies, dark rims and no cores was tried in December 2026 and dropped because the enemies looked clumsy. Change the colour before adding weight.
+
+Give each colour one job. Red with a white centre is danger. Mint is a pickup. Gold is timing: a tank’s open core, a charged reclaim and the first beat of the bar. Keep large round white lights for enemy fire, which is why loops end in flat caps. Enemy cores stay small and sit inside an outline.
+
+Keep the floor dim and nearly still so its movement always means something. Strikes, kills and bosses bend the grid. Let bosses keep their own colour when enraged and show the change with extra shapes and brighter edges. Turning every boss red hid both the boss and its shots.
+
 The player, damage feedback, enemy fire, attack warnings, XP and reclaim paths must remain visible through bloom, fragments and grid motion. Check the busiest six-round build with full and reduced effects. A player with the sound muted should still have enough warning to dodge.
 
 Danger cues have their own volume level. Players can turn down their loops without losing a warning.

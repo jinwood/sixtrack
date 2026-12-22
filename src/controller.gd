@@ -141,6 +141,8 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	if game.state=="home" and not exiting: score.follow(game,muted)
 
+func game_track() -> int: return game.level
+
 func apply_frame_settings() -> void:
 	Engine.max_fps=cap
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
@@ -756,7 +758,7 @@ func _process(dt: float) -> void:
 	if cylinder.visible: cylinder.update_face(now,dt,pointer,rig.simple)
 	rig.sparks.visible=game.state in ["play","burst"]
 	if rig.visible:
-		rig.illuminate(game,now,alpha,world_origin())
+		rig.illuminate(game,now,alpha,world_origin(),view_corner)
 	sync_output()
 	update_glow(game.state in ["play","burst"],get_window().get_output_max_linear_value())
 	update_phosphor()

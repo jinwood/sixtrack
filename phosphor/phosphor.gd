@@ -18,13 +18,21 @@ const RIGHT:=HORIZONTAL_ALIGNMENT_RIGHT
 
 const PALETTES:=[
 	{"name":"ULTRAVIOLET", "night":Color("0d061c"), "grid":Color("8f4cff"), "rim":Color("5254ff"),
-	 "beam":Color("c5a2ff"), "ship":Color("4cffff"), "enemy":Color("ff3182"), "gun":GOLD, "tank":Color("ff8752")},
+	 "beam":Color("c5a2ff"), "ship":Color("4cffff"), "enemy":Color("ff3182"), "tank":Color("ff8752"),
+	 "shells":{"bug":Color("ff38a4"),"gun":Color("ffe83d"),"tank":Color("3f86ff"),"amp":Color("b04dff")}},
 	{"name":"EMBER", "night":Color("120a0c"), "grid":Color("f96b2d"), "rim":Color("bc2966"),
-	 "beam":Color("ffcb66"), "ship":Color("82faff"), "enemy":Color("ff355b"), "gun":Color("ff69c9"), "tank":Color("b783ff")},
+	 "beam":Color("ffcb66"), "ship":Color("82faff"), "enemy":Color("ff355b"), "tank":Color("b783ff"),
+	 "shells":{"bug":Color("ff38a4"),"gun":Color("ffb3f0"),"tank":Color("4b8dff"),"amp":Color("b04dff")}},
 	{"name":"TIDAL", "night":Color("030e18"), "grid":Color("139fae"), "rim":Color("328cff"),
-	 "beam":Color("4af2ff"), "ship":Color("ffe578"), "enemy":Color("ff4b39"), "gun":GOLD, "tank":Color("ff2872")}
+	 "beam":Color("4af2ff"), "ship":Color("ffe578"), "enemy":Color("ff4b39"), "tank":Color("ff2872"),
+	 "shells":{"bug":Color("ff38a4"),"gun":Color("ffb3f0"),"tank":Color("4f7dff"),"amp":Color("a44dff")}}
 ]
 const Shell=preload("res://phosphor/shell.gd")
+# One hue per behaviour, in every palette and on every track. Nothing here may
+# pass for danger red, pickup mint or timing gold. The Shifter is the exception.
+# It only appears in Odd Time, where gold marks the meter it controls.
+const SHELL_TINTS:={"dart":Color("ff7b1c"),"flanker":Color("a4ff24"),"shield":Color("e6f0ee"),"shifter":GOLD}
+const BOSS_TINTS:=[Color("ff3d94"),Color("9adcff"),Color("4a83ff"),Color("ff7626"),Color("c55cff"),Color("ffd873")]
 const DIM:=Color("463b64")
 var palette_index:=0
 var palette: Dictionary=PALETTES[0]
@@ -46,6 +54,7 @@ var fx: Array[Dictionary]=[]
 var view_rng:=RandomNumberGenerator.new()
 
 func setup_phosphor() -> void:
+	for tint: Color in BOSS_TINTS: rig.cast.append(Vector3(tint.r,tint.g,tint.b))
 	add_child(rig)
 	add_child(cylinder)
 	cylinder.position=SCREEN.position
@@ -76,6 +85,7 @@ func use_palette(index: int) -> void:
 	var ship: Color=palette.ship
 	rig.beam_ink=beam
 	rig.ship_ink=ship
+	rig.floor_inks=[palette.grid,palette.rim]
 	ink.set_shader_parameter("signal_ink",Vector3(beam.r,beam.g,beam.b))
 	ink.set_shader_parameter("pilot_ink",Vector3(ship.r,ship.g,ship.b))
 	for key in ["night","grid","rim","beam","enemy","tank"]:
@@ -122,16 +132,14 @@ func update_phosphor() -> void:
 		rig.surface.set_shader_parameter("ripple_count",count)
 		if count>0: rig.surface.set_shader_parameter("ripples",ripples)
 
-func shell_tint(kind: String) -> Color:
-	match kind:
-		"dart": return Color("ff623b")
-		"tank": return palette.tank
-		"gun": return palette.gun
-		"amp": return PURPLE
-		"shifter": return GOLD
-		"shield": return palette.beam
-	return palette.enemy
+func boss_tint(track:=0) -> Color:
+	return BOSS_TINTS[(track if track>0 else game_track())-1]
 
+func game_track() -> int: return Sim.SYNTH
+
+func shell_tint(kind: String) -> Color:
+	if kind=="boss": return boss_tint()
+	return palette.shells.get(kind,SHELL_TINTS.get(kind,palette.enemy))
 
 func restore_palette(label: String) -> void:
 	for index in PALETTES.size():

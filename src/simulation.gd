@@ -111,7 +111,7 @@ const CROWD_LIMIT := [[4,5,6],[6,9,11],[8,11,15],[11,17,24]]
 const ICE := Color("58efff")
 const ACID := Color("dcff43")
 const GOLD := Color("ffb347")
-const PINK := Color("ff4766")
+const PINK := Color("ff3640")
 const VIOLET := Color("b296ff")
 
 class XPOrb:

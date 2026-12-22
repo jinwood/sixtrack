@@ -123,7 +123,7 @@ func rush_menu() -> void:
 	text("No chips installed" if names.is_empty() else " + ".join(names),64,155,12,PAPER)
 	for i in 6:
 		var at:=Vector2(78+39*i,187)
-		var col: Color=Sim.ACCENTS[i]
+		var col: Color=BOSS_TINTS[i]
 		if i<5: draw_line(at+Vector2(14,0),at+Vector2(25,0),DIM,1.5,true)
 		ring(at,13,col,1.25)
 		for j in i+3:
@@ -141,7 +141,7 @@ func rush_menu() -> void:
 	button("rounds",Rect2(648,116,128,27),"ROUNDS  /  %d"%practice_rounds)
 	for i in Sim.GENRES.size():
 		var r:=Rect2(365,150+i*35,411,31)
-		var col: Color=Sim.ACCENTS[i]
+		var col: Color=BOSS_TINTS[i]
 		buttons.append({"key":"boss%d"%(i+1),"rect":r})
 		draw_rect(r,palette.night.lerp(col,.23 if r.has_point(pointer) else .08))
 		if r.has_point(pointer): draw_rect(r,col,false,1.)
@@ -217,8 +217,8 @@ func soundcheck() -> void:
 func headliner_intro() -> void:
 	var g:=game
 	var phase:=1.-float(g.reward_left)/Sim.REWARD_TICKS
-	image("halo",portrait.position,120,Color(g.accent(),.43))
-	ring(portrait.position,56,Color(g.accent(),.48),1.,1. if rig.simple else phase)
+	image("halo",portrait.position,120,Color(boss_tint(),.43))
+	ring(portrait.position,56,Color(boss_tint(),.48),1.,1. if rig.simple else phase)
 	heading("TRACK %02d  /  BOSS"%g.level,g.headliner(),201)
 	box(276,304,288,1.5,DIM)
 	box(276,304,288*phase,1.5,g.accent())

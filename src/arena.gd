@@ -88,7 +88,7 @@ func facet(path: PackedVector2Array, tint: Color, width:=1.7) -> void:
 
 func paint_arrival(m: Sim.Actor, off: Vector2, progress: float) -> void:
 	var at:=m.old.lerp(m.pos,alpha)+off
-	var tint:=game.accent() if m.kind=="boss" else shell_tint(m.kind)
+	var tint:=shell_tint(m.kind)
 	var lock:=smoothstep(0.,1.,progress)
 	var r:=m.radius+5.
 	if m.kind!="boss":
@@ -101,9 +101,9 @@ func paint_arrival(m: Sim.Actor, off: Vector2, progress: float) -> void:
 			return
 		ring(at,r,tint,2.,progress)
 		if not rig.simple:
-			image("halo",at,r*2.,Color(tint,.35+.3*lock))
+			image("halo",at,r*1.7,Color(tint,.25+.25*lock))
 		# Assemble the actual shell inside the countdown, without its weapon HUD.
-		paint_enemy(m,off,m.pos,.18+.82*lock)
+		paint_enemy(m,off,m.pos,.4+.6*lock)
 	if rig.simple:
 		if m.kind=="boss": ring(at,r,tint,1.5,progress)
 		return
@@ -140,7 +140,7 @@ func paint_enemy(m: Sim.Actor, off: Vector2, position_on_deck:=m.old.lerp(m.pos,
 				var w:=7.*(progress if side>0 else 1.-progress)
 				if w>.1: draw_colored_polygon([Vector2(-w,side*9),Vector2(w,side*9),Vector2(0,side*(9-w))],GOLD)
 		"amp":
-			for i in 6: dot(Vector2.from_angle(i*PI/3.+t)*16.,2.,PAPER)
+			for i in 6: dot(Vector2.from_angle(i*PI/3.+t)*16.,2.,tint)
 			ring(Vector2.ZERO,11.,tint,1.7)
 	# Keep each enemy's threat silhouette while changing the inner voice.
 	match game.level:
@@ -536,7 +536,7 @@ func paint_trail(l: Sim.Trail) -> void:
 	if l.pattern.blade!="": paint_blade(l,returning)
 	else: paint_beams(l,phase,returning)
 	var col:=l.pattern.tint
-	image("halo",l.origin,25,Color(col,.52))
+	image("halo",l.origin,20,Color(col,.4))
 	dot(l.origin,9,INK)
 	ring(l.origin,7,col)
 	ring(l.origin,11,col,1.6,phase)
@@ -578,8 +578,10 @@ func paint_beams(l: Sim.Trail, phase: float, returning: float) -> void:
 			var pulse:=l.ends[branch].lerp(l.origin,returning)
 			image("halo",pulse,11,Color(col,.68))
 			draw_line(pulse-axis*3,pulse+axis*3,PAPER,1.5,true)
-		image("halo",tip,17+f*16,Color(col,.77))
-		dot(tip,2.5+f*2,PAPER)
+		# A flat cap. Round white lights are reserved for enemy fire.
+		if f>0.: image("halo",tip,14+f*18,Color(col,.77))
+		var cap:=axis.orthogonal()*(4.5+f*4.)
+		draw_line(tip-cap,tip+cap,rig.light_colour(col).lerp(PAPER,.35+.65*minf(1.,f)),2.,true)
 	if rig.simple or l.ends.size()>2 or returning<0.: return
 	# A short packet moves back towards the emitter in time with its reload arc.
 	# Keep the straight centre line visible, even as a string is struck.
@@ -658,11 +660,6 @@ func dash_ribbon(origin: Vector2, axis: Vector2, strength: float, off: Vector2, 
 
 func deck(off: Vector2) -> void:
 	if rig.simple: return
-	for i in (90 if game.world_size==Sim.SIZE else 360):
-		var h:=fposmod(i*.731+now*.16,1.)
-		var pos:=Vector2(fposmod(i*347.14+sin(i+now*.85)*9.,game.world_size.x),fposmod(i*37.59-now*(6.+i%16),game.world_size.y))
-		var tint:=GOLD if i%4==0 else game.accent()
-		box(pos.x+off.x,pos.y+off.y,1.15,1.15,Color(tint,.55*sin(h*PI)))
 	for f in fx:
 		var age: float=now-f.start
 		var a:=clampf(1.-age/float(f.ttl),0.,1.)
@@ -700,7 +697,7 @@ func draw_shard(piece: Shell.Shard, origin: Vector2, tint: Color, elapsed: float
 	var hot:=tint.lerp(PAPER,.08+.55*pow(1.-absf(tilt),3.))
 	var tail:=at-piece.velocity*minf(travel,.065*decay)
 	draw_line(tail,at,Color(tint,.52*fade*decay),1.4,true)
-	image("halo",at,19.,Color(tint,.5*fade))
+	image("halo",at,12.,Color(tint,.4*fade))
 	var size:=1.-.42*age*age
 	draw_set_transform(at,piece.spin*(travel+elapsed*.32),Vector2(1.,.48+.52*absf(tilt))*size)
 	draw_colored_polygon(piece.vertices,Color(palette.night.lerp(tint,.19),.9*fade))
@@ -754,12 +751,13 @@ func particles(off: Vector2) -> void:
 func collapse(at: Vector2, t: float) -> void:
 	# Keep the central flare short so the split rotor stays visible.
 	var fade:=1.-t
-	star(at,35.+86.*exp(-t*10.),palette.enemy,fade)
+	var tint:=boss_tint()
+	star(at,35.+86.*exp(-t*10.),tint,fade)
 	if rig.simple: return
 	for j in 3:
 		var radius:=t*540.-j*38.
 		if radius>0.:
-			ring(at,radius,Color(palette.beam if j==1 else palette.enemy,fade*.56),2.-j*.4)
+			ring(at,radius,Color(PAPER if j==1 else tint,fade*.6),2.6-j*.5)
 
 func xp_note(at: Vector2, tint:=MINT, radius:=7.) -> void:
 	dot(at,radius,tint)
@@ -837,26 +835,44 @@ func xp_meter() -> void:
 	var flash:=not rig.simple and g.frame-g.last_pickup<Sim.STEP
 	xp_bar(324,30,194,6,flash)
 
+# The floor an attack will cross. Chevrons march the way it will travel and
+# fill in from the attacker, so the direction and timing read without colour.
+func attack_lane(start: Vector2, end: Vector2, half: float, tint: Color, charge: float) -> void:
+	var length:=start.distance_to(end)
+	if length<1.: return
+	var along:=start.direction_to(end)
+	var side:=along.orthogonal()*half
+	draw_colored_polygon([start-side,end-side,end+side,start+side],Color(tint,.13))
+	for s in [-side,side]: draw_line(start+s,end+s,Color(tint,.55),1.2,true)
+	var pitch:=26.
+	var x:=0. if rig.simple else fposmod(now*60.,pitch)
+	while x<length:
+		var tip:=start+along*x
+		var tail:=tip-along*minf(9.,x)
+		draw_polyline([tail-side*.62,tip,tail+side*.62],Color(tint,.9 if x<=charge*length else .3),2.2,true)
+		x+=pitch
+
 func enemy_cues(off: Vector2) -> void:
 	var g:=game
 	if g.shielding():
 		var m:=g.shield
 		var front:=m.old.lerp(m.pos,alpha)+off+m.facing*Sim.SHIELD_DEPTH
 		var arm:=m.facing.orthogonal()*Sim.SHIELD_SPAN
-		draw_line(front-arm,front+arm,Color(BLUE,.27),9.)
-		draw_line(front-arm,front+arm,BLUE,3.,true)
+		var steel:=shell_tint("shield")
+		draw_line(front-arm,front+arm,INK,11.,true)
+		draw_line(front-arm,front+arm,Color(steel,.3),9.)
+		draw_line(front-arm,front+arm,steel,4.,true)
 		for side in [-arm,arm]:
 			draw_line(front+side,front+side-m.facing*11.,PAPER,2.,true)
 	for m in g.mobs:
 		var p:=m.old.lerp(m.pos,alpha)+off
 		if g.boosted(m):
 			var source:=g.amplifier.old.lerp(g.amplifier.pos,alpha)+off
-			draw_dashed_line(source,p,PURPLE,1.6,5.)
-			ring(p,m.radius+4,PURPLE,1.5)
+			draw_dashed_line(source,p,Color(shell_tint("amp"),.8),1.6,5.)
+			ring(p,m.radius+9.,shell_tint("amp"),1.5)
 		if m.kind=="flanker" and m.fire_at>g.song_frame:
 			var end:=m.target+off
-			draw_line(p,end,Color(RED,.14),2.*(m.radius+9.))
-			draw_dashed_line(p,end,RED,2.,7.)
+			attack_lane(p,end,m.radius+9.,RED,1.-float(m.fire_at-g.song_frame)/(2*Sim.QUARTER))
 			ring(end,9,RED,1.7)
 			ring(p,21,PAPER,2.,1.-float(m.fire_at-g.song_frame)/(2*Sim.QUARTER))
 
@@ -876,11 +892,10 @@ func boss_cues(off: Vector2) -> void:
 			var side:=along.orthogonal()*reach
 			var tracking:=e.tracking(g)
 			var tint:=GOLD if tracking else RED
-			draw_line(start,end,Color(tint,.08 if tracking else .14),2.*reach)
+			attack_lane(start,end,reach,tint,1.-float(e.launch-g.frame)/Sim.WARNING_TICKS)
 			for s in [-side,side]:
 				if tracking: draw_dashed_line(start+s,end+s,tint,1.6,9.)
-				else: draw_line(start+s,end+s,tint,2.,true)
-			draw_line(start,end,tint,1.5,true)
+				else: draw_line(start+s,end+s,tint,2.6,true)
 			ring(end,19,tint,2.)
 			ring(end,23,PAPER,2.,1.-float(e.launch-g.frame)/Sim.WARNING_TICKS)
 		else:
@@ -934,7 +949,7 @@ func stage_map() -> void:
 			draw_line(origin+trail.origin*ratio,origin+tip*ratio,Color(trail.pattern.tint,.6),1.,true)
 	for m in game.mobs:
 		if m.kind=="shifter": dot(origin+m.pos*ratio,2.3,GOLD)
-		else: dot(origin+m.pos*ratio,1.35,palette.enemy)
+		else: dot(origin+m.pos*ratio,1.35,shell_tint(m.kind))
 	for orb in game.orbs:
 		dot(origin+orb.pos*ratio,1.55,MINT)
 	for drop in game.sound_drops:
@@ -1065,12 +1080,14 @@ func arena() -> void:
 	if hurt_age<Sim.HURT_TIME: damage_flash(player,hurt_age)
 	for shot in g.bullets:
 		var q:=shot.old.lerp(shot.pos,alpha)+off
-		var tail:=q-shot.vel.normalized()*15.
-		draw_line(tail,q,Color(RED,.58),3.,true)
-		image("halo",q,18,Color(RED,.89))
-		dot(q,6.1,INK)
-		dot(q,5.1,RED)
-		dot(q,3,Color("fff6c1"))
+		# White hot in a red shell. Nothing else in the arena is drawn like this.
+		var axis:=shot.vel.normalized()
+		var side:=axis.orthogonal()*4.6
+		image("halo",q,16,Color(RED,.8))
+		dot(q,8.4,INK)
+		draw_colored_polygon([q+side,q-axis*17.,q-side],Color(RED,.7))
+		dot(q,6.7,RED)
+		dot(q,3.9,PAPER)
 	if g.world_size!=Sim.SIZE: offscreen_cues()
 	# Mask the scrolling world and sparks at the same edges as the camera.
 	var margin:=OFFSET.x-SCREEN.position.x
@@ -1180,10 +1197,10 @@ func hud(hurt_age: float) -> void:
 		var health:=maxf(0.,float(g.boss.hp)/g.boss_health())
 		var guarded:=g.core_guarded()
 		var label:="GUARD  /  %d%% DAMAGE"%(100*Sim.Encounter.GUARDED_SCALE) if guarded else "CORE"
-		text(label,324,16,11,GOLD if guarded else palette.enemy)
+		text(label,324,16,11,GOLD if guarded else boss_tint())
 		text("%d%%"%ceili(100*health),518,16,11,PAPER,RIGHT)
 		box(324,30,194,6,DIM)
-		box(324,30,194*health,6,palette.enemy)
+		box(324,30,194*health,6,boss_tint())
 		for i in range(1,16): box(324+i*194./16.,30,1.5,6,palette.night)
 	else: xp_meter()
 	if g.world_size!=Sim.SIZE:

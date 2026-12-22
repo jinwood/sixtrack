@@ -15,6 +15,9 @@ func area(face: PackedVector2Array) -> float:
 	for i in face.size(): twice+=face[i-1].cross(face[i])
 	return absf(twice)*.5
 
+func colour_gap(a: Color, b: Color) -> float:
+	return Vector3(a.r-b.r,a.g-b.g,a.b-b.b).length()
+
 func _initialize() -> void:
 	call_deferred("exercise")
 
@@ -50,6 +53,23 @@ func exercise() -> void:
 			for shard in Shell.break_apart(actor,.32,.68,Vector2.RIGHT,scene.view_rng,genre):
 				broken+=area(shard.vertices)
 			check(total>0. and is_equal_approx(total,broken),Sim.GENRES[genre-1]+" "+kind+" tiles its original shell")
+
+	# One colour for each behaviour, whatever the palette or track.
+	var kinds:=Sim.STATS.keys().filter(func(k): return k not in ["boss","shifter"]) # Odd Time keeps its gold hourglass.
+	for index in scene.PALETTES.size():
+		scene.use_palette(index)
+		for i in kinds.size():
+			var tint: Color=scene.shell_tint(kinds[i])
+			for signal_ink: Color in [scene.RED,scene.MINT,scene.palette.beam,scene.palette.ship]:
+				check(colour_gap(tint,signal_ink)>.3,"%s stands apart from shots, pickups and danger in %s"%[kinds[i],scene.palette.name])
+			for j in i: check(colour_gap(tint,scene.shell_tint(kinds[j]))>.25,"%s and %s differ in %s"%[kinds[i],kinds[j],scene.palette.name])
+	scene.use_palette(0)
+	# Only the bug's wings change with the genre.
+	for kind: String in kinds:
+		if kind=="bug": continue
+		var actor:=Sim.Actor.new(Vector2(400,210),kind,Sim.STATS[kind])
+		for genre in range(2,Sim.GENRES.size()+1):
+			check(Shell.faces(actor,.32,false,genre)==Shell.faces(actor,.32,false),kind+" keeps its silhouette on every track")
 
 	for i in 10: g.spawn(Vector2(150+45*i,208),"bug")
 	g.fire()

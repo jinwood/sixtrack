@@ -23,7 +23,7 @@ void vertex(){
 		offset=(v+bend)*travel;
 		dir=normalize(v+2.*bend);
 		float size=mix(.48,1.,fract(seed*17.));
-		stretch=vec2(size+length(v)*damp*.0028,size*.48);
+		stretch=vec2(size+length(v)*damp*.0050,size*.5);
 		fade=(1.-smoothstep(.30,1.,h))*intensity;
 	}else{
 		float damp=exp(-4.1*age);

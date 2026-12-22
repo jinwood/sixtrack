@@ -4,6 +4,15 @@ const Sim = preload("res://src/simulation.gd")
 const Shell = preload("res://phosphor/shell.gd")
 const CAPACITY := 3072
 const FLASH_GAIN := .84
+# Line and shadow colours for the floor of each track. Synth uses the palette alone.
+# Stay off mint, gold and pure red, which mark pickups, timing and danger.
+const FLOORS := [[],
+	[Color("2f74ff"),Color("1fb6ff")], # Trance: glass blue.
+	[Color("f08a35"),Color("c2528a")], # Dark Breakbeat: a smoky club.
+	[Color("14dcb8"),Color("2a9be8")], # Dub Techno: deep water.
+	[Color("b52be0"),Color("5a2cff")], # Dubstep: ultraviolet.
+	[Color("ff8fb0"),Color("ffc878")]] # Orchestra: rose and gilt.
+const TRACK_TINT := .85
 var turbine:=Sprite2D.new()
 var reflections: Array[Sprite2D]=[]
 var reactor:=ShaderMaterial.new()
@@ -18,6 +27,8 @@ var index:=0
 var simple:=false
 var beam_ink:=Sim.ICE
 var ship_ink:=Sim.ACID
+var cast:=PackedVector3Array() # One colour for each boss.
+var floor_inks:=[Color.WHITE,Color.WHITE] # Grid and rim from the palette.
 var rand:=RandomNumberGenerator.new()
 var paths:=PackedVector4Array()
 var rays:=PackedVector4Array()
@@ -89,8 +100,7 @@ func shower(t: float, at: Vector2, tint: Color, count: int, axis:=Vector2.ZERO, 
 		else:
 			v=axis.rotated(rand.randfn(0.,.48))
 		v*=rand.randf_range(.12,1.35)*speed
-		var col:=tint.lerp(Color.WHITE,rand.randf_range(.0,.36))
-		if j%5==0: col=Color("ff9934")
+		var col:=tint.lerp(Color.WHITE,rand.randf_range(.0,.45))
 		spark(t,at,col,v,rand.randf_range(.19,.74))
 
 func spark(t: float, at: Vector2, col: Color, v: Vector2, life: float) -> void:
@@ -108,15 +118,15 @@ func scatter(t: float, at: Vector2, tint: Color, pieces: Array[Shell.Shard], imp
 	const RADIAL_COUNT:=96
 	for i in RADIAL_COUNT:
 		var axis:=Vector2.from_angle(angle+(i+rand.randf())*TAU/RADIAL_COUNT)
-		var v:=axis*rand.randf_range(250.,1040.)+impulse*135.
-		var col:=tint if i%4 else ship_ink
+		# Two shells of streaks. The colour says what just died.
+		var v:=axis*(rand.randf_range(820.,1080.) if i%3 else rand.randf_range(240.,640.))+impulse*135.
+		var col:=tint if i%6 else tint.lerp(Color.WHITE,.7)
 		spark(t,at,col,v,-rand.randf_range(.62,1.28))
 	for piece in pieces:
 		var axis:=piece.velocity.normalized()
 		for j in 10:
 			var v:=axis.rotated(rand.randfn(0.,.15))*rand.randf_range(470.,1280.)
-			var col:=tint.lerp(beam_ink,rand.randf()*.55)
-			if j%5==0: col=Sim.GOLD
+			var col:=tint.lerp(Color.WHITE,rand.randf()*.4)
 			spark(t,at+piece.centre,col,v,-rand.randf_range(.44,1.08))
 		# Schedule embers along the shard's flight without polling it every frame.
 		for j in 7:
@@ -164,12 +174,16 @@ func tune_rotor(g: Sim, timeline: float, portrait:=false) -> void:
 	reactor.set_shader_parameter("volley_phase",.5 if portrait and simple else g.volley_phase())
 	reactor.set_shader_parameter("genre",g.level)
 	reactor.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
+	reactor.set_shader_parameter("hue",cast[g.level-1])
+	reactor.set_shader_parameter("cast",cast)
+	reactor.set_shader_parameter("health",1. if portrait else clampf(g.boss.hp/g.boss_health(),0.,1.))
+	reactor.set_shader_parameter("phrase",(g.song_frame%(2*Sim.BAR))/float(2*Sim.BAR))
 	reactor.set_shader_parameter("rage",1. if not portrait and g.raging() else 0.)
 	reactor.set_shader_parameter("strength",(.36 if simple else 1.)*FLASH_GAIN)
 	reactor.set_shader_parameter("look",look)
 	reactor.set_shader_parameter("flash",clampf(flash,0.,1.))
 
-func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
+func illuminate(g: Sim, t: float, fraction: float, origin: Vector2, view:=Vector2.ZERO) -> void:
 	if not visible: return
 	position=origin
 	floor_plane.scale=g.world_size/floor_plane.texture.get_size()
@@ -189,6 +203,11 @@ func illuminate(g: Sim, t: float, fraction: float, origin: Vector2) -> void:
 	var lamp:=g.accent()
 	surface.set_shader_parameter("genre",g.level)
 	surface.set_shader_parameter("accent",Vector3(lamp.r,lamp.g,lamp.b))
+	for i in 2:
+		var tone: Color=floor_inks[i]
+		if g.level!=Sim.SYNTH: tone=tone.lerp(FLOORS[g.level-1][i],TRACK_TINT)
+		surface.set_shader_parameter(["floor_ink","floor_rim"][i],Vector3(tone.r,tone.g,tone.b))
+	surface.set_shader_parameter("drift",Vector2.ZERO if simple else view)
 	surface.set_shader_parameter("density",g.arrangement*.25)
 	surface.set_shader_parameter("pilot",g.old.lerp(g.pos,fraction))
 	var core:=Vector3.ZERO

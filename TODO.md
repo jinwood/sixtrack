@@ -110,6 +110,9 @@ One continuous, score-driven survival run. Keep the arena, music and build in mo
 
 - [ ] Build a contact sheet of [art assets](art/) and capture every arena, boss phase and menu in game. Mark each asset for retention, revision or replacement. Include the [Phosphor renderer](phosphor/) and [shared effects](shaders/).
 - [ ] Review the ship, thrusters, movement trails, module icons and firing effects together. Keep movement direction, aim and the installed modules easy to read during a dash.
+- [x] Recolour enemies and redraw bosses, enemy fire, floors and bursts around [one colour for each job](DESIGN.md#keep-combat-readable).
+- [ ] **Playtest the redraw.** Can a new player name what each enemy does after one track? Do bullets stand out in a six-round build? Is Prism’s real core now too easy to spot? Try all three palettes, reduced effects and an HDR display.
+- [ ] Check the frame rate of the new floor on integrated graphics and in the browser build. It costs about 9% more per frame on the software renderer.
 - [ ] Review every enemy and boss at gameplay size. Check silhouettes, attack warnings, hit flashes, armour arcs and shattering in all three palettes.
 - [ ] Compare the six grids and animated cores at full mix. Check how the patterns and overlapping ripples affect projectile visibility.
 - [ ] Review the logo, app icon, typography, HUD, record sleeves, menus, splashes and results screens. Check alignment, contrast and clipping at multiple window sizes.

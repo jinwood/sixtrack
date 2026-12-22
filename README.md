@@ -386,6 +386,20 @@ Counts include opening enemies and the first 30 seconds of each first set from a
 
 Reinforcements speed up twice per Standard Synth set, at 10 and 20 seconds. Filling one third or two thirds of the XP bar early brings the corresponding speedup forward. Quick Start keeps its six bugs at the start, then opens Redline with eight enemies and uses the same XP thresholds for faster arrivals.
 
+**Learn each enemy by its colour and outline.** Colours stay the same on every track. Bugs change their wings with the genre, and small marks inside every shell change too. The gunner is the only enemy whose colour changes noticeably with the palette.
+
+| Enemy | Shape | Colour |
+| --- | --- | --- |
+| Bug | Small winged shell that flaps as it crawls | Hot pink |
+| Dart | Narrow arrowhead | Orange |
+| Tank | Two interlocking brackets around a core | Blue |
+| Gunner | Spinning pinwheel inside a filling ring | Yellow, or pale pink in Ember and Tidal |
+| Flanker | Wide arrowhead with a white tail | Lime |
+| Shield carrier | Pentagon behind a long plate | Steel |
+| Amplifier | Six-spoked wheel with dashed links | Purple |
+
+Enemy shots are the only white lights with a solid red shell. Red floor markings show where an attack will land, and their arrows march the way it will travel. Kills burst in the colour of whatever died.
+
 Arcs around the shell show the extra hits a basic enemy can take. Each kill drops one XP note outside boss fights.
 
 | Track | Bug HP | Dart HP | Gunner HP | Tank HP | Encounter |
@@ -411,8 +425,8 @@ Open the pause menu to change video settings. The game saves each change immedia
 - src/controller.gd handles input, local configuration, audio pooling, sampling interpolation and benchmarks. src/save_file.gd checks each settings file before swapping it in and keeps the previous one as a backup. src/capture.gd stages the PNG captures. src/score.gd plays the menu theme and victory transition, tunes the boss accent to the bass and mixes four stereo parts per track. The loops run together for eight bars, including when a part is silent, and resynchronize after a stall. Dark Breakbeat and Dub Techno keep the scoring kick on a fifth loop at every density. The Conductor plays the full backing and rolling bass together in audio/score/conductor.ogg. Prism plays audio/score/prism.ogg and fades in prism_reflections.ogg according to the distance between the copies and the core. Blue Note and Shredder play blue_note.ogg and shredder.ogg. Each brings in its matching _rage.ogg part over one beat below half health. Shredder also keeps shredder_serrate.ogg in sync and turns it up only from the start of tracking until the trail expires. Beat scoring stays on the simulation clock.
 - src/arena.gd interpolates player, enemy and projectile positions between snapshots. Effects use a separate RNG, so drawing extra frames does not change the run.
 - The Linux build prefers native Wayland and uses Godot’s Mobile renderer with Vulkan. phosphor/phosphor.gd checks the current window’s HDR support and switches the canvas and output together. phosphor/canvas.gdshaderinc converts procedural colours to linear RGB for the floating-point canvas. phosphor/glow.gdshader limits highlights after bloom.
-- src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader combines up to eight expanding ripples with the beat and the track pattern. The effects clock freezes during pause.
-- phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections.
+- src/lighting.gd manages up to 36 beam lights across six shots, six recent flashes and a pool of 3,072 GPU sparks. phosphor/field.gdshader draws a different weave for each track: squares, triangles, bricks, honeycomb, speaker rings and tiered fans. It bends them with up to eight expanding ripples, each strike and the pull of the boss. The grid is almost still at rest. The effects clock freezes during pause.
+- phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections. The lit armour burns down clockwise with the boss’s health, and a broken halo appears below half. The Conductor’s baton lies flat as the red band strikes. Prism’s real core has coloured crystals and a solid gold eye.
 - F6 reduces spark density and peak brightness. It disables bloom, shake, grid ripples, dash ribbons and loose fragments while preserving warning bands, enemy shots and reload markers.
 - src/boss_music.gd tunes boss volleys and warnings to the eight-bar progression. It also synthesizes the chord for The Conductor’s guard in A minor, C major and G major at startup, so changing chords leaves the note spacing intact.
 - src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. It spreads the work over the title screen and finishes any remaining clips before a run starts. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
@@ -439,7 +453,7 @@ Run `python3 tools/score.py` to regenerate the campaign music, including the men
 
 ## Art sources
 
-The ship, thrusters, weapons, shells and reward records are drawn in code. The palettes live in [phosphor/phosphor.gd](phosphor/phosphor.gd). The [art directory](art/) supplies the icon, wordmark, upgrade symbols, halo and fonts.
+The ship, thrusters, weapons, shells and reward records are drawn in code. The palettes, enemy colours and boss colours live in [phosphor/phosphor.gd](phosphor/phosphor.gd). Floor colours for each track are in [src/lighting.gd](src/lighting.gd). The [art directory](art/) supplies the icon, wordmark, upgrade symbols, halo and fonts.
 
 ## Verify and export
 
@@ -463,7 +477,7 @@ Rendered checks require `xvfb-run` with `xauth`, or `kwin_wayland` with Xwayland
 
 The Weapon Lab export runs 504 wave trials and 168 boss trials across both trigger settings and both focus states. Compare the same loadout, stage, focus and trigger columns before and after tuning. Divide `clear_ticks` and `empty_ticks` by 120 to get seconds. [The trial script](src/weapon_trial.gd) uses the live campaign health, weapon code and boss encounter.
 
-The Phosphor tests check that fragments tile each shell across all six tracks, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
+The Phosphor tests check that fragments tile each shell across all six tracks, keep enemy colours apart from each other and from shots, pickups and danger in every palette, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
 
 For a pacing check, `make balance` runs the `pace-standard` and `pace-classic` parts of `tests/run.gd`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:01, 2:39, 2:15, 2:29 and 2:38.
 
