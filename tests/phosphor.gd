@@ -63,6 +63,8 @@ func exercise() -> void:
 			for signal_ink: Color in [scene.RED,scene.MINT,scene.palette.beam,scene.palette.ship]:
 				check(colour_gap(tint,signal_ink)>.3,"%s stands apart from shots, pickups and danger in %s"%[kinds[i],scene.palette.name])
 			for j in i: check(colour_gap(tint,scene.shell_tint(kinds[j]))>.25,"%s and %s differ in %s"%[kinds[i],kinds[j],scene.palette.name])
+			for key: String in Sim.SOUND_MODULES:
+				check(colour_gap(tint,Sim.SOUND_MODULES[key])>.25,"%s module and %s differ in %s"%[key,kinds[i],scene.palette.name])
 	scene.use_palette(0)
 	# Only the bug's wings change with the genre.
 	for kind: String in kinds:

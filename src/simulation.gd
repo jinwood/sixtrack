@@ -74,7 +74,7 @@ const SOUND_CHANCE := .01
 const BOSS_SOUND_CHANCE := .08
 const SOUND_LIFETIME := 4*BAR
 const SOUND_RADIUS := 24.
-const SOUND_MODULES := {"Swell":Color("6f93ff"),"Ratchet":Color("68deff"),"Slide":Color("c4a0ff"),"Chord":Color("ffb38a")}
+const SOUND_MODULES := {"Swell":Color("f53dff"),"Ratchet":Color("68deff"),"Slide":Color("c4a0ff"),"Chord":Color("ffb38a")}
 # Sound modules change repeats and plucks. The first shot stays plain.
 const SWELL_GAIN := .25
 const SWELL_CAP := 4
