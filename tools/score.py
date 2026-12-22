@@ -706,33 +706,12 @@ def bake_groove(out, level, compose):
     return regular*trim/boss_gain
 
 
-# Sixteenth, length, MIDI pitch, bend into the note (semitones).
-# Leave beat three open for the ring. The short pickup on 4-and answers it.
-DUB_BASS = [
-    [(0, 7, 33, 0), (10, 3, 33, 0), (14, 2, 31, 2)],
-    [(0, 4, 33, -2), (6, 2, 36, 0), (9, 4, 33, 3), (14, 2, 28, 0)],
-    [(0, 7, 33, 0), (11, 2, 36, 0), (14, 2, 31, 0)],
-    [(0, 3, 33, 0), (5, 2, 33, 0), (10, 3, 28, 0), (14, 2, 31, -3)],
-    [(0, 7, 36, -5), (10, 3, 31, 0), (14, 2, 33, 0)],
-    [(0, 5, 36, 0), (6, 2, 35, 1), (9, 4, 33, 2), (14, 2, 31, 0)],
-    [(0, 7, 31, 0), (10, 3, 26, 0), (14, 2, 31, -5)],
-    [(0, 3, 31, 0), (5, 3, 35, 0), (14, 2, 28, 3)],
-]
-
-
-def dub_sub(b, step, length, note, bend):
-    t = np.arange(length*RATE//8)/RATE
-    hz = 440*2**((note-69 + bend*np.exp(-24*t))/12)
-    p = TAU*np.cumsum(hz)/RATE
-    # A steady fundamental beneath a single, slowly opening filter gesture.
-    swell = np.sin(np.pi*t/t[-1])**2
-    body = np.sin(p) + .31*np.sin(2*p+.4)
-    edge = sum(np.sin(i*p)/(i*(1+(i/(2+4*swell))**4)) for i in range(3, 11))
-    sub = np.tanh(1.18*body) + .48*edge
-    # Let the scoring kick hit before the sub comes back up.
-    since_kick = (step/8+t) % .5
-    duck = 1 - .94*np.maximum(np.exp(-since_kick*13), np.exp((since_kick-.5)*120))
-    put(0, b+step/4, sub*duck*envelope(t, .016, .056), 1)
+def low_tide():
+    """Use the approved Surge XT bounce without requiring a VST host to bake the score."""
+    with wave.open(str(Path(__file__).with_name('low_tide.wav')), 'rb') as source:
+        if source.getparams()[:4] != (1, 2, RATE, LENGTH):
+            raise ValueError('Low Tide must be eight bars of mono 16-bit PCM at 32 kHz')
+        return np.frombuffer(source.readframes(LENGTH), '<i2') / 32768
 
 
 def dub_echo(layer, beat, sound, gain, pan):
@@ -743,15 +722,69 @@ def dub_echo(layer, beat, sound, gain, pan):
         put(layer, beat+i*.75, sound, gain*.52**i, (-1)**i*.72)
 
 
-def dubstep(b, root, chord, bar):
-    for note in DUB_BASS[bar]:
-        dub_sub(b, *note)
+def shuffle_hat(noise_rng, decay_ms):
+    t = np.arange(round(.36*RATE))/RATE
 
+    def noise(lo, hi):
+        x = band(noise_rng.normal(size=len(t)), lo, hi)
+        return x/rms(x)
+
+    # Slightly different brass resonances on each stroke.
+    modes = sum(np.sin(TAU*f*noise_rng.uniform(.975, 1.025)*t + noise_rng.uniform(0, 6.28))
+                * np.exp(-t*noise_rng.uniform(10, 48))
+                for f in (3360, 4210, 5183, 5902, 6617, 7829, 8913, 10170, 11932))/2.1
+    tap = noise(1900, 6400)*np.exp(-270*t)
+    wash = noise(3600, 11400)
+    grain = noise(3200, 8100)*(.68+.32*np.sin(TAU*t*144))
+    sound = (.46*modes + wash + .36*grain)*np.exp(-1000*t/decay_ms) + tap
+    return np.tanh(.65*sound*envelope(t, .00045, .03))
+
+
+def shuffle_hats():
+    """Use the free backbeat slot before loading Low Tide."""
+    stems[0].fill(0)
+    noise_rng = np.random.default_rng(254)
+    for bar in range(8):
+        # Sixteenth, accent, decay in milliseconds, pan.
+        hits = [(1, .31, 10, -.22), (2, .94, 19, .19), (5, .61, 13, -.12),
+                (6, .37, 10, .3), (10, 1, 38 if bar%2 else 22, .23), (11, .29, 10, -.2)]
+        if bar == 3:
+            hits.extend([(13, .47, 12, .12), (14, .68, 16, .18), (15, .28, 9, -.18)])
+        elif bar == 7:
+            hits.append((14, .68, 32, .22))
+        else:
+            hits.append((13, .54, 12, .1))
+            if bar%2:
+                hits.extend([(14, .66, 16, .26), (15, .24, 9, -.26)])
+            else:
+                hits.append((15, .45, 13, -.22))
+        for step, accent, decay, pan in hits:
+            delay = .031*(step%2) + noise_rng.uniform(-.003, .003)
+            sound = shuffle_hat(noise_rng, decay*noise_rng.uniform(.94, 1.06))
+            put(0, 4*bar+step/4+2*delay, sound, accent*noise_rng.uniform(.94, 1.06), pan)
+    stereo_space([(0, .12)])
+    hats = np.apply_along_axis(band, 0, stems[0], 45, 12200)
+    # Original isolated hat RMS plus the comparison player's 3 dB lift.
+    return hats * (.00061290265*10**(3/20)/rms(hats))
+
+
+def dub_drums(backbeat, kit):
+    """Match Open to the original snare and clap, then lower the pair by 2 dB."""
+    dark = np.apply_along_axis(band, 0, backbeat, 45, 4600)
+    bright = np.apply_along_axis(band, 0, backbeat, 45, 10400)
+    rest = np.apply_along_axis(band, 0, kit, 45, 4600)
+    # Keep the gain measured with the original kit so swapping hats leaves Open intact.
+    gain = .121172616
+    return gain * (rest + bright * (rms(dark) / rms(bright)) * 10**(-2/20))
+
+
+def dubstep(b, root, chord, bar):
     # Dry centre hit, late clap, shuffled hats and a syncopated low kick.
-    drum(1, b+2, 'snare', .85)
-    drum(1, b+2.028, 'clap', .58)
-    for off, gain in [(.53, .26), (1.29 if bar%2 else 1.53, .17), (2.54, .32), (3.8, .14)]:
-        drum(1, b+off, 'hat', gain)
+    # Borrow the bass slot until Low Tide is loaded so only the backbeat opens up.
+    drum(0, b+2, 'snare', .85)
+    drum(0, b+2.028, 'clap', .58)
+    # Advance past the four old hat noise bursts to preserve later snares.
+    rng.standard_normal(4*round(.07*RATE))
     if bar != 7:
         put(1, b+(2.75 if bar%2 else 1.5), sample('kick'), 5)
     t = np.arange(RATE//8)/RATE
@@ -1165,15 +1198,21 @@ if __name__ == '__main__':
         low_cuts = [80, 145, 145, 145]
         high_cuts = [4600]*4
         if compose == dubstep:
-            stereo_space([(1, .25), (2, .44), (3, .58)])
+            stereo_space([(0, .25), (1, .25), (2, .44), (3, .58)])
+            stems[1] = dub_drums(stems[0], stems[1])
+            stems[1] += shuffle_hats()
+            stems[0] = low_tide()[:, None]
             base = dub_opening
-            targets = [.032, .011, .006, .0045]
-            low_cuts = [26, 45, 145, 145]
-            high_cuts = [4600, 4600, 1350, 1550]
+            targets = [.032, None, .006, .0045]
+            low_cuts = [None, None, 145, 145]
+            high_cuts = [None, None, 1350, 1550]
         for layer, track in enumerate(stems):
-            for channel in range(2):
-                track[:, channel] = band(track[:, channel], low_cuts[layer], high_cuts[layer])
-            track *= targets[layer] / np.mean(track**2)**.5
+            # Low Tide and the Dubstep kit already have their own filters.
+            if low_cuts[layer] is not None:
+                for channel in range(2):
+                    track[:, channel] = band(track[:, channel], low_cuts[layer], high_cuts[layer])
+            if targets[layer] is not None:
+                track *= targets[layer] / rms(track)
             encode(out / f'{level}_{layer}.ogg', track, 'libvorbis')
         accents = stems.sum(axis=0) * (.56 / 10**(-3/20))
         print(compose.__name__, 'accents vs synth %.1f dB' % (10*np.log10(np.mean(accents**2)/np.mean(base**2))))

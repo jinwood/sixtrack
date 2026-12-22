@@ -69,7 +69,7 @@
 - [ ] **Check Glow with six shots looping.** Try both columns and rows with the extra snare hits.
 - [x] Playtest Serrate in Shredder’s fight.
 - [ ] **Check Serrate with six shots looping.** Does the full distortion leave room for the individual notes when Shredder charges every bar?
-- [ ] **Playtest Murk in Aftershock’s fight.** Can you hear push versus pull before the ring launches? Try six looping shots and listen for the second ring below half health.
+- [ ] **Playtest Murk over Low Tide in Aftershock’s fight.** Can you hear push versus pull before the ring launches? Try six looping shots and listen for the second ring below half health.
 - [ ] **Listen to The Maestro’s last phase in Practice.** The attacks no longer have their own sounds. Can you read Shredder’s lock and the push or pull from the markings alone, and hear the kick and individual pitches with six shots looping?
 - [ ] Playtest the visibility of Prism's core, Shredder's charge path and The Maestro's overlapping attacks. Compare practice builds with campaign builds.
 

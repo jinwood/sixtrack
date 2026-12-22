@@ -18,7 +18,7 @@ Blue Note’s lane lights converge over the last two beats of every bar. Glow mi
 
 Shredder gives the player one beat to step aside once the path locks. Serrate keeps the pad gliding while the distortion doubles from eighths to sixteenths at that instant. Use the full-strength rasp so the lock stands out against the Dub Techno echoes. Follow the actual charge through the end of the burning trail. Crossing half health between attacks should never sound like a new lock.
 
-Aftershock can push or pull first. Let players hear which way they’ll move before the wave launches. Murk slows the Dubstep bass pulses for a push and speeds them up for a pull. Shape the track’s own sub so the kick and half-time snare stay clear. Commit to the second ring’s echo when the arrows appear, just as the fight commits to the second ring.
+Aftershock can push or pull first. Let players hear which way they’ll move before the wave launches. Murk slows the Dubstep bass pulses for a push and speeds them up for a pull. Low Tide’s long slides and slow filter swells leave the quick changes in pulse speed for Murk. Duck the sub under the kick and half-time snare so both stay clear even when a slide crosses the ring launch. Commit to the second ring’s echo when the arrows appear, just as the fight commits to the second ring.
 
 The Maestro keeps only the rising warning, tuned to the current chord. Separate phrases for each attack crowded the finale, so they were removed after playtesting. Let Riot lead and rely on the markings to tell overlapping attacks apart.
 
