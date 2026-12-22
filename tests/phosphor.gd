@@ -1,14 +1,8 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 ## Headless coverage for the Phosphor renderer. No frames, saves or audio required.
 const Sim=preload("res://src/simulation.gd")
 const Shell=preload("res://phosphor/shell.gd")
 const Main=preload("res://src/main.gd")
-var failures:=0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		failures+=1
-		printerr("FAIL: ",message)
 
 func area(face: PackedVector2Array) -> float:
 	var twice:=0.
@@ -137,5 +131,4 @@ func exercise() -> void:
 	g.state="home"
 	scene._process(.1)
 	check(not scene.portrait.visible and scene.cylinder.visible,"title clears the boss preview")
-	print("Phosphor failures: ",failures)
-	quit(int(failures>0))
+	finish("Phosphor")

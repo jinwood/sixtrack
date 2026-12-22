@@ -1,16 +1,10 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 ## Records, saves, keyboard layouts, volume, seeds and the local run log.
 const Main=preload("res://src/main.gd")
 const Sim=preload("res://src/simulation.gd")
 const SaveFile=preload("res://src/save_file.gd")
 const RunLog=preload("res://src/run_log.gd")
 const SAVE:="user://sixtrack.cfg"
-var failures:=0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		failures+=1
-		printerr("FAIL: ",message)
 
 func _initialize() -> void:
 	call_deferred("verify")
@@ -175,6 +169,31 @@ func run_details() -> void:
 	check(RunLog.append(data,path)==OK and FileAccess.file_exists(path+".old"),"rotate a full log")
 	check(FileAccess.get_file_as_string(path).split("\n",false).size()==1,"start a fresh log")
 
+# Synthesis must never hold up a run. Prepare for every card on offer while the
+# player reads them, then keep only what the chosen build can play.
+func card_sounds(scene: Main) -> void:
+	var g:=scene.game
+	var timbre:=scene.timbre
+	scene.action("start")
+	g.build.assign(["heavy"])
+	g.draft()
+	g.offers.assign(["lead","spread","stride"])
+	scene.consume()
+	check(timbre.cache.has("0/heavy") and not timbre.pending.is_empty(),"queue sounds for the cards on offer")
+	while not timbre.pending.is_empty(): timbre._process(0.)
+	check(timbre.cache.has("5/lead") and timbre.cache.has("5/heavy,spread"),"every card is ready to pick")
+	var ready:=timbre.cache.size()
+	g.pick_delay=0
+	scene.action("pick0")
+	check(g.build==["heavy","lead"] and timbre.cache.size()==ready,"a prepared pick synthesizes nothing")
+	g.draft()
+	g.offers.assign(["auto","bore","stable"])
+	scene.consume()
+	g.pick_delay=0
+	scene.action("pick1")
+	check(timbre.cache.has("5/bore,lead") and not timbre.cache.has("5/auto"),"an early pick finishes only its own sounds")
+	check(timbre.pending.is_empty(),"nothing is left to synthesize in combat")
+
 func verify() -> void:
 	if FileAccess.file_exists(SAVE):
 		printerr("Use a fresh temporary XDG_DATA_HOME.")
@@ -186,6 +205,7 @@ func verify() -> void:
 	check(not scene.timbre.pending.is_empty(),"title appears before every sound is ready")
 	scene.action("start")
 	check(scene.timbre.pending.is_empty(),"every sound is ready before a run")
+	card_sounds(scene)
 	scene.game.score=0
 	scene.action("home")
 	DirAccess.remove_absolute(RunLog.PATH)
@@ -201,5 +221,4 @@ func verify() -> void:
 	# them up. Doing both at once can leak a few in the engine and fail the run.
 	OS.delay_msec(250)
 	for i in 4: await process_frame
-	print("Session failures: ",failures)
-	quit(int(failures>0))
+	finish("Session")

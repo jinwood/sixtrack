@@ -114,7 +114,7 @@ func follow(g: Sim, muted: bool) -> void:
 		else: cue.stream_paused=g.state=="paused"
 	# The boss backing includes the drums. Return to normal track parts
 	# on defeat even though the level and song clock haven't changed.
-	var waiting:=combat and g.waiting_for_boss_music()
+	var waiting:=combat and g.arranger.waiting_for_boss(g)
 	# A mid-bar entrance can show a warning before beat one. Pick up
 	# the boss track at intro volume only if the warning actually started.
 	var warm:=g.level==Sim.SYNTH and g.warning>=0
@@ -127,7 +127,7 @@ func follow(g: Sim, muted: bool) -> void:
 		return
 	# Wait for the first scoring kick when starting from silence.
 	if g.frame==0 and g.step<0 and g.state=="play": return
-	var arrangement:=g.finale_mix()
+	var arrangement:=g.arranger.finale_mix(g)
 	var pulse:=g.level in Sim.PULSE_LOOPS and arrangement!="orchestra" and not dedicated
 	var aftershock:=combat and g.level==Sim.DUBSTEP and g.boss!=null
 	var count:=LAYERS+int(pulse)

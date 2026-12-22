@@ -196,8 +196,8 @@ func soundcheck() -> void:
 	text(g.headliner(),62,289,13,col)
 	var texture: String=MIX_TEXTURES[g.level-1]
 	if g.level==Sim.ORCHESTRA:
-		button("finale",Rect2(62,315,163,28),"TAB   "+Sim.FINALES[g.finale_index].to_upper()+"   >",false,col)
-		texture=["+ CHOIR","+ STRINGS","+ ACID","+ GROWL","+ GUITARS","+ RIFF"][g.finale_index]
+		button("finale",Rect2(62,315,163,28),"TAB   "+Sim.Arranger.FINALES[g.arranger.finale_index].to_upper()+"   >",false,col)
+		texture=["+ CHOIR","+ STRINGS","+ ACID","+ GROWL","+ GUITARS","+ RIFF"][g.arranger.finale_index]
 	text("MIX  /  %d OF 4"%g.arrangement,625,219,11,col)
 	for i in 5:
 		var rect:=Rect2(625+28*i,237,24,34)
@@ -405,9 +405,9 @@ func loop_retry_buttons(y: int) -> void:
 func results() -> void:
 	var g:=game
 	var won:=g.state=="win"
-	var title:="ALL TRACKS CLEARED" if won and not g.mode.practice else g.stage_label()+"   /   "+g.room_name()
-	if g.mode.odd_time: title="ODD TIME   /   %d OF %d XP"%[g.xp,g.xp_goal()]
-	heading(title,("SET CLEARED" if g.mode.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
+	var top:="ALL TRACKS CLEARED" if won and not g.mode.practice else g.stage_label()+"   /   "+g.room_name()
+	if g.mode.odd_time: top="ODD TIME   /   %d OF %d XP"%[g.xp,g.xp_goal()]
+	heading(top,("SET CLEARED" if g.mode.odd_time else "CORE DESTROYED") if won else "SIGNAL LOST",92)
 	var label:="TEST RUN" if g.test_run else "RUN SCORE"
 	if g.mode.loop_beats: label="PLAYTEST  /  %d BEATS"%g.mode.loop_beats
 	text(label+"    /    %06d"%g.score,420,188,14,PAPER,MID)

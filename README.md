@@ -419,6 +419,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 
 - src/mode.gd defines each way to play: its routes, XP goals, starting rounds, crowd pacing and whether it can set a personal best. Add a mode there instead of adding a flag to the simulation.
 - src/simulation.gd owns combat, chamber timing, seeded spawns, upgrades and the timeline. Input actions fire immediately and the fixed step advances motion and repeats.
+- src/arranger.gd decides which stems play and what the live sequencer adds on each step. src/simulation.gd asks it once per step and keeps the resulting mix on its timeline, so the renderer only plays it back.
 - src/encounter.gd holds everything the bosses do, with a section each for movement, attacks and shots. It also tracks reflections, lane strikes, charges and shockwaves. Their geometry and timers also drive the warnings in src/arena.gd. Each boss gets a separate random stream based on the run seed, track and retry number.
 - src/catalog.json keeps the six weapon modules in a separate pool from the basic upgrades and relics.
 - src/pulse.gd combines the equipped modules into a shot pattern and holds each strike’s wave and contact data. src/simulation.gd advances that state at 120 Hz and deals modules independently of the spawn and relic random stream.
@@ -429,7 +430,7 @@ Open the pause menu to change video settings. The game saves each change immedia
 - phosphor/shell.gd supplies the polygons for both intact enemies and their fragments. The renderer draws up to 108 fragments at a time, prioritising recent hits. phosphor/rotor.gdshader animates the six bosses and their reflections. The lit armour burns down clockwise with the boss’s health, and a broken halo appears below half. The Conductor’s baton lies flat as the red band strikes. Prism’s real core has coloured crystals and a solid gold eye.
 - F6 reduces spark density and peak brightness. It disables bloom, shake, grid ripples, dash ribbons and loose fragments while preserving warning bands, enemy shots and reload markers.
 - src/boss_music.gd tunes boss volleys and warnings to the eight-bar progression. It also synthesizes the chord for The Conductor’s guard in A minor, C major and G major at startup, so changing chords leaves the note spacing intact.
-- src/timbre.gd synthesizes and caches stereo layers for the six chamber pitches. It spreads the work over the title screen and finishes any remaining clips before a run starts. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
+- src/synth.gd renders one stereo clip from a recipe and chamber pitch. src/timbre.gd decides which clips a build needs and caches them. It spreads the work over the title screen, prepares the sounds for offered cards while you choose and finishes any remaining clips before play resumes. Enemy arrivals and attacks use a separate pool of positional players. Simultaneous kills share one stereo impact from audio/kill.wav. Larger shells sound deeper and a kill streak raises the pitch by up to two semitones. Chain and crossing accents are grouped to leave room for warnings and the beat.
 - src/preview.gd draws record sleeves for upgrades and relics, plus the shared weapon slots, chips and replacement cards. src/turntable.gd steers the title screen’s six traces with the pointer.
 - src/main.gd draws menus. art/ includes exported textures, UI art and the Fira Sans and DejaVu font licences.
 
@@ -463,7 +464,7 @@ You need GNU Make, Python 3.8+, GNU `timeout` and Godot 4.8. The [Linux runner](
 
 | Command | Checks and outputs |
 | --- | --- |
-| `make playtest` | Quick combat, campaign progression, frame scheduling, Open Stage, Phosphor, save and input checks. Exports and launches the candidate headlessly for 120 frames before updating `build/Sixtrack.x86_64`. |
+| `make playtest` | Script lint, quick combat, campaign progression, frame scheduling, Open Stage, Phosphor, save and input checks. Exports and launches the candidate headlessly for 120 frames before updating `build/Sixtrack.x86_64`. |
 | `make test` | All headless suites, including 30 seeded survival runs, the audio mixer and Weapon Lab. Leaves the build unchanged. |
 | `make balance` | Combat and survival tests, Standard and Quick Start pacing, then 672 Weapon Lab trials from source. Updates `build/Sixtrack-weapons.csv` after validation. |
 | `make visual` | Video settings, menu input and pixel tests, then an automated PNG capture check from source on a virtual display. |
@@ -489,6 +490,8 @@ For a pacing check, `make balance` runs the `pace-standard` and `pace-classic` p
 | 4 | 28 | 28.07 s | — | — |
 
 The tests exercise all 42 loadouts with and without focus, reversed module order for the stacked gun, chamber selection, calibrated offbeats, rapid bursts, timed turns, plucks, overlapping Rattle waves, tank openings, disc travel, burst timing, shield clipping, early reclaim, upgrade interactions, the six-shot audio mix, silent card hover, acceleration, recoil, focused shots, dash momentum, timed reclaims, XP expiry, dash pickups, set rewards, chamber timing, spawn clearance, crowd limits, enemy rhythms, the enemy mix and three sets of 10 seeded survival runs. One pilot stays with Pulse. The others take Saber or Lance after The Conductor and keep it for the rest of the run. The survival pilots favour health, faster dash recovery and damage upgrades. The pacing runs keep choosing fixed card positions. All three survival pilots steer away from closing enemies and bullets, dodge Shredder’s locked charge and cross Aftershock’s ring. They compare 12 seconds of identical input at synthetic frame schedules from 24 to 1000 Hz. The benchmark is separate. It renders a busy set with six rounds and 36 paths, maintains roughly 29 enemies and measures five seconds after one second of warmup. The game reports FPS and frame time percentiles to stdout, then exits. To save UI previews, pass `-- --capture=/absolute/existing/directory` to the executable. Both diagnostic modes leave player settings alone.
+
+Each suite extends [tests/suite.gd](tests/suite.gd), which counts failures and prints the line the runner looks for. [tests/lint.gd](tests/lint.gd) compiles every script with selected GDScript warnings raised to errors, such as unused or shadowed names.
 
 GitHub Actions runs `make test` on pull requests and pushes to `main`. See [tests.yml](.github/workflows/tests.yml).
 

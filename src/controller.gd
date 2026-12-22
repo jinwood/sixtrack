@@ -27,7 +27,7 @@ var panning:=false
 var pointer_aim:=true
 var camera_kick:=Vector2.ZERO
 var last_shake:=Vector2.ZERO
-var progress:=ConfigFile.new()
+var saved:=ConfigFile.new()
 var record:=0
 var muted:=false
 var volumes:={"music":100,"shots":100,"warnings":100}
@@ -68,18 +68,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit=false
 	Input.use_accumulated_input=false
 	Input.emulate_mouse_from_touch=false
-	images.logo=preload("res://art/logo.png")
-	images.halo=preload("res://art/halo.png")
-	for file in ResourceLoader.list_directory("res://art"):
-		if file.begins_with("mod_") and file.ends_with(".png"):
-			images[file.get_basename()]=load("res://art/"+file)
-	for file in ResourceLoader.list_directory("res://audio"):
-		if file.ends_with(".wav"):
-			music[file.get_basename()]=load("res://audio/"+file)
-	score.prepare_synth(music)
-	timbre.prepare_xp(music.xp)
-	music.xp=timbre.xp_sounds.xp[0]
-	timbre.prepare_mods(music)
+	load_assets()
 	for i in 32:
 		var a:=AudioStreamPlayer.new()
 		a.volume_db=-3
@@ -91,43 +80,9 @@ func _ready() -> void:
 		if arg.begins_with("--capture="): screen_dir=arg.trim_prefix("--capture=")
 		if arg.begins_with("--seed="): forced_seed=maxi(0,int(arg.trim_prefix("--seed=")))
 	if benchmark or screen_dir!="":
-		hdr_auto=benchmark # PNG captures use SDR.
-		use_palette(0)
-		timbre.finish()
-		cap=0
-		game.open_stage=false # Diagnostic scenes use fixed coordinates.
-		game.start("classic",45)
-		game.wave=1
-		game.build.assign(["heavy","stride","double"])
-		if benchmark: game.modules.assign(["fork","buckshot","rattle"])
-		game.start_room()
-		for i in 23: game.spawn_random()
-		game.pos=Vector2(400,210)
-		game.old=game.pos
-		for i in 6:
-			game.trails.append(Sim.Trail.new(Vector2(170+i*88,65+i%2*294),Vector2(.65-i*.22,1 if i%2==0 else -1),i,i*2,game.modules,i%2==0))
-		game.frame=1200
-		game.land_arrivals()
-		show_fps=benchmark
-		bench_ready=Time.get_ticks_usec()+1000000
-		if screen_dir!="":
-			var shots: Node=load("res://src/capture.gd").new()
-			add_child(shots)
-			shots.run(self,screen_dir)
+		stage_diagnostics()
 	else:
-		progress=SaveFile.read(SAVE_PATH)
-		hdr_auto=progress.get_value("video","hdr_auto",true)
-		restore_palette(progress.get_value("video","palette","ULTRAVIOLET"))
-		record=progress.get_value("game","best",0)
-		game.open_stage=progress.get_value("game","open_stage",true)
-		muted=progress.get_value("audio","muted",false)
-		for key: String in volumes: volumes[key]=clampi(int(progress.get_value("audio",key,100)),0,100)
-		game.offset_ms=progress.get_value("audio","offset",0)
-		game.dash_to_cursor=progress.get_value("controls","dash_to_cursor",false)
-		cap=progress.get_value("video","limit",0)
-		vsync=progress.get_value("video","vsync",true)
-		rig.simple=progress.get_value("video","reduced",false)
-		show_fps=progress.get_value("video","counter",false)
+		load_settings()
 	sync_output()
 	apply_frame_settings()
 	apply_volumes()
@@ -141,6 +96,46 @@ func _ready() -> void:
 	await RenderingServer.frame_post_draw
 	if game.state=="home" and not exiting: score.follow(game,muted)
 
+func load_assets() -> void:
+	images.logo=preload("res://art/logo.png")
+	images.halo=preload("res://art/halo.png")
+	for file in ResourceLoader.list_directory("res://art"):
+		if file.begins_with("mod_") and file.ends_with(".png"):
+			images[file.get_basename()]=load("res://art/"+file)
+	for file in ResourceLoader.list_directory("res://audio"):
+		if file.ends_with(".wav"):
+			music[file.get_basename()]=load("res://audio/"+file)
+	score.prepare_synth(music)
+	timbre.prepare_xp(music.xp)
+	music.xp=timbre.xp_sounds.xp[0]
+	timbre.prepare_mods(music)
+
+# A crowded room with fixed coordinates for --benchmark and --capture.
+func stage_diagnostics() -> void:
+	hdr_auto=benchmark # PNG captures use SDR.
+	use_palette(0)
+	timbre.finish()
+	cap=0
+	game.open_stage=false # Diagnostic scenes use fixed coordinates.
+	game.start("classic",45)
+	game.wave=1
+	game.build.assign(["heavy","stride","double"])
+	if benchmark: game.modules.assign(["fork","buckshot","rattle"])
+	game.start_room()
+	for i in 23: game.spawn_random()
+	game.pos=Vector2(400,210)
+	game.old=game.pos
+	for i in 6:
+		game.trails.append(Sim.Trail.new(Vector2(170+i*88,65+i%2*294),Vector2(.65-i*.22,1 if i%2==0 else -1),i,i*2,game.modules,i%2==0))
+	game.frame=1200
+	game.land_arrivals()
+	show_fps=benchmark
+	bench_ready=Time.get_ticks_usec()+1000000
+	if screen_dir!="":
+		var shots: Node=load("res://src/capture.gd").new()
+		add_child(shots)
+		shots.run(self,screen_dir)
+
 func game_track() -> int: return game.level
 
 func apply_frame_settings() -> void:
@@ -151,21 +146,36 @@ func apply_volumes() -> void:
 	for key: String in volumes:
 		AudioServer.set_bus_volume_linear(AudioServer.get_bus_index(MIXERS[key]),volumes[key]*.01)
 
+func load_settings() -> void:
+	saved=SaveFile.read(SAVE_PATH)
+	hdr_auto=saved.get_value("video","hdr_auto",true)
+	restore_palette(saved.get_value("video","palette","ULTRAVIOLET"))
+	record=saved.get_value("game","best",0)
+	game.open_stage=saved.get_value("game","open_stage",true)
+	muted=saved.get_value("audio","muted",false)
+	for key: String in volumes: volumes[key]=clampi(int(saved.get_value("audio",key,100)),0,100)
+	game.offset_ms=saved.get_value("audio","offset",0)
+	game.dash_to_cursor=saved.get_value("controls","dash_to_cursor",false)
+	cap=saved.get_value("video","limit",0)
+	vsync=saved.get_value("video","vsync",true)
+	rig.simple=saved.get_value("video","reduced",false)
+	show_fps=saved.get_value("video","counter",false)
+
 func save() -> void:
 	if benchmark or screen_dir!="": return
-	progress.set_value("game","best",record)
-	progress.set_value("game","open_stage",game.open_stage)
-	progress.set_value("audio","muted",muted)
-	for key: String in volumes: progress.set_value("audio",key,volumes[key])
-	progress.set_value("audio","offset",game.offset_ms)
-	progress.set_value("controls","dash_to_cursor",game.dash_to_cursor)
-	progress.set_value("video","palette",palette.name)
-	progress.set_value("video","hdr_auto",hdr_auto)
-	progress.set_value("video","counter",show_fps)
-	progress.set_value("video","reduced",rig.simple)
-	progress.set_value("video","limit",cap)
-	progress.set_value("video","vsync",vsync)
-	SaveFile.write(progress,SAVE_PATH)
+	saved.set_value("game","best",record)
+	saved.set_value("game","open_stage",game.open_stage)
+	saved.set_value("audio","muted",muted)
+	for key: String in volumes: saved.set_value("audio",key,volumes[key])
+	saved.set_value("audio","offset",game.offset_ms)
+	saved.set_value("controls","dash_to_cursor",game.dash_to_cursor)
+	saved.set_value("video","palette",palette.name)
+	saved.set_value("video","hdr_auto",hdr_auto)
+	saved.set_value("video","counter",show_fps)
+	saved.set_value("video","reduced",rig.simple)
+	saved.set_value("video","limit",cap)
+	saved.set_value("video","vsync",vsync)
+	SaveFile.write(saved,SAVE_PATH)
 
 func bank_score() -> void:
 	if game.test_run or game.score<=record: return
@@ -213,7 +223,7 @@ func play_voice(key: String) -> void:
 		# The original rising warning starts on E. Keep its contour and level.
 		a.pitch_scale=score.BossMusic.tuning(game)
 	if key.begins_with("beat") or key=="kick":
-		if game.state not in ["play","soundcheck"] or game.waiting_for_boss_music():
+		if game.state not in ["play","soundcheck"] or game.arranger.waiting_for_boss(game):
 			a.volume_db=-7.
 		a.volume_db+=score.track_db(game.level)
 		if game.level==Sim.DUBSTEP and key!="kick":
@@ -237,86 +247,89 @@ func consume() -> void:
 	var arrivals:=0
 	var accents:=0
 	var deaths:=0
-	var largest: Sim.Actor
+	var largest: Sim.Actor=null
 	for event in game.events:
-		if not event.has("voice"): continue
-		if event.arrival: arrivals+=1
-		else: accents+=1
+		if event.has("voice"):
+			if event.arrival: arrivals+=1
+			else: accents+=1
 	for event in game.events:
 		if event.has("voice"):
 			if not muted: timbre.enemy(event,game,arrivals if event.arrival else accents)
-			continue
-		if event.has("audio"):
+		elif event.has("audio"):
 			play_voice(event.audio)
-			continue
-		if event.kind=="mark":
-			var actor: Sim.Actor=event.data.actor
-			deaths+=1
-			if not largest or actor.radius>largest.radius: largest=actor
-			destroy(event.pos,actor,event.data.impulse)
-			continue
-		if event.kind=="blast":
-			blast_effect(event.pos,event.data)
-			continue
-		if event.kind=="sound_module":
-			if not muted: timbre.install(event.data)
-			continue
-		if event.kind=="rattle":
-			if not muted: timbre.rattle(music,event.data)
-			visual("flare",event.pos,event.color,.085,12)
-			continue
-		if event.kind=="roll":
-			visual("flare",event.pos,event.color,.085,18)
-			continue
-		if event.kind=="slide":
-			visual("slide",event.pos,event.color,.2,event.data)
-			continue
-		if event.kind=="muzzle":
-			if not muted: timbre.shot(music,game.build,event.data)
-			discharge(event.pos,event.color,event.data)
-			continue
-		if event.kind=="spark":
-			var many:=int(event.data)
-			rig.shower(now,event.pos,event.color,many*2,Vector2.ZERO,530 if many>50 else 280)
-			if many>=8: rig.light(now,event.pos,event.color,1.35 if many<50 else 2.7,46 if many<50 else 126)
-			continue
-		if event.kind=="recover":
-			loaded_at[event.data.slot]=now
-			if not rig.simple: visual("recall",event.pos,event.color,.27,event.data)
-			rig.light(now,event.pos,event.color,1.6,32)
-			rig.shower(now,event.pos,event.color,28,-game.dash_dir,280)
-			visual("flare",event.pos,event.color,.22,27)
-			continue
-		if event.kind=="launch":
-			var tint: Color=palette.ship if event.color==Sim.ACID else event.color
-			rig.shower(now,event.pos,tint,31,-event.data,245)
-			rig.light(now,event.pos,tint,1.4,42)
-			if not rig.simple: visual("jet",event.pos,tint,.32,event.data)
-			continue
-		if event.kind in ["beam","chain"]:
-			rig.light(now,event.data,event.color,.9,32)
-			rig.shower(now,event.data,event.color,9,event.data.direction_to(event.pos),200)
-		if event.kind=="pulse":
-			for j in 14: rig.shower(now,Vector2(25+58*j,event.pos.y),Sim.PINK,9)
-		if event.kind=="ghost" and rig.simple: continue
-		event.start=now
-		event.ttl=.16 if event.kind=="ghost" else .28
-		fx.append(event)
+		else:
+			if event.kind=="mark":
+				var actor: Sim.Actor=event.data.actor
+				deaths+=1
+				if not largest or actor.radius>largest.radius: largest=actor
+			show_effect(event)
 	if largest and not muted:
 		timbre.shatter(music["kill"],largest,deaths,game.streak,now)
 	game.events.clear()
-	if previous_state!=game.state:
-		if game.state in ["draft","module","home","rush_menu","playtests","paused","soundcheck"]:
-			timbre.stop()
-		if game.state in ["lost","win"]: finish_run(game.state)
-		# A browser tab can close without warning. Pausing is the last safe moment.
-		elif game.state=="paused": bank_score()
-		if game.state!="play":
-			panning=false
-			game.held=false
-			finger=-1
-		previous_state=game.state
-		buttons.clear()
+	if previous_state!=game.state: enter_state()
+
+# Turn one simulation effect into light, sparks and drawing.
+func show_effect(event: Dictionary) -> void:
+	var at: Vector2=event.pos
+	var tint: Color=event.color
+	match event.kind:
+		"mark": destroy(at,event.data.actor,event.data.impulse)
+		"blast": blast_effect(at,event.data)
+		"sound_module":
+			if not muted: timbre.install(event.data)
+		"rattle":
+			if not muted: timbre.rattle(event.data)
+			visual("flare",at,tint,.085,12)
+		"roll": visual("flare",at,tint,.085,18)
+		"slide": visual("slide",at,tint,.2,event.data)
+		"muzzle":
+			if not muted: timbre.shot(game.build,event.data)
+			discharge(at,tint,event.data)
+		"spark":
+			var many:=int(event.data)
+			rig.shower(now,at,tint,many*2,Vector2.ZERO,530 if many>50 else 280)
+			if many>=8: rig.light(now,at,tint,1.35 if many<50 else 2.7,46 if many<50 else 126)
+		"recover":
+			loaded_at[event.data.slot]=now
+			if not rig.simple: visual("recall",at,tint,.27,event.data)
+			rig.light(now,at,tint,1.6,32)
+			rig.shower(now,at,tint,28,-game.dash_dir,280)
+			visual("flare",at,tint,.22,27)
+		"launch":
+			if tint==Sim.ACID: tint=palette.ship
+			rig.shower(now,at,tint,31,-event.data,245)
+			rig.light(now,at,tint,1.4,42)
+			if not rig.simple: visual("jet",at,tint,.32,event.data)
+		"beam","chain":
+			rig.light(now,event.data,tint,.9,32)
+			rig.shower(now,event.data,tint,9,event.data.direction_to(at),200)
+			visual(event.kind,at,tint,.28,event.data)
+		"pulse":
+			for j in 14: rig.shower(now,Vector2(25+58*j,at.y),Sim.PINK,9)
+			visual("pulse",at,tint,.28)
+		"ghost":
+			if not rig.simple: visual("ghost",at,tint,.16)
+		_: visual(event.kind,at,tint,.28,event.data)
+
+func enter_state() -> void:
+	if game.state in ["draft","module","home","rush_menu","playtests","paused","soundcheck"]:
+		timbre.stop()
+	if game.state=="draft": prepare_layers()
+	if game.state in ["lost","win"]: finish_run(game.state)
+	# A browser tab can close without warning. Pausing is the last safe moment.
+	elif game.state=="paused": bank_score()
+	if game.state!="play":
+		panning=false
+		game.held=false
+		finger=-1
+	previous_state=game.state
+	buttons.clear()
+
+# Have the build's sounds ready, and start on those for each card on offer.
+func prepare_layers() -> void:
+	timbre.prepare(game.build)
+	if game.state!="draft": return
+	for key in game.offers: timbre.anticipate(game.build+[key])
 
 func visual(kind: String, at: Vector2, color: Color, life: float, data: Variant=null) -> void:
 	fx.append({"kind":kind,"pos":at,"color":color,"ttl":life,"start":now,"data":data})
@@ -371,6 +384,9 @@ func destroy(at: Vector2, actor: Sim.Actor, impulse: Vector2) -> void:
 	var life:=1. if boss else RIPPLE_LIFE
 	visual("fracture",at,tint,life,{"power":actor.radius/12.,"pieces":pieces})
 
+func silence() -> void:
+	for a in voices: a.stop()
+
 func reset_effects() -> void:
 	timbre.stop()
 	wake.clear()
@@ -383,7 +399,7 @@ func reset_effects() -> void:
 func preview_track(track: int) -> void:
 	reset_effects()
 	timbre.finish()
-	for a in voices: a.stop()
+	silence()
 	score.stop()
 	game.soundcheck(track)
 	view_corner=Vector2.ZERO
@@ -405,11 +421,11 @@ func action(key: String) -> void:
 		"home","rush_menu","playtests":
 			finish_run("quit")
 			g.state=key
-			for a in voices: a.stop()
+			silence()
 		"rush","retry","boss1","boss2","boss3","boss4","boss5","boss6":
 			reset_effects()
 			score.stop()
-			for a in voices: a.stop()
+			silence()
 			finish_run("restart")
 			if key=="retry": g.retry_boss()
 			else: g.start_rush(0 if key=="rush" else int(key.right(1)),practice_modules,practice_rounds,next_seed(),practice_weapon)
@@ -435,14 +451,14 @@ func action(key: String) -> void:
 			var id: String={"start":"standard","again":g.mode.id}.get(key,key)
 			var test:=Sim.Mode.new(id).loop_beats>0
 			if test:
-				for a in voices: a.stop()
+				silence()
 			g.start(id,LOOP_TEST_SEED if test else next_seed())
 			begin_run()
 		"guide": g.state="guide"
 		"finale":
 			if g.state=="soundcheck" and g.level==Sim.ORCHESTRA:
-				g.finale_index=(g.finale_index+1)%Sim.FINALES.size()
-				for voice in voices: voice.stop()
+				g.arranger.next_finale()
+				silence()
 		"soundcheck": preview_track(Sim.SYNTH)
 		"pause":
 			if g.state=="play": g.state="paused"
@@ -451,7 +467,7 @@ func action(key: String) -> void:
 			muted=not muted
 			if muted:
 				timbre.stop()
-				for a in voices: a.stop()
+				silence()
 			save()
 		"screen":
 			var win:=get_window()
@@ -513,7 +529,7 @@ func action(key: String) -> void:
 				if g.pick_delay>0 or index>=g.choice_count(): return
 				reset_effects()
 				g.choose(index)
-				timbre.prepare(g.build)
+				prepare_layers()
 			elif key.begins_with("track"):
 				preview_track(int(key.right(1)))
 			elif key.begins_with("mix"):

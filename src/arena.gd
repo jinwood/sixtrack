@@ -500,7 +500,7 @@ func pluck_cue(l: Sim.Trail) -> void:
 	var at:=l.nearest(game.pos)
 	var distance:=at.distance_to(game.pos)
 	if distance>145.: return
-	var ready:=game.on_beat(beat)
+	var playable:=game.on_beat(beat)
 	var fade:=1.-smoothstep(95.,145.,distance)
 	var axis:=at.direction_to(game.pos)
 	var side:=axis.orthogonal()*5.
@@ -512,8 +512,8 @@ func pluck_cue(l: Sim.Trail) -> void:
 		var back: Vector2=tip+axis*5.*signum
 		var shape:=PackedVector2Array([back-side,tip,back+side])
 		draw_polyline(shape,Color(INK,fade),4.,true)
-		draw_polyline(shape,Color(PAPER if ready else MINT,fade),2.,true)
-	if ready: dot(at,3.,MINT)
+		draw_polyline(shape,Color(PAPER if playable else MINT,fade),2.,true)
+	if playable: dot(at,3.,MINT)
 
 # Show which module a loop carries. Swell fills its ring as it grows.
 func module_mark(l: Sim.Trail) -> void:
@@ -580,8 +580,8 @@ func paint_beams(l: Sim.Trail, phase: float, returning: float) -> void:
 			draw_line(pulse-axis*3,pulse+axis*3,PAPER,1.5,true)
 		# A flat cap. Round white lights are reserved for enemy fire.
 		if f>0.: image("halo",tip,14+f*18,Color(col,.77))
-		var cap:=axis.orthogonal()*(4.5+f*4.)
-		draw_line(tip-cap,tip+cap,rig.light_colour(col).lerp(PAPER,.35+.65*minf(1.,f)),2.,true)
+		var half:=axis.orthogonal()*(4.5+f*4.)
+		draw_line(tip-half,tip+half,rig.light_colour(col).lerp(PAPER,.35+.65*minf(1.,f)),2.,true)
 	if rig.simple or l.ends.size()>2 or returning<0.: return
 	# A short packet moves back towards the emitter in time with its reload arc.
 	# Keep the straight centre line visible, even as a string is struck.
@@ -777,9 +777,9 @@ func paint_orb(orb: Sim.XPOrb, off: Vector2) -> void:
 	xp_note(at,xp_tint(orb.expires_at-game.frame-alpha),6.)
 
 func sound_icon(at: Vector2, key: String, scale_factor: float) -> void:
-	var bars: Array=SOUND_BARS[key]
-	for i in bars.size():
-		var height: float=bars[i]*scale_factor
+	var heights: Array=SOUND_BARS[key]
+	for i in heights.size():
+		var height: float=heights[i]*scale_factor
 		box(at.x+(3*i-7)*scale_factor,at.y-height*.5,2.*scale_factor,height,Sim.SOUND_MODULES[key])
 
 func sound_card(slot: int) -> void:
@@ -906,10 +906,10 @@ func boss_cues(off: Vector2) -> void:
 		# Each pair of teeth marks the actual origin and direction of two shots.
 		for tooth in e.teeth:
 			var at:=tooth+off
-			var ready:=clampf(float(g.frame-e.launch)/Sim.SHRED_TICK,0.,1.)
-			var color:=GOLD.lerp(PAPER,ready)
+			var heat:=clampf(float(g.frame-e.launch)/Sim.SHRED_TICK,0.,1.)
+			var color:=GOLD.lerp(PAPER,heat)
 			for direction in [along.orthogonal(),-along.orthogonal()]:
-				var tip: Vector2=at+direction*(15.+10.*ready)
+				var tip: Vector2=at+direction*(15.+10.*heat)
 				for sign_x in [-1,1]:
 					var tail: Vector2=tip-direction*7.+along*6.*sign_x
 					draw_line(tail,tip,INK,4.,true)
@@ -1105,13 +1105,13 @@ func arena() -> void:
 	if g.state=="play" and hovered()=="":
 		var q:=g.aim+OFFSET-view_corner
 		var beat:=g.nearest_beat()
-		var ready:=g.on_beat(beat) and g.shot_accent_ready() and beat!=g.last_perfect
+		var timed:=g.on_beat(beat) and g.shot_accent_ready() and beat!=g.last_perfect
 		var between:=g.offbeat_tick()>=0
-		var cue:=GOLD if ready and g.on_downbeat() else (LIME if ready else (MINT if between else PAPER))
+		var cue:=GOLD if timed and g.on_downbeat() else (LIME if timed else (MINT if between else PAPER))
 		var radius:=6. if g.focused else 8.
 		var charged:=g.charged()
 		ring(q,radius,INK,4.)
-		ring(q,radius,cue,2 if ready or between else 1)
+		ring(q,radius,cue,2 if timed or between else 1)
 		dot(q,1.8,BLUE)
 		ring(q,radius+14*(1.-g.kick_phase(alpha)),Color(cue,.6),1)
 		for v: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -1229,12 +1229,12 @@ func hud(hurt_age: float) -> void:
 	for i in items.size():
 		var key:=items[i]
 		var at:=Vector2(723+(i%columns)*(112./columns),501 if items.size()<=4 else 490+22*floori(float(i)/columns))
-		var ink:=upgrade_ink(key)
-		mod_icon(key,at,minf(11.,54./columns),ink)
+		var tint:=upgrade_ink(key)
+		mod_icon(key,at,minf(11.,54./columns),tint)
 		var rank:=g.tier(key)
 		if rank>1:
 			dot(at+Vector2(6,6),6,INK)
-			text(str(rank),at.x+6,at.y+6,9,ink,MID)
+			text(str(rank),at.x+6,at.y+6,9,tint,MID)
 
 func weapon_color(key: String) -> Color:
 	match key:

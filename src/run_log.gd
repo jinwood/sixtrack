@@ -19,7 +19,7 @@ static func entry(g: Sim, result: String) -> Dictionary:
 	}
 
 static func append(data: Dictionary, path:=PATH) -> Error:
-	if FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path).size()>MAX_BYTES:
+	if FileAccess.file_exists(path) and FileAccess.get_size(path)>MAX_BYTES:
 		DirAccess.rename_absolute(path,path+".old")
 	var file:=FileAccess.open(path,FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
 	if not file:

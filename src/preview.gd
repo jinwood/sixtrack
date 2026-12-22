@@ -76,7 +76,7 @@ func reward_disc(at: Vector2, key: String, tint: Color, active: bool) -> void:
 
 func selection() -> void:
 	var g:=game
-	var ready:=g.pick_delay==0
+	var unlocked:=g.pick_delay==0
 	var count:=g.choice_count()
 	var cleared:=g.stage_label()+(" DEFEATED" if g.relic else " COMPLETE")
 	var prompt:="CHOOSE A RELIC" if g.relic else "CHOOSE AN UPGRADE"
@@ -88,8 +88,8 @@ func selection() -> void:
 		var x:=426-117*count+234*i
 		var y:=143
 		var r:=Rect2(x,y,222,290)
-		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
-		var active:=ready and r.has_point(pointer)
+		if unlocked: buttons.append({"key":"pick%d"%i,"rect":r})
+		var active:=unlocked and r.has_point(pointer)
 		sleeve(r,col,active,g.relic)
 		var rank:=g.tier(key)+1
 		if g.relic:
@@ -103,7 +103,7 @@ func selection() -> void:
 		text(entry.title.to_upper(),x+111,y+208,27,col,MID,true)
 		text(item_description(entry,g.weapon,rank),x+111,y+242,12,PAPER if active else GREY,MID)
 		box(x+13,y+274,196,1,Color(col,.53))
-		if not ready:
+		if not unlocked:
 			draw_rect(r,Color(INK,.24))
 			box(x+13,y+273,196.*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
 	text("NEXT  /  "+g.next_name(),420,471,11,Sim.ACCENTS[g.level] if g.relic else g.accent(),MID)
@@ -145,7 +145,7 @@ func weapon_icon(key: String, at: Vector2, col: Color) -> void:
 
 func module_selection() -> void:
 	var g:=game
-	var ready:=g.pick_delay==0
+	var unlocked:=g.pick_delay==0
 	var full:=g.modules.size()==Sim.Pulse.LIMIT
 	var weapon:=g.weapon.to_upper()
 	heading("TRACK %02d COMPLETE    /    EQUIPPED   %s"%[g.level,weapon],"WEAPON CHOICE",23)
@@ -156,8 +156,8 @@ func module_selection() -> void:
 		var key:=g.offers[i]
 		var swap:=key in Sim.Pulse.WEAPONS
 		var r:=Rect2(426-117*count+234*i,165,222,205)
-		if ready: buttons.append({"key":"pick%d"%i,"rect":r})
-		var active:=ready and r.has_point(pointer)
+		if unlocked: buttons.append({"key":"pick%d"%i,"rect":r})
+		var active:=unlocked and r.has_point(pointer)
 		var x:=r.get_center().x
 		var y:=r.position.y
 		var col:=weapon_color(key) if swap else Color(g.catalog.modules[key].color)
@@ -181,7 +181,7 @@ func module_selection() -> void:
 			text(entry.title.to_upper(),x,y+125,25,col,MID,true)
 			text(item_description(entry,g.weapon),x,y+153,11,PAPER,MID)
 			text("CHIP SLOT %d / %d"%[g.modules.size()+1,Sim.Pulse.LIMIT],x,y+178,10,GREY,MID)
-		if not ready:
+		if not unlocked:
 			draw_rect(r,Color(INK,.24))
 			box(r.position.x+12,r.end.y-2,(r.size.x-24)*(1.-float(g.pick_delay)/Sim.PICK_DELAY),2,col)
 	module_slots(121,preview)
@@ -192,5 +192,5 @@ func module_selection() -> void:
 	var through:=mini(g.level+2,Sim.ORCHESTRA)
 	var lock:="THROUGH TRACK %02d"%through if through<Sim.ORCHESTRA else "THROUGH THE FINALE"
 	text("YOUR WEAPON STAYS EQUIPPED "+lock,420,424,10,GREY,MID)
-	if ready: button("pass_module",Rect2(344,456,152,28),"[0]   PASS")
+	if unlocked: button("pass_module",Rect2(344,456,152,28),"[0]   PASS")
 	text("NEXT  /  "+g.next_name(),420,503,11,Sim.ACCENTS[g.level],MID)

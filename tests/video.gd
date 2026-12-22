@@ -1,12 +1,6 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 ## Run with a temporary XDG_DATA_HOME so the smoke test never edits player saves.
 const Main=preload("res://src/main.gd")
-var failures:=0
-
-func check(condition: bool, label: String) -> void:
-	if not condition:
-		failures+=1
-		printerr("FAIL: ",label)
 
 func _initialize() -> void:
 	call_deferred("verify")
@@ -647,5 +641,4 @@ func verify() -> void:
 	scene.free()
 	# Allow the dummy mixer to release the looping streams before shutdown.
 	await create_timer(.2).timeout
-	print("Video settings failures: ",failures)
-	quit(failures)
+	finish("Video settings")

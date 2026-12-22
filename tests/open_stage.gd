@@ -1,13 +1,7 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 ## Exercise the same input and projection paths as the playable scene.
 const Main=preload("res://src/main.gd")
 const Sim=preload("res://src/simulation.gd")
-var failures:=0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		failures+=1
-		printerr("FAIL: ",message)
 
 func _initialize() -> void:
 	call_deferred("exercise")
@@ -137,7 +131,5 @@ func exercise() -> void:
 	check(g.aim==Vector2(Sim.SIZE.x-10,200),"drag aims in the right extension")
 	scene.free()
 	# Even muted boss loops need a mixer update to release their playback.
-	var until:=Time.get_ticks_msec()+200
-	while Time.get_ticks_msec()<until: await process_frame
-	print("Open Stage failures: ",failures)
-	quit(int(failures>0))
+	await settle()
+	finish("Open Stage")

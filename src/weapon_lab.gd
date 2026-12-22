@@ -169,7 +169,7 @@ func action(key: String) -> void:
 		"focus","rapid","rules":
 			if key=="focus": focused=not focused
 			elif key=="rapid": rapid=not rapid
-			else: rules=(rules+1)%RULE_NAMES.size()
+			else: rules=(rules+1)%RULE_NAMES.size() as Trial.Rules
 			reset_table()
 			replay(false)
 		"copy":
@@ -376,9 +376,9 @@ func draw_trial() -> void:
 		button("chip"+key,Rect2(23+i%3*114,453+i/3*28,109,23),catalog[key].title.to_upper(),on,Color(catalog[key].color),on or builds[selected].size()<Trial.Pulse.LIMIT)
 
 func draw_table() -> void:
-	var ready:=cursor==builds.size()*STAGE_COUNT
+	var complete:=cursor==builds.size()*STAGE_COUNT
 	text("CLEAR TIMES",388,79,17,PAPER,HORIZONTAL_ALIGNMENT_LEFT,true)
-	text("SECONDS" if ready else "%d / %d"%[cursor,builds.size()*STAGE_COUNT],530,79,10,MUTED)
+	text("SECONDS" if complete else "%d / %d"%[cursor,builds.size()*STAGE_COUNT],530,79,10,MUTED)
 	for i in 4:
 		var filter: int=[-1,1,2,3][i]
 		button("filter%d"%filter,Rect2(589+i*58,68,54,22),["ALL","1 MOD","2 MOD","3 MOD"][i],filter==sockets,LILAC)
@@ -398,9 +398,9 @@ func draw_table() -> void:
 			draw_rect(rect,PANEL.lerp(CYAN,.19) if on else (LINE if rect.has_point(pointer) else PANEL))
 		if on: draw_rect(Rect2(388,y-11,2,22),CYAN)
 		var rank:=ix
-		while ready and rank>0 and results[order[rank-1]][stage].ticks==results[id][stage].ticks:
+		while complete and rank>0 and results[order[rank-1]][stage].ticks==results[id][stage].ticks:
 			rank-=1
-		text("%02d"%(rank+1) if ready else "--",395,y,10,MUTED)
+		text("%02d"%(rank+1) if complete else "--",395,y,10,MUTED)
 		text(label(id),421,y,11,CYAN if on else PAPER)
 		for j in STAGE_COUNT:
 			var s:="..."

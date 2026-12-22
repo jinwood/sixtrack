@@ -1,12 +1,6 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 const Trial=preload("res://src/weapon_trial.gd")
 const Lab=preload("res://src/weapon_lab.gd")
-var failures:=0
-
-func check(ok: bool,what: String) -> void:
-	if ok: return
-	failures+=1
-	printerr("FAIL: ",what)
 
 func _initialize() -> void:
 	call_deferred("verify")
@@ -97,5 +91,4 @@ func verify() -> void:
 	lab.action("restart")
 	check(lab.trial.frame==0 and lab.trial.kills==0,"restart clears timeline")
 	lab.free()
-	print("Weapon Lab failures: ",failures)
-	quit(int(failures>0))
+	finish("Weapon Lab")

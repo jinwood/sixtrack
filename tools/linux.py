@@ -20,6 +20,8 @@ BOTS = ("pulse", "saber", "lance")
 PACE = ("pace-standard", "pace-classic")
 COMBAT = ("core", *BOTS, *PACE)
 SUITES = {
+    "core": "Combat failures: 0",
+    "lint": "Lint failures: 0",
     "open_stage": "Open Stage failures: 0",
     "phosphor": "Phosphor failures: 0",
     "score": "Score failures: 0",
@@ -155,7 +157,7 @@ def captures(work, binary):
 
 def workflow(work, target):
     editor = prepare(work)
-    quick = ["core", "open_stage", "phosphor", "session"]
+    quick = ["lint", "core", "open_stage", "phosphor", "session"]
     if target == "playtest":
         suites = quick
         for extra in os.getenv("EXTRA", "").split():
@@ -178,7 +180,7 @@ def workflow(work, target):
         script = "run" if combat else name
         args = ["--", f"--part={name}"] if combat else []
         run(work, name, editor, "--script", f"tests/{script}.gd", *args,
-            graphical=name == "video", expect="FAILURES: 0" if combat else SUITES[name])
+            graphical=name == "video", expect=SUITES["core" if combat else name])
 
     run(work, "import", editor, "--import")
     # Only the independent test processes overlap. Each has its own save directory.

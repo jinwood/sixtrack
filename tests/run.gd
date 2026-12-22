@@ -1,11 +1,5 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 const Sim=preload("res://src/simulation.gd")
-var failures:=0
-
-func check(ok: bool, message: String) -> void:
-	if not ok:
-		failures+=1
-		printerr("FAIL: ", message)
 
 func advance(g: Sim,n: int) -> void:
 	for j in n:
@@ -405,8 +399,8 @@ func pacing() -> void:
 		check(g.wave==room and g.state=="play","correct set after reward")
 		var rounds:=g.capacity
 		g.invulnerable=60.
-		var arrivals:=g.incoming.size()
-		check(arrivals==1+2*room,"growing opening crowd")
+		var opening:=g.incoming.size()
+		check(opening==1+2*room,"growing opening crowd")
 		var first:={}
 		var last:=g.serial
 		for tick in 30*Sim.HZ:
@@ -416,8 +410,8 @@ func pacing() -> void:
 			if g.serial!=last:
 				last=g.serial
 				for m in g.incoming:
-					arrivals+=1
-					first.get_or_add(m.kind,arrivals)
+					opening+=1
+					first.get_or_add(m.kind,opening)
 					if room==0: check(m.kind in ["bug","dart"],"opening enemy pool")
 			for ev in g.events:
 				check(ev.get("audio")!="chamber","no chamber chime")
@@ -425,8 +419,8 @@ func pacing() -> void:
 			g.events.clear()
 		if room==0: check(first.get("dart")==8,"dart before the first bar of XP fills")
 		if room==1: check(first.get("tank")==5 and first.get("gun")==12,"tank before gunner in Override")
-		check(arrivals==[26,33,34,40][room],"opening arrivals on the continuing song")
-		print("Set ",room+1," arrivals: ",arrivals)
+		check(opening==[26,33,34,40][room],"opening opening on the continuing song")
+		print("Set ",room+1," opening: ",opening)
 		check(g.state=="play" and g.xp==0,"time alone cannot clear a set")
 		advance(g,2*Sim.HZ)
 		check(g.serial>last,"spawns continue after 30 seconds")
@@ -556,11 +550,11 @@ func music() -> void:
 			g.mobs.clear()
 			advance(g,2*Sim.BAR)
 			check(g.arrangement==Sim.Mix.TEXTURE,"late track quiet release")
-			g.bar_threats=9.
-			g.advance_mix()
+			g.arranger.threats=9.
+			g.arranger.advance(g)
 			check(g.arrangement==Sim.Mix.TEXTURE,"nine threats no longer force Full")
 			g.kills+=24
-			g.advance_mix()
+			g.arranger.advance(g)
 			check(g.arrangement==Sim.Mix.FULL,"a big clear can still bring back Full")
 	# Compare identical quiet rooms at each stage, including compressed routes.
 	for mode in ["standard","classic"]:
@@ -674,7 +668,7 @@ func music() -> void:
 		g.invulnerable=10.
 		g.spawn_in=99.
 		var looped:=level in Sim.BOSS_LOOPS
-		check(g.boss!=null and g.waiting_for_boss_music() and g.events.is_empty(),"no mid-bar entrance cue "+g.genre())
+		check(g.boss!=null and g.arranger.waiting_for_boss(g) and g.events.is_empty(),"no mid-bar entrance cue "+g.genre())
 		g.state="paused"
 		advance(g,Sim.BAR)
 		g.state="play"
@@ -683,9 +677,9 @@ func music() -> void:
 		check(g.arrangement==Sim.Mix.FULL and g.song_frame==4*Sim.BAR+Sim.QUARTER,"pause holds the incoming boss bar")
 		check(g.events.has({"audio":"beat2_2_4"})==(level!=Sim.SYNTH and level not in Sim.PULSE_LOOPS),"keep the normal backbeat "+g.genre())
 		advance(g,3*Sim.QUARTER-1)
-		check(g.waiting_for_boss_music(),"hold until the last tick "+g.genre())
+		check(g.arranger.waiting_for_boss(g),"hold until the last tick "+g.genre())
 		g.tick()
-		check(not g.waiting_for_boss_music() and g.song_frame==5*Sim.BAR,"boss mix lands on beat one "+g.genre())
+		check(not g.arranger.waiting_for_boss(g) and g.song_frame==5*Sim.BAR,"boss mix lands on beat one "+g.genre())
 		check(g.events.count({"audio":"boss_accent"})==int(not looped),"one entrance accent for later bosses")
 		check(g.events.filter(func(e): return e.get("voice")=="boss" and e.arrival).size()==1,"one boss chime "+g.genre())
 		check(g.events.has({"audio":"beat1_2_0"})==(level==Sim.DUBSTEP),"sequenced downbeat only under Aftershock")
@@ -708,7 +702,7 @@ func music() -> void:
 	g.reward_left=Sim.BAR
 	advance(g,Sim.BAR-1)
 	g.tick()
-	check(g.boss!=null and not g.waiting_for_boss_music() and g.song_frame==Sim.BAR,"Blue Note joins an aligned intro immediately")
+	check(g.boss!=null and not g.arranger.waiting_for_boss(g) and g.song_frame==Sim.BAR,"Blue Note joins an aligned intro immediately")
 	for event in g.events: check(not event.has("audio"),"no duplicate hit on a timed boss entrance")
 
 func intermission_music() -> void:
@@ -722,7 +716,7 @@ func intermission_music() -> void:
 		g.tick()
 		clock+=1
 		check(g.frame==frozen and g.song_frame==clock,"only the music advances during the break")
-		check(g.baked_beat() and g.events.is_empty(),"the Synth drum loop continues alone through the draft")
+		check(g.arranger.baked_beat(g) and g.events.is_empty(),"the Synth drum loop continues alone through the draft")
 		g.events.clear()
 	g.choose(0)
 	check(g.frame==0 and g.song_frame==clock,"picking a card preserves song position")
@@ -2025,18 +2019,18 @@ func boss_variations() -> void:
 func conductor_guard() -> void:
 	var g:=Sim.new()
 	g.start_rush(Sim.SYNTH,["buckshot"],6,12)
-	var core:=g.boss
-	var hp:=core.hp
-	var origin:=core.pos+Vector2.DOWN*80
+	var boss:=g.boss
+	var hp:=boss.hp
+	var origin:=boss.pos+Vector2.DOWN*80
 	var fan:=Sim.Trail.new(origin,Vector2.UP,0,0,g.modules,true,true)
 	g.strike(fan,false)
 	g.strike(fan,true)
-	check(is_equal_approx(core.hp,hp-4.6) and not g.core_guarded(),"overlapping on-beat pellets hit once per shot and repeat")
+	check(is_equal_approx(boss.hp,hp-4.6) and not g.core_guarded(),"overlapping on-beat pellets hit once per shot and repeat")
 	var press:=Sim.Trail.new(origin,Vector2.UP,1,0,["press"])
 	g.strike(press,false)
-	check(is_equal_approx(core.hp,hp-6.275) and g.core_guarded(),"only the part of Press past six damage is reduced")
+	check(is_equal_approx(boss.hp,hp-6.275) and g.core_guarded(),"only the part of Press past six damage is reduced")
 	g.strike(fan,true)
-	check(is_equal_approx(core.hp,hp-6.85),"repeats share the core guard across rounds")
+	check(is_equal_approx(boss.hp,hp-6.85),"repeats share the boss guard across rounds")
 	check(g.events.count({"audio":"boss_guard"})==1,"one chord when the guard goes up, even across repeated hits")
 	var bug:=g.spawn(origin+Vector2.RIGHT*60,"bug")
 	g.strike(Sim.Trail.new(origin,Vector2.RIGHT,2,0,g.modules),false)
@@ -2046,15 +2040,15 @@ func conductor_guard() -> void:
 	g.song_offset=Sim.BAR-2
 	advance(g,1)
 	check(g.core_guarded(),"guard lasts until the song bar ends")
-	fan=Sim.Trail.new(core.pos+Vector2.DOWN*80,Vector2.UP,0,0,g.modules,true,true)
+	fan=Sim.Trail.new(boss.pos+Vector2.DOWN*80,Vector2.UP,0,0,g.modules,true,true)
 	g.trails.append(fan)
 	advance(g,1)
-	check(not g.core_guarded() and is_equal_approx(core.hp,hp-9.15),"downbeat repeat deals full damage")
+	check(not g.core_guarded() and is_equal_approx(boss.hp,hp-9.15),"downbeat repeat deals full damage")
 	g.strike(fan,false)
 	g.strike(fan,true)
 	check(g.core_guarded(),"new bar counts downbeat damage")
 	g.retry_boss()
-	check(not g.core_guarded() and g.encounter.full_damage_left==6.,"retry restores a fresh core")
+	check(not g.core_guarded() and g.encounter.full_damage_left==6.,"retry restores a fresh boss")
 	g.start_rush(Sim.TRANCE,[],6,12)
 	for i in 8: g.strike(Sim.Trail.new(g.pos,g.boss.pos-g.pos,0,0),false)
 	check(g.boss.hp==g.boss_health()-8 and not g.core_guarded(),"other bosses retain their damage rules")
@@ -2847,7 +2841,7 @@ func vinyl_orbits() -> void:
 	var pulled:=g.spawn(Vector2(400,128),"tank")
 	pulled.speed=0
 	pulled.hp=100
-	g.separate(pulled)
+	g.attract(pulled,g.pulling_trails())
 	check(pulled.pos.y>128,"Gravity pulls toward the nearest groove")
 	advance(g,Sim.BAR)
 	var blasts:=0
@@ -2916,9 +2910,9 @@ func module_timing() -> void:
 	var rolls:=RandomNumberGenerator.new()
 	rolls.state=g.heal_rng.state
 	for slot in 2:
-		var round:=Sim.Trail.new(g.pos,victim.pos-g.pos,slot,0,g.modules,false,true)
-		g.trails.append(round)
-		g.strike(round,false)
+		var disc:=Sim.Trail.new(g.pos,victim.pos-g.pos,slot,0,g.modules,false,true)
+		g.trails.append(disc)
+		g.strike(disc,false)
 		rolls.randi_range(1,1000)
 	advance(g,g.trails[0].orbit.arrival+2*Sim.QUARTER)
 	check(victim.hp==24 and neighbour.hp==28 and g.heal_rng.state==rolls.state,"interleaved waves share Tap and Relay per strike")
@@ -3078,5 +3072,4 @@ func _initialize() -> void:
 	for part in chosen:
 		check(parts.has(part),"unknown part "+part)
 		if parts.has(part): parts[part].call()
-	print("FAILURES: ",failures)
-	quit(int(failures>0))
+	finish("Combat")

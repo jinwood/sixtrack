@@ -1,12 +1,6 @@
-extends SceneTree
+extends "res://tests/suite.gd"
 ## Exercise the actual mixer with the Dummy driver and a temporary save folder.
 const Main=preload("res://src/main.gd")
-var failures:=0
-
-func check(ok: bool, label: String) -> void:
-	if not ok:
-		failures+=1
-		printerr("FAIL: ",label)
 
 func _initialize() -> void:
 	call_deferred("verify")
@@ -304,7 +298,7 @@ func check_warm(scene: Main) -> void:
 		check((g.warning>=0)==(offset<0) and score.boss_mix==(offset<0),"Warm starts only with a live band")
 		if offset<0:
 			check(mix.stream==stream and is_equal_approx(mix.volume_db,-7.),"early Warm uses intro volume")
-		while g.waiting_for_boss_music(): g.tick()
+		while g.arranger.waiting_for_boss(g): g.tick()
 		score.follow(g,false)
 		check(g.warning<0 and score.boss_mix and is_equal_approx(mix.volume_db,-3.),"full Conductor mix on beat one")
 
@@ -460,7 +454,7 @@ func check_early_warning(scene: Main, level: int) -> void:
 		check(marked==(offset==0) and score.boss_mix==marked,"only live markings start the warning in "+g.headliner())
 		if offset==0:
 			check(part.stream==score.BOSS_STREAMS[level][index] and is_equal_approx(part.volume_db,-7.),"early warning uses intro volume")
-		while g.waiting_for_boss_music(): g.tick()
+		while g.arranger.waiting_for_boss(g): g.tick()
 		score.follow(g,false)
 		check(score.boss_mix and is_equal_approx(score.parts[0].volume_db,score.BOSS_DB),"full boss mix on beat one")
 		if level==g.DUB_TECHNO: check((part.volume_linear>.001)==marked,"no dash sound without a lock")
@@ -539,11 +533,11 @@ func check_finale(scene: Main, capture: AudioEffectCapture) -> void:
 	# An audition left on Orchestra must not follow the player into a run.
 	scene.preview_track(g.ORCHESTRA)
 	scene.action("finale")
-	check(g.finale_mix()=="orchestra","audition the old finale")
+	check(g.arranger.finale_mix(g)=="orchestra","audition the old finale")
 	scene.action("boss6")
 	g.invulnerable=30.
 	await create_timer(.7).timeout
-	check(g.finale_mix()=="riot" and score.part_count==5,"The Maestro plays Riot")
+	check(g.arranger.finale_mix(g)=="riot" and score.part_count==5,"The Maestro plays Riot")
 	for i in 5:
 		var part:=score.parts[i]
 		var key: String=["1","0","2","3","pulse"][i]
@@ -1156,11 +1150,11 @@ func verify() -> void:
 	var cursor:=scene.game.song_frame
 	scene.key_press(KEY_TAB)
 	check(scene.game.song_frame==cursor and scene.game.arrangement==2,"retain phrase and density")
-	check(not scene.game.baked_beat() and scene.score.part_count==4 and scene.score.parts[0].stream.resource_path.ends_with("6_1.ogg"),"Orchestra keeps its live hits")
+	check(not scene.game.arranger.baked_beat(scene.game) and scene.score.part_count==4 and scene.score.parts[0].stream.resource_path.ends_with("6_1.ogg"),"Orchestra keeps its live hits")
 	for name in ["overdrive","pressure","rivet","furnace","riot"]:
 		scene.key_press(KEY_TAB)
 		check(scene.game.song_frame==cursor and scene.game.arrangement==2,"retain phrase and density")
-		check(scene.game.baked_beat() and scene.score.part_count==5,"solo pulse replaces live hits")
+		check(scene.game.arranger.baked_beat(scene.game) and scene.score.part_count==5,"solo pulse replaces live hits")
 		for i in 5:
 			var part:=scene.score.parts[i]
 			check(part.stream.resource_path.contains("/"+name+"_") and part.stream.loop and absf(part.stream.get_length()-16.)<.002,"finale loops "+name)
@@ -1234,8 +1228,5 @@ func verify() -> void:
 	check(scene.score.level==0,"stop score")
 	AudioServer.remove_bus_effect(0,0)
 	scene.free()
-	# Give the audio thread real time to release stopped streams after decoding.
-	var until:=Time.get_ticks_msec()+200
-	while Time.get_ticks_msec()<until: await process_frame
-	print("Score failures: ",failures)
-	quit(int(failures>0))
+	await settle()
+	finish("Score")
