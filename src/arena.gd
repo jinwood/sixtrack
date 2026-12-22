@@ -1,7 +1,8 @@
 extends "res://src/controller.gd"
 
 const PITCHES:=["A2","E3","G3","A3","C4","E4"]
-const SOUND_BARS:={"Delay":[7,5,4,3,2],"Chorus":[3,7,4,7,3],"Reverb":[2,4,7,4,2]}
+const SOUND_BARS:={"Swell":[1,2,4,6,8],"Ratchet":[7,1,7,1,7],"Slide":[2,2,5,8,8],"Chord":[8,8,1,8,8]}
+const SOUND_HINTS:={"Swell":"Hits harder each repeat","Ratchet":"Repeats hit three times","Slide":"Grazes enemies beside it","Chord":"Stronger with more loops"}
 
 func text(msg: String, x: float, y: float, size: int, color:=PAPER, align:=LEFT, title:=false) -> void:
 	var font: Font=HEAD if title else MONO
@@ -514,7 +515,18 @@ func pluck_cue(l: Sim.Trail) -> void:
 		draw_polyline(shape,Color(PAPER if ready else MINT,fade),2.,true)
 	if ready: dot(at,3.,MINT)
 
+# Show which module a loop carries. Swell fills its ring as it grows.
+func module_mark(l: Sim.Trail) -> void:
+	if not game.sound_modules.has(l.slot): return
+	var key:=game.sound_modules[l.slot]
+	var tint: Color=Sim.SOUND_MODULES[key]
+	var at:=l.orbit.center if l.orbit else l.origin
+	ring(at,15.,Color(tint,.3),2.)
+	ring(at,15.,tint,2.,minf(1.,float(l.repeats)/Sim.SWELL_CAP) if key=="Swell" else 1.)
+	if l.flash>0.: image("halo",at,30.,Color(tint,l.flash/.18*rig.FLASH_GAIN))
+
 func paint_trail(l: Sim.Trail) -> void:
+	module_mark(l)
 	if l.orbit:
 		paint_orbit(l)
 		return
@@ -712,6 +724,16 @@ func particles(off: Vector2) -> void:
 				box(at.x-2,at.y-34-14*age,4,14,color)
 				box(at.x-7,at.y-29-14*age,14,4,color)
 			"ring": ring(at,maxf(.1,float(f.data)*(1-a*a)),color,1.8)
+			"slide":
+				# Show the slice each lane swung through on its way into line.
+				for tip: Vector2 in f.data.tips:
+					var line: Vector2=tip+off-at
+					var arc:=PackedVector2Array([at])
+					for i in 7: arc.append(at+line.normalized().rotated(f.data.turn*i/6.)*minf(f.data.reach,line.length()))
+					if line.length()>1.:
+						draw_colored_polygon(arc,Color(f.color,.16*a))
+						draw_line(at,arc[7],Color(f.color,.6*a),1.4,true)
+				if f.data.tips.is_empty(): ring(at,f.data.reach*(1.-.5*a),color,2.)
 			"beam","chain":
 				var end: Vector2=f.data+off
 				if f.kind=="chain" and not rig.simple:
@@ -762,18 +784,14 @@ func sound_icon(at: Vector2, key: String, scale_factor: float) -> void:
 		var height: float=bars[i]*scale_factor
 		box(at.x+(3*i-7)*scale_factor,at.y-height*.5,2.*scale_factor,height,Sim.SOUND_MODULES[key])
 
-func sound_stack(slot: int) -> void:
-	var stack:=game.sound_modules[slot]
-	var top:=469-18*stack.size()
-	box(20,top-2,190,18*stack.size()+4,Color(palette.night,.94))
-	text("%d %s"%[slot+1,PITCHES[slot]],30,top+9,11,PAPER)
-	for key in Sim.SOUND_MODULES:
-		if not stack.has(key): continue
-		var tint: Color=Sim.SOUND_MODULES[key]
-		sound_icon(Vector2(79,top+9),key,1.)
-		text(key.to_upper(),96,top+9,11,tint)
-		text("×%d"%stack[key],200,top+9,11,tint,RIGHT)
-		top+=18
+func sound_card(slot: int) -> void:
+	var key:=game.sound_modules[slot]
+	var tint: Color=Sim.SOUND_MODULES[key]
+	box(20,431,190,38,Color(palette.night,.94))
+	text("%d %s"%[slot+1,PITCHES[slot]],30,442,11,PAPER)
+	sound_icon(Vector2(79,442),key,1.)
+	text(key.to_upper(),96,442,11,tint)
+	text(SOUND_HINTS[key],30,459,10,PAPER)
 
 func paint_sound(drop: Sim.SoundDrop, off: Vector2) -> void:
 	var at:=drop.pos+off
@@ -1236,12 +1254,7 @@ func chamber_strip() -> void:
 			text(str(i+1),at.x,at.y,10,DIM,MID)
 			continue
 		if g.sound_modules.has(i):
-			var x:=at.x-10.
-			for key in Sim.SOUND_MODULES:
-				if g.sound_modules[i].has(key):
-					var height:=minf(6.,3.+log(float(g.sound_modules[i][key])))
-					box(x,482-height,5,height,Sim.SOUND_MODULES[key])
-				x+=7.5
+			box(at.x-10,478,20,4,Sim.SOUND_MODULES[g.sound_modules[i]])
 			if r.has_point(pointer): preview=i
 		var tint:=LIME
 		var spent:=false
@@ -1268,11 +1281,13 @@ func chamber_strip() -> void:
 		text(PITCHES[i],at.x,at.y+7,10,tint,MID)
 	if preview<0 and g.frame-g.sound_pickup_at<Sim.BAR: preview=g.sound_pickup_slot
 	if preview>=0:
-		sound_stack(preview)
+		sound_card(preview)
 	elif not g.sound_drops.is_empty():
 		box(20,448,190,21,Color(palette.night,.94))
 		var hint:="  /  1–%d PICK"%g.capacity if g.capacity>1 else ""
-		text("SOUND FX > %d %s"%[target+1,PITCHES[target]]+hint,115,459,10,BLUE,MID)
+		# Say what a pickup would overwrite before the player walks into it.
+		var verb: String="SWAP "+g.sound_modules[target].to_upper() if g.sound_modules.has(target) else "SOUND FX"
+		text("%s > %d %s"%[verb,target+1,PITCHES[target]]+hint,115,459,10,BLUE,MID)
 	box(215,486,1,30,DIM)
 	text(g.weapon.to_upper(),228,493,16,weapon_color(g.weapon),LEFT,true)
 	for i in g.modules.size():

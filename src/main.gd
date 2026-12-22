@@ -320,18 +320,15 @@ func pause_menu() -> void:
 	module_slots(136)
 	if not g.sound_modules.is_empty():
 		for slot in g.capacity:
-			var stack: Dictionary=g.sound_modules.get(slot,{})
 			var x:=80+116*slot
 			text(PITCHES[slot],x,165,10,PAPER)
 			if slot>0: box(x-5,159,1,12,DIM)
-			if stack.is_empty(): text("DRY",x+20,165,10,GREY)
-			for key in Sim.SOUND_MODULES:
-				if not stack.has(key): continue
-				var count: int=stack[key]
-				var label:=str(count) if count<1000 else "%dk"%(count/1000)
-				sound_icon(Vector2(x+21,165),key,.72)
-				text(label,x+28,165,9 if label.length()>2 else 10,Sim.SOUND_MODULES[key])
-				x+=31
+			if not g.sound_modules.has(slot):
+				text("PLAIN",x+20,165,10,GREY)
+				continue
+			var key:=g.sound_modules[slot]
+			sound_icon(Vector2(x+28,165),key,.72)
+			text(key.to_upper(),x+38,165,10,Sim.SOUND_MODULES[key])
 	if g.build.is_empty() and not g.mode.odd_time:
 		text(weapon_summary(g.weapon),420,199,14,weapon_color(g.weapon),MID)
 		text("Shots repeat from where you fired them.",420,222,11,MINT,MID)

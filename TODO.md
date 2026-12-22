@@ -127,7 +127,10 @@ Revise the placeholder score before launch. Use the opening synth and 120 BPM pu
 - [ ] **Playtest Riot as the finale.** It now plays through all of Track 6. Does it feel like a finale after Aftershock? Listen for the individual pitches with six shots looping and for The Maestro’s warnings under the choir. Does the last phase still lift with the full mix playing from the entrance, and does the fight resolve into victory? Press Tab in Soundcheck on Track 6 to compare the other arrangements.
 - [ ] Review loop seams, long-run repetition, boss entrances, phase changes, pause and resume, defeat and victory. Check that the current mix carries through every reward screen without an extra downbeat.
 - [ ] Listen through a full run. Check that the kick and danger cues stay audible under six looping shots, rapid XP pickups and the transition from relic to module choice.
-- [ ] Listen to sound modules after the 6 dB trim. Can you still tell Delay, Chorus and Reverb apart on a looping shot, and does The Maestro’s warning, now 4 dB louder, stand out without sounding harsh?
+- [ ] **Playtest the new sound modules.** Can you tell Swell, Ratchet, Slide and Chord apart in a busy fight, and still name the pitch you reclaimed under Chord? Does Swell make you leave a loop running?
+- [ ] **Try the sound modules with Saber and Lance.** Can you hear and see each one on a repeat? Only repeats change, so check whether a melee player who dashes back through every cut ever notices them.
+- [ ] Check how sound module pickups feel. Does one or two per set leave room to choose a chamber, or do you overwrite a module you wanted while dodging? Is Slide's graze easy to see?
+- [ ] Check that The Maestro’s warning, now 4 dB louder, stands out without sounding harsh under a full rack of sound modules.
 - [ ] Try the Music, Shots and Warnings levels in Pause. Check the kick and danger cues with Shots turned down, and beat timing with VSync on and off.
 - [ ] Check beat calibration on speakers and headphones. Verify that the crosshair, shot bonus and charged reclaim agree after a pause or a long card choice.
 

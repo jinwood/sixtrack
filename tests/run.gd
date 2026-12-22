@@ -97,7 +97,7 @@ func sound_pickups() -> void:
 	var spawn_state:=g.rng.state
 	var heal_state:=g.heal_rng.state
 	var keys: Dictionary={}
-	for i in 256:
+	for i in 1600:
 		var mob:=g.spawn(Vector2(780,17),"tank")
 		var before:=g.sound_rng.state
 		g.hit(mob,1,false)
@@ -110,37 +110,35 @@ func sound_pickups() -> void:
 		keys[drop.module]=true
 		check(Rect2(Vector2.ZERO,g.world_size).has_point(drop.pos),"sound pickup stays on stage")
 	check(keys.size()==Sim.SOUND_MODULES.size() and g.sound_drops.size()<g.kills,"only some kills drop sound modules")
-	check(g.orbs.size()==256 and g.rng.state==spawn_state and g.heal_rng.state==heal_state,"sound drops preserve XP, spawns and healing")
+	check(g.orbs.size()==1600 and g.rng.state==spawn_state and g.heal_rng.state==heal_state,"sound drops preserve XP, spawns and healing")
+	for opening in ["standard","classic"]:
+		for seed_value in 20:
+			g=clean(opening)
+			g.sound_rng.seed=seed_value
+			var halfway:=ceili(g.xp_goal()*.5)
+			for i in halfway: g.hit(g.spawn(Vector2(300,200),"bug"),9,false)
+			check(not g.sound_drops.is_empty(),"every set drops a sound module by halfway")
+			if g.capacity==1:
+				for drop in g.sound_drops: check(drop.module!="Chord","Chord waits for a second round")
 	g=clean()
 	g.modules.assign(["fork","rattle","press"])
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2(95,0),g.frame,"Delay"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2(95,0),g.frame,"Swell"))
 	g.select_chamber(3)
 	g.dash_to_cursor=true
 	g.dash(g.aim)
 	advance(g,24)
-	check(g.sound_modules=={3:{"Delay":1}} and g.xp==0 and g.next_slot()==3,"dash installs on the selected pitch without spending it")
+	check(g.sound_modules=={3:"Swell"} and g.xp==0 and g.next_slot()==3,"dash installs on the selected pitch without spending it")
 	g.fire()
 	var trail:=g.trails[0]
 	check(trail.slot==3 and trail.pattern.waves==3 and trail.ends.size()==2 and trail.pattern.damage==2.5,"sound leaves the stacked weapon intact")
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Slide"))
 	g.tick()
-	check(g.sound_modules=={3:{"Delay":1},4:{"Reverb":1}},"next pickup follows automatic cycling")
-	g.events.clear()
-	g.strike(Sim.Trail.new(g.pos,Vector2.UP,4,0),false)
-	var queued: Dictionary=g.events.back().data.stack
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Chorus"))
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
+	check(g.sound_modules=={3:"Swell",4:"Slide"},"next pickup follows automatic cycling")
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Chord"))
 	g.tick()
-	check(queued=={"Reverb":1},"queued shot retains the mix at firing time")
-	check(g.sound_modules[4]=={"Reverb":2,"Chorus":1,"Delay":1},"one sweep stacks every pickup, including duplicates")
-	for i in 1000:
-		g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
-		g.collect_sounds()
-		g.events.clear()
-	check(g.sound_modules[4].Delay==1001 and g.sound_modules[3]=={"Delay":1},"stacks grow independently without a slot limit")
+	check(g.sound_modules=={3:"Swell",4:"Chord"},"a new module replaces the old one")
 	g.start_room()
-	check(g.sound_modules[4]=={"Reverb":2,"Chorus":1,"Delay":1001} and g.sound_drops.is_empty(),"fitted effects carry into the next room")
+	check(g.sound_modules=={3:"Swell",4:"Chord"} and g.sound_drops.is_empty(),"fitted modules carry into the next room")
 	g=clean()
 	g.capacity=2
 	g.fire()
@@ -148,15 +146,15 @@ func sound_pickups() -> void:
 	g.fire()
 	check(g.next_slot()==-1 and g.sound_slot()==1,"empty rack targets the last shot")
 	g.select_chamber(0)
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Delay"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Ratchet"))
 	g.tick()
-	check(g.sound_modules=={0:{"Delay":1}} and g.next_slot()==-1,"target a looping pitch without reloading")
+	check(g.sound_modules=={0:"Ratchet"} and g.next_slot()==-1,"target a looping pitch without reloading")
 	g.events.clear()
 	g.strike(g.trails[0],true)
-	check(g.events.back().data.stack=={"Delay":1},"already looping trail picks up processing on repeat")
+	check(g.events.back().data.mod=="Ratchet","already looping trail picks up the module on repeat")
 	g.dash_contact()
-	check(g.sound_modules=={0:{"Delay":1}} and g.trails.is_empty(),"reclaim keeps the sound")
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2.UP*100,g.frame,"Chorus"))
+	check(g.sound_modules=={0:"Ratchet"} and g.trails.is_empty(),"reclaim keeps the module")
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2.UP*100,g.frame,"Chord"))
 	g.state="paused"
 	advance(g,Sim.SOUND_LIFETIME)
 	g.state="play"
@@ -165,16 +163,115 @@ func sound_pickups() -> void:
 	advance(g,1)
 	check(g.sound_drops.is_empty(),"unclaimed sound drops expire")
 	g.start_rush(0,[],3,17)
-	check(g.sound_modules.is_empty(),"fresh run clears all processing")
-	g.sound_modules[0]={"Delay":3,"Chorus":2}
+	check(g.sound_modules.is_empty(),"fresh run clears every module")
+	g.sound_modules[0]="Swell"
 	g.enter_boss()
 	var checkpoint:=g.sound_rng.state
 	g.hit(g.spawn(g.pos,"bug"),1,false)
-	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Reverb"))
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Slide"))
 	g.tick()
-	check(g.sound_modules[0]=={"Delay":3,"Chorus":2,"Reverb":1} and g.orbs.is_empty(),"boss rooms allow sound pickups without XP")
+	check(g.sound_modules[0]=="Slide" and g.orbs.is_empty(),"boss rooms allow sound pickups without XP")
 	g.retry_boss()
-	check(g.sound_modules=={0:{"Delay":3,"Chorus":2}} and g.sound_rng.state==checkpoint,"boss retry restores the starting sound and drop sequence")
+	check(g.sound_modules=={0:"Swell"} and g.sound_rng.state==checkpoint,"boss retry restores the starting module and drop sequence")
+
+# Damage one tank takes from a strike and its follow-ups.
+func mod_damage(g: Sim, l: Sim.Trail, at: Vector2, echo:=true, pluck:=false) -> float:
+	g.mobs.clear()
+	var target:=g.spawn(at,"bug")
+	target.hp=50.
+	g.strike(l,echo,false,pluck)
+	for i in 40:
+		g.advance_bursts(l)
+		g.advance_rolls(l)
+	g.events.clear()
+	return 50.-target.hp
+
+func sound_modules() -> void:
+	var g:=clean()
+	var ahead:=Vector2(300,200)
+	var l:=Sim.Trail.new(g.pos,Vector2.RIGHT,0,0)
+	g.trails.append(l)
+	for key in Sim.SOUND_MODULES:
+		g.sound_modules[0]=key
+		check(is_equal_approx(mod_damage(g,l,ahead,false),1.),"first shot stays plain with "+key)
+	check(l.repeats==0,"the opening shot is not a repeat")
+	g.sound_modules[0]="Swell"
+	var grown: Array[float]=[]
+	for i in 6: grown.append(mod_damage(g,l,ahead))
+	check(grown==[1.25,1.5,1.75,2.,2.,2.],"Swell climbs for four repeats, then holds")
+	check(is_equal_approx(mod_damage(g,l,ahead,true,true),2.*Sim.RHYTHM_GAIN) and l.repeats==6,"a pluck uses the current Swell without advancing it")
+	check(is_equal_approx(mod_damage(g,Sim.Trail.new(g.pos,Vector2.RIGHT,0,0),ahead),1.25),"reclaiming and firing again starts Swell over")
+	g.sound_modules[0]="Chord"
+	check(is_equal_approx(mod_damage(g,l,ahead),1.),"Chord needs company")
+	for slot in [2,5]: g.trails.append(Sim.Trail.new(Vector2(50,400),Vector2.DOWN,slot,0))
+	check(is_equal_approx(mod_damage(g,l,ahead),1.+2*Sim.CHORD_GAIN),"Chord counts the other loops")
+	check(g.looping_after(l)==[2,5] and g.looping_after(g.trails[1])==[5,0],"Chord plays the next loops round the rack")
+	g.sound_modules[0]="Ratchet"
+	check(is_equal_approx(mod_damage(g,l,ahead),1.+2*Sim.RATCHET_SHARE) and l.rolls.is_empty(),"Ratchet lands three hits")
+	g.mobs.clear()
+	var front:=g.spawn(Vector2(250,200),"bug")
+	var back:=g.spawn(Vector2(400,200),"bug")
+	front.hp=1.
+	back.hp=2.
+	g.strike(l,true)
+	for i in Sim.RATCHET_TICKS.back(): g.advance_rolls(l)
+	check(front.hp==0. and is_equal_approx(back.hp,1.5),"later hits of a roll reach past a kill")
+	g.events.clear()
+	g.modules.assign(["rattle"])
+	var burst:=Sim.Trail.new(g.pos,Vector2.RIGHT,0,0,g.modules)
+	check(is_equal_approx(mod_damage(g,burst,ahead),1.+2*Sim.RATCHET_SHARE+2*Sim.Pulse.RATTLE_FOLLOWUP),"Ratchet and Rattle keep separate clocks")
+	g.modules.clear()
+	g.sound_modules[0]="Slide"
+	l.repeats=0
+	var above:=g.pos+Vector2.RIGHT.rotated(-.2)*200.
+	var below:=g.pos+Vector2.RIGHT.rotated(.2)*200.
+	var grazes: Array[float]=[]
+	for at: Vector2 in [below,below,above,above]: grazes.append(mod_damage(g,l,at))
+	check(grazes==[.5,0.,0.,.5],"Slide grazes alternate sides")
+	check(is_equal_approx(mod_damage(g,l,ahead),1.),"Slide never hits the same enemy twice")
+	l.repeats=0
+	check(mod_damage(g,l,g.pos+Vector2.RIGHT.rotated(.2)*400.)==0.,"Slide stops at its reach")
+	# Every module has to do something with every weapon.
+	for weapon in Sim.Pulse.WEAPONS:
+		for key in Sim.SOUND_MODULES:
+			var gained:=0.
+			for side in [-1,1]:
+				for angle in range(0,90,3):
+					var at:=g.pos+Vector2.RIGHT.rotated(side*deg_to_rad(angle))*80.
+					var hits: Array[float]=[]
+					for mod in ["",key]:
+						g.sound_modules[0]=mod
+						var blade:=Sim.Trail.new(g.pos,Vector2.RIGHT,0,0,[],false,false,g.world_size,weapon)
+						g.trails[0]=blade
+						hits.append(mod_damage(g,blade,at)+mod_damage(g,blade,at))
+					check(hits[1]>=hits[0]-.001,"%s never weakens %s"%[key,weapon])
+					gained+=hits[1]-hits[0]
+			check(gained>1.,"%s helps %s"%[key,weapon])
+	# Vinyl refreshes its records instead of drawing a line.
+	g.modules.assign(["vinyl"])
+	for key in Sim.SOUND_MODULES:
+		g.sound_modules[0]=key
+		var groove:=Sim.Trail.new(g.pos,Vector2.RIGHT*200,0,0,g.modules)
+		g.trails.assign([groove])
+		g.mobs.clear()
+		var target:=g.spawn(groove.orbit.center,"bug")
+		target.hp=50.
+		groove.orbit.elapsed=groove.orbit.arrival
+		g.strike(groove,true)
+		var expected: float={"Swell":1.25,"Ratchet":1.5,"Slide":1.,"Chord":1.}[key]
+		check(is_equal_approx(groove.record_strike.damage,expected) and groove.rolls.is_empty(),"records take "+key)
+		check(is_equal_approx(50.-target.hp,.5 if key=="Slide" else 0.),"only Slide cuts inside the groove")
+	g=clean()
+	g.sound_modules[0]="Ratchet"
+	g.fire()
+	g.strike(g.trails[0],true)
+	g.pos=g.trails[0].nearest(g.pos+Vector2.RIGHT*60)
+	g.mobs.clear()
+	var safe:=g.spawn(ahead,"tank")
+	var health:=safe.hp
+	g.dash_contact()
+	advance(g,20)
+	check(safe.hp==health and g.trails.is_empty(),"reclaiming stops a roll")
 
 func arrivals() -> void:
 	var g:=Sim.new()
@@ -1337,7 +1434,7 @@ func weapon_rewards() -> void:
 		var g:=Sim.new()
 		if mode=="rush": g.start_rush(0,["vinyl","rail","fork"],6,126,"lance")
 		else: g.start(mode,19) # Rolls Saber, then Lance, then Pulse.
-		g.sound_modules[0]={"Chorus":2}
+		g.sound_modules[0]="Slide"
 		for level in range(1,7):
 			if not g.mode.rush:
 				g.wave=g.set_count()
@@ -1362,7 +1459,7 @@ func weapon_rewards() -> void:
 			g.choose(pick)
 			g.choose(0)
 			check(g.level==level+1 and g.weapon==replacement and g.state=="play","weapon replaces the old weapon and spends the deal")
-			check(g.modules==chips and g.build==cards and g.sound_modules[0]=={"Chorus":2},"swap preserves chips, relics and sounds")
+			check(g.modules==chips and g.build==cards and g.sound_modules[0]=="Slide","swap preserves chips, relics and sounds")
 			if g.mode.rush: g.retry_boss()
 			g.aim=g.pos+Vector2.UP*80
 			g.fire()
@@ -2930,6 +3027,7 @@ func core() -> void:
 	specialists()
 	pickups()
 	sound_pickups()
+	sound_modules()
 	spawn_rates()
 	synth_ramp()
 	pacing()

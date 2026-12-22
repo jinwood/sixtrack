@@ -79,6 +79,7 @@ func _ready() -> void:
 	score.prepare_synth(music)
 	timbre.prepare_xp(music.xp)
 	music.xp=timbre.xp_sounds.xp[0]
+	timbre.prepare_mods(music)
 	for i in 32:
 		var a:=AudioStreamPlayer.new()
 		a.volume_db=-3
@@ -262,6 +263,12 @@ func consume() -> void:
 			if not muted: timbre.rattle(music,event.data)
 			visual("flare",event.pos,event.color,.085,12)
 			continue
+		if event.kind=="roll":
+			visual("flare",event.pos,event.color,.085,18)
+			continue
+		if event.kind=="slide":
+			visual("slide",event.pos,event.color,.2,event.data)
+			continue
 		if event.kind=="muzzle":
 			if not muted: timbre.shot(music,game.build,event.data)
 			discharge(event.pos,event.color,event.data)
@@ -316,12 +323,19 @@ func discharge(at: Vector2, col: Color, payload: Dictionary) -> void:
 	var dir: Vector2=payload.axis
 	if payload.blade!="":
 		var edge: Vector2=payload.tips[payload.tips.size()/2]
-		rig.light(now,edge,col,1.15,38.)
-		rig.shower(now,edge,col,12,dir if payload.blade=="lance" else dir.orthogonal(),235)
+		var power:=1.
+		if payload.mod!="":
+			col=Sim.SOUND_MODULES[payload.mod]
+			if payload.mod=="Swell": power+=.15*payload.swell
+			visual("flare",edge,col,.17,26.*power)
+		rig.light(now,edge,col,1.15*power,38.*power)
+		rig.shower(now,edge,col,roundi(12*power),dir if payload.blade=="lance" else dir.orthogonal(),235)
 		return
 	var tip:=at if payload.echo else at+dir*minf(30.,at.distance_to(payload.tips[0]))
 	var scale_factor:=1.4 if payload.kind==2 else 1.
 	if payload.perfect: scale_factor*=1.22
+	# Swell has to read with the sound off, too.
+	if payload.mod=="Swell": scale_factor*=1.+.15*payload.swell
 	if not payload.echo:
 		camera_kick=-dir*scale_factor*2.4
 	rig.light(now,tip,col,1.6*scale_factor,41)

@@ -69,10 +69,26 @@ const SET_CLEAR_TICKS := 2*QUARTER
 const PICK_DELAY := QUARTER
 const ORB_LIFETIME := 3*BAR
 const PICKUP_RADIUS := 36.
-const SOUND_CHANCE := .08
+# Each set drops one sound module halfway through, plus the odd extra.
+const SOUND_CHANCE := .01
+const BOSS_SOUND_CHANCE := .08
 const SOUND_LIFETIME := 4*BAR
 const SOUND_RADIUS := 24.
-const SOUND_MODULES := {"Delay":Color("68deff"),"Chorus":Color("ff97dd"),"Reverb":Color("ffca69")}
+const SOUND_MODULES := {"Swell":Color("6f93ff"),"Ratchet":Color("68deff"),"Slide":Color("c4a0ff"),"Chord":Color("ffb38a")}
+# Sound modules change repeats and plucks. The first shot stays plain.
+const SWELL_GAIN := .25
+const SWELL_CAP := 4
+const CHORD_GAIN := .15
+# A 32nd-note roll at 120 BPM, rounded to whole ticks. The first hit keeps its
+# full strength so a repeat never kills later than it would without the module.
+const RATCHET_TICKS := [8,15]
+const RATCHET_SHARE := .25
+const SLIDE_ANGLE := PI/10
+const SLIDE_REACH := 300.
+const SLIDE_SHARE := .5
+# Saber already covers a wide arc, so its graze has to leave it.
+const SABER_SLIDE_ANGLE := PI/5
+const SABER_SLIDE_REACH := 140.
 const DASH_SPEED := 1020.
 const DASH_RANGE := 150.
 const MAX_TIER := 5
@@ -148,6 +164,8 @@ class Trail:
 	var axis: Vector2
 	var record_strike: Pulse.Strike
 	var bursts: Array[Pulse.Strike]=[]
+	var rolls: Array[Pulse.Strike]=[]
+	var repeats:=0
 	var orbit: Pulse.Orbit
 	var last_strike:=-HZ
 	var synced: bool
@@ -253,8 +271,8 @@ var capacity := 1
 var weapon := "pulse"
 var modules: Array[String]=[]
 var chamber_cursor:=0
-# Sound processing belongs to the pitch, even while its trail is looping.
-var sound_modules: Dictionary[int,Dictionary]={}
+# One sound module per pitch. It stays there while the trail is looping.
+var sound_modules: Dictionary[int,String]={}
 var loop_cursor:=0
 var sound_pickup_slot:=-1
 var sound_pickup_at:=-BAR
@@ -573,7 +591,7 @@ func enter_boss(attempt:=0) -> void:
 	wave=set_count()
 	hp=max_hp
 	checkpoint={"score":score,"kills":kills,"loops":loops,"reclaims":reclaims,"plucks":plucks,
-		"sounds":sound_modules.duplicate(true),"sound_seed":sound_rng.state,
+		"sounds":sound_modules.duplicate(),"sound_seed":sound_rng.state,
 		"attempts":attempts,"perfects":perfects,"offbeats":offbeats,"seed":rng.state,"heal_seed":heal_rng.state}
 	start_room()
 
@@ -584,7 +602,7 @@ func retry_boss() -> void:
 	rng.state=checkpoint.seed
 	heal_rng.state=checkpoint.heal_seed
 	sound_rng.state=checkpoint.sound_seed
-	sound_modules=checkpoint.sounds.duplicate(true)
+	sound_modules=checkpoint.sounds.duplicate()
 	history.clear() # The log has one line per attempt.
 	room.clear()
 	enter_boss(boss_attempt+1)
@@ -1017,18 +1035,22 @@ func within_reach(at: Vector2, radius: float) -> bool:
 	return at.distance_squared_to(nearest)<=radius*radius
 
 func drop_sound(at: Vector2) -> void:
-	if sound_rng.randf()>=SOUND_CHANCE: return
+	# Roll on every kill so a guaranteed drop leaves the sequence alone.
+	var lucky:=sound_rng.randf()<(BOSS_SOUND_CHANCE if boss else SOUND_CHANCE)
+	var goal: int=room.get("goal",0) # Zero in boss rooms.
+	var due: bool=goal>0 and kills-room.kills_before==ceili(goal*.5)
+	if not (lucky or due): return
 	# Leave the XP note visible and keep the label inside the stage.
 	if not boss: at.x+=34. if at.x<world_size.x*.5 else -34.
 	var margin:=Vector2(26,32)
 	var keys:=SOUND_MODULES.keys()
+	if capacity<2: keys.erase("Chord") # It needs a second loop.
 	var key: String=keys[sound_rng.randi_range(0,keys.size()-1)]
 	sound_drops.append(SoundDrop.new(at.clamp(margin,world_size-margin),frame,key))
 
 func collect_sounds() -> void:
 	var slot:=sound_slot()
 	var collected: SoundDrop
-	var pickups: Array[Dictionary]=[]
 	for i in range(sound_drops.size()-1,-1,-1):
 		var drop:=sound_drops[i]
 		if frame>=drop.expires_at:
@@ -1036,17 +1058,13 @@ func collect_sounds() -> void:
 			continue
 		if not within_reach(drop.pos,SOUND_RADIUS): continue
 		sound_drops.remove_at(i)
-		# Copy once per sweep. Queued shots still refer to their original mix.
-		if not collected: sound_modules[slot]=sound_modules.get(slot,{}).duplicate()
-		var stack:=sound_modules[slot]
-		stack[drop.module]=stack.get(drop.module,0)+1
+		sound_modules[slot]=drop.module
 		collected=drop
-		pickups.append({"key":drop.module,"copies":stack[drop.module]})
 		effect("ring",drop.pos,SOUND_MODULES[drop.module],34)
 	if collected:
 		sound_pickup_slot=slot
 		sound_pickup_at=frame
-		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"stack":sound_modules[slot],"pickups":pickups})
+		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"mod":collected.module})
 
 func collect_xp() -> void:
 	var radius:=pickup_radius()
@@ -1257,7 +1275,7 @@ func crossfire(l: Trail, shot: Pulse.Strike, a: Vector2, b: Vector2) -> void:
 			blast(pt,47,true)
 			break
 
-func sweep(l: Trail, shot: Pulse.Strike, opening: bool, side:=false) -> void:
+func sweep(l: Trail, shot: Pulse.Strike, opening: bool, side:=false, follow:=Pulse.RATTLE_FOLLOWUP) -> void:
 	var hits: Dictionary={}
 	var width:=l.radius if side else shot.radius
 	var live:=shielding()
@@ -1304,7 +1322,7 @@ func sweep(l: Trail, shot: Pulse.Strike, opening: bool, side:=false) -> void:
 				effect("spark",at,l.pattern.tint,5)
 		if crossed: crossfire(l,shot,a,impact)
 	# Fracture is independent of Rattle's two lighter follow-ups.
-	var amount:=shot.damage if opening else (1. if side else Pulse.RATTLE_FOLLOWUP)
+	var amount:=shot.damage if opening else (1. if side else follow)
 	for m: Actor in hits:
 		if m.hp<=0: continue
 		var lane: int=hits[m]
@@ -1350,9 +1368,58 @@ func advance_bursts(l: Trail) -> void:
 		if shot.age%STEP==0:
 			l.flash=.18
 			sweep(l,shot,false)
-			effect("rattle",l.origin,l.pattern.tint,{"slot":l.slot,"stack":sound_modules.get(l.slot,{}),"blade":l.pattern.blade})
+			effect("rattle",l.origin,l.pattern.tint,{"slot":l.slot,"blade":l.pattern.blade})
 	while not l.bursts.is_empty() and l.bursts[0].age>=(l.pattern.waves-1)*STEP:
 		l.bursts.pop_front()
+
+func advance_rolls(l: Trail) -> void:
+	for shot in l.rolls:
+		shot.roll+=1
+		if shot.roll in RATCHET_TICKS:
+			l.flash=.18
+			sweep(l,shot,false,false,shot.damage*RATCHET_SHARE)
+			effect("roll",l.origin,l.pattern.tint)
+	while not l.rolls.is_empty() and l.rolls[0].roll>=RATCHET_TICKS.back():
+		l.rolls.pop_front()
+
+# Slide swings into line from alternate sides and grazes what it passes.
+# On Vinyl it cuts across the inside of the groove.
+func graze(l: Trail, shot: Pulse.Strike) -> void:
+	var from:=l.origin
+	var reach:=minf(SLIDE_REACH,l.pattern.reach)
+	var side:=1. if l.repeats%2 else -1.
+	var angle:=SLIDE_ANGLE
+	if l.pattern.blade=="saber":
+		angle=SABER_SLIDE_ANGLE
+		reach+=SABER_SLIDE_REACH-Pulse.SABER_REACH
+	if l.orbit:
+		if l.orbit.elapsed<l.orbit.arrival: return
+		from=l.orbit.center
+		reach=l.orbit.radius
+	var live:=shielding()
+	var front:=shield.pos+shield.facing*SHIELD_DEPTH if live else Vector2.ZERO
+	var arm:=shield.facing.orthogonal()*SHIELD_SPAN if live else Vector2.ZERO
+	for m in mobs:
+		if m.hp<=0 or shot.touched.has(m): continue
+		var gap:=m.pos-from
+		if gap.length()>reach+m.radius: continue
+		var passed:=l.orbit!=null
+		for tip in l.ends:
+			var turn:=side*(tip-from).angle_to(gap)
+			if turn>=0. and turn<=angle: passed=true
+		if not passed: continue
+		if live and (from-front).dot(shield.facing)>0. and (m.pos-front).dot(shield.facing)<0.:
+			if Geometry2D.segment_intersects_segment(from,m.pos,front-arm,front+arm)!=null: continue
+		hit_target(m,shot.damage*SLIDE_SHARE,shot,gap.normalized())
+	effect("slide",from,l.pattern.tint,{"tips":l.ends,"reach":reach,"turn":side*angle})
+
+# The next two loops round the rack. Chord plays their pitches.
+func looping_after(l: Trail) -> Array[int]:
+	var result: Array[int]=[]
+	for i in range(1,MAX_ROUNDS):
+		var slot:=(l.slot+i)%MAX_ROUNDS
+		if result.size()<2 and trails.any(func(other: Trail) -> bool: return other.slot==slot): result.append(slot)
+	return result
 
 func shot_radius(pattern: Pulse, radius:=BASE_RADIUS) -> float:
 	if pattern.groove>0.: radius+=pattern.disc_radius-BASE_RADIUS
@@ -1377,6 +1444,17 @@ func strike(l: Trail, echo: bool, automatic:=false, pluck:=false) -> void:
 	if echo: shot.damage+=l.pattern.loop_bonus+bonus("heavy")
 	if lead: shot.damage+=bonus("lead")
 	if automatic: shot.damage+=bonus("auto")
+	var mod: String=sound_modules.get(l.slot,"") if echo else ""
+	if echo and not pluck: l.repeats+=1
+	var swell:=clampi(l.repeats,1,SWELL_CAP)
+	match mod:
+		"Swell": shot.damage+=SWELL_GAIN*swell
+		"Chord":
+			for other in trails:
+				if other.slot!=l.slot: shot.damage+=CHORD_GAIN
+		"Ratchet":
+			# Records keep turning, so they take the whole roll in one cut.
+			if l.orbit: shot.damage*=1.+RATCHET_SHARE*RATCHET_TICKS.size()
 	l.impacts=l.ends.duplicate()
 	l.flash=.18
 	var source:=l.origin
@@ -1388,8 +1466,10 @@ func strike(l: Trail, echo: bool, automatic:=false, pluck:=false) -> void:
 	else:
 		sweep(l,shot,true)
 		if l.pattern.waves>1: l.bursts.append(shot)
+		if mod=="Ratchet": l.rolls.append(shot)
+	if mod=="Slide": graze(l,shot)
 	effect("muzzle",source,l.pattern.tint,{"tips":l.impacts,"echo":echo,"kind":l.pattern.sample_index,
-		"stack":sound_modules.get(l.slot,{}),"blade":l.pattern.blade,"pluck":pluck,
+		"mod":mod,"swell":swell,"chord":looping_after(l) if mod=="Chord" else [],"blade":l.pattern.blade,"pluck":pluck,
 		"perfect":l.synced,"slot":l.slot,"voices":l.pattern.voices,"lead":lead,"extra":extra,"charged":boost,"disc":l.orbit!=null,"axis":l.axis})
 	if echo and "spread" in build:
 		for a in [-SIDE_ANGLE,SIDE_ANGLE]:
@@ -1865,6 +1945,7 @@ func tick() -> void:
 		l.flash=maxf(0,l.flash-DT)
 		if l.record_strike: advance_orbit(l)
 		if not l.bursts.is_empty(): advance_bursts(l)
+		if not l.rolls.is_empty(): advance_rolls(l)
 	var next:=song_frame/STEP
 	var new_step:=next!=step
 	if new_step:

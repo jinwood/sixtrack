@@ -154,19 +154,24 @@ Sweep across a pack with Saber, then lead the next group through the loop. Lance
 
 **Attack on the kick to cut nearby bullets.** To find the parry radius, add eight units to the blade’s hit radius and multiply by 1.3. This only works on the initial manual strike. Repeats, Rattle follow-ups and automatic attacks from holding Latch cannot parry. You can still take damage from contact and boss hazards.
 
-Both weapons keep your installed chips, relics, upgrades and sound effects on each pitch. Offbeat width, reclaim charges and The Conductor’s guard apply as usual. See the [chip effects for each weapon](WEAPON_MODULES.md#the-reward-sequence).
+Both weapons keep your installed chips, relics, upgrades and the sound module on each pitch. Offbeat width, reclaim charges and The Conductor’s guard apply as usual. See the [chip effects for each weapon](WEAPON_MODULES.md#the-reward-sequence).
 
 ### Sound modules
 
-Each non-boss enemy has an **8% chance** to drop a glowing diamond, including reinforcements during boss fights. Choose a loaded chamber with **1–6** or click it, then walk or dash through the diamond within eight seconds. The effect goes to the outlined pitch at pickup. If all rounds are looping, the last one fired is selected for sound. You can still pick another loop with the same controls.
+One enemy in each set drops a glowing diamond when you're halfway to its XP goal. Any other enemy has a **1% chance** to drop one, or 8% for reinforcements during boss fights. Choose a loaded chamber with **1–6** or click it, then walk or dash through the diamond within eight seconds. The module goes to the outlined pitch at pickup. If all rounds are looping, the last one fired is selected for sound. You can still pick another loop with the same controls.
 
-Each pickup plays a preview on the selected pitch. Fire that chamber or listen for its loop to hear the part again. Other pitches keep their own sounds.
+**Each pitch holds one module.** A new one replaces it, and the prompt above the rack names what you'd swap out. Modules change repeats and plucks. The first shot always stays plain.
 
-- **Delay** answers with two plucked notes, one sixteenth and one eighth note after the shot. Extra copies change the melody and rhythm, with up to four plucks and feedback on the original shot.
-- **Chorus** plays a detuned chord with the shot. Extra copies change the chord and how fast its voices bend.
-- **Reverb** swells into a sustained bell tone after the hit. Extra copies change the bell’s pitch and the size and brightness of the room.
+| Module | Sound | Effect |
+| --- | --- | --- |
+| **Swell** | The note gets brighter and rougher each repeat | +0.25 damage per repeat, up to +1 after four. Reclaiming the round starts it over. |
+| **Ratchet** | A fast three-hit roll | Two extra hits at a quarter of the repeat's damage, 67 and 125 ms later. They reach the next enemy if the first one dies. |
+| **Slide** | The note bends in from the chamber before it | Grazes enemies up to 18° to one side of the shot, within 300 units, for half damage. The side alternates each repeat. |
+| **Chord** | Up to two other looping pitches join in | +0.15 damage for each other round still looping |
 
-**Sound modules stack without a limit on each pitch.** All three parts can play together. Each type has four rotating phrases. The first five copies build intensity, then further copies keep changing the phrase at a steady level. Collect several diamonds at once to hear their pickup cues a sixteenth note apart. Hover over a chamber to see its counts, or pause to check the whole rack. The stack lasts for the run. The original effects also process weapon layers, Rattle bursts and repeats. Damage, timing, XP and weapon slots stay the same.
+Chord can't drop while you have a single round. On Saber, Slide swings 36° past one end of the arc and reaches 140 units. With Vinyl, Ratchet adds its damage to the records and Slide cuts enemies inside the groove. Dashing through a trail cancels the rest of a roll.
+
+Each pickup plays a preview on the selected pitch. A coloured ring marks each loop that carries a module. Swell fills its ring as it grows. Hover over a chamber to see its module, or pause to check the whole rack. Modules last for the run. Timing, XP and weapon slots stay the same.
 
 ### Weapon choices
 
@@ -426,6 +431,8 @@ Run `python3 tools/finale.py` to regenerate Overdrive, Pressure and Rivet and th
 
 Run `python3 tools/furnace.py` to regenerate Furnace's Soundcheck stems and its 16-second loop in `build/Furnace-loop.mp3`. It also renders the full song, with a breakdown and drop, at the game's tempo in `build/Furnace-120.mp3` and faster in `build/Furnace-140.mp3`.
 
+Run `python3 tools/sound_mods.py` to regenerate the four sound modules in `audio/mod_*.wav`. It shares the C++ step below.
+
 Run `python3 tools/riot.py` to regenerate Riot, the music for Track 6 and The Maestro. It needs a C++ compiler to build `tools/riot_dsp.cpp` in a temporary directory. Add `--song` for the two-minute version, with a breakdown and drop, in `build/Riot.mp3`.
 
 Run `python3 tools/score.py` to regenerate the campaign music, including the menu theme, boss cues, layers and a 96-second listening copy in build/Sixtrack-sampler.mp3, plus the previews for Tracks 3 and 4, build/Prism.mp3 and build/Aftershock.mp3. Each track in the sampler lasts 16 seconds at full density. No music build step is required to play.
@@ -458,7 +465,7 @@ The Weapon Lab export runs 504 wave trials and 168 boss trials across both trigg
 
 The Phosphor tests check that fragments tile each shell across all six tracks, validate impact direction and branch recall, and cover ripple limits, pause and reduced effects.
 
-For a pacing check, `make balance` runs the `pace-standard` and `pace-classic` parts of `tests/run.gd`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:06, 2:34, 2:18, 2:27 and 2:31.
+For a pacing check, `make balance` runs the `pace-standard` and `pace-classic` parts of `tests/run.gd`. It reports medians from five seeded God Mode runs per mode on the open stage. Track times include bosses and automatic transitions. The bot picks cards as soon as input unlocks, fires on eighth notes and dashes perpendicular to incoming shots in both sets and boss fights. It lines up one branch of Fork and moves closer to bosses with short-range builds. Opening set times count only play from the start of each set through the final XP pickup. Median Standard track times from Synth through Orchestra were 1:49, 2:01, 2:39, 2:15, 2:29 and 2:38.
 
 | Opening set | Standard XP | Standard time | Quick Start XP | Quick Start time |
 | --- | ---: | ---: | ---: | ---: |

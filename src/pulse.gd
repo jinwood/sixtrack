@@ -170,6 +170,7 @@ class Orbit:
 
 class Strike:
 	var age:=0
+	var roll:=0 # Ticks since a Ratchet repeat began.
 	var echo: bool
 	var damage: float
 	var radius: float

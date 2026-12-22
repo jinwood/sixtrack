@@ -133,7 +133,7 @@ func levels(scene: Main) -> void:
 	for i in 5: scene.action("volume_music_down")
 	for i in 12: scene.action("volume_shots_down")
 	check(is_equal_approx(gain.call("Music"),.5) and is_equal_approx(gain.call("Shots"),0.) and is_equal_approx(gain.call("Warnings"),1.),"levels are independent and stop at zero")
-	for i in 6: check(AudioServer.get_bus_send(AudioServer.get_bus_index("Pulse %d"%(i+1)))==&"Shots","processed shots follow the Shots level")
+	for voice in scene.timbre.players: check(voice.bus==&"Shots","shots and sound modules follow the Shots level")
 	for part in scene.score.parts: check(part.bus==&"Music","score uses the Music level")
 	for pair in [["warn","Warnings"],["kick","Music"],["dash","Shots"]]:
 		var voice:=scene.voices[scene.voice_index]
@@ -197,6 +197,9 @@ func verify() -> void:
 	scene=launch()
 	check(scene.record==6000 and scene.volumes=={"music":50,"shots":0,"warnings":100},"restore the record and levels")
 	scene.free()
+	# Let the audio thread retire every stopped sound before the next frame sweeps
+	# them up. Doing both at once can leak a few in the engine and fail the run.
+	OS.delay_msec(250)
 	for i in 4: await process_frame
 	print("Session failures: ",failures)
 	quit(int(failures>0))

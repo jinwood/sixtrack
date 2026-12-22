@@ -200,6 +200,7 @@ func run(controller: Controller, path: String) -> void:
 			game.start("classic",7)
 			game.build.assign(["heavy","stride","double","auto","drop","armor","cut","gravity","nova","arc","reach","magnet"])
 			game.modules.assign(["fork","vinyl","rail"])
+			game.sound_modules.assign({0:"Swell",1:"Ratchet",3:"Slide",5:"Chord"})
 			game.state="paused"
 		else: game.state=screen
 		await moment(screen)
@@ -229,12 +230,26 @@ func run(controller: Controller, path: String) -> void:
 		var trail:=Sim.Trail.new(origin,origin.direction_to(game.pos),i,i*2,game.modules)
 		game.trails.append(trail)
 		game.projectile_at(origin.lerp(game.pos,.65),Vector2.DOWN*100.)
+	game.sound_modules.assign({0:"Swell",2:"Slide",4:"Chord"})
+	game.sound_drops.append(Sim.SoundDrop.new(Vector2(470,205),game.frame,"Ratchet"))
 	game.strike(game.trails[2],true)
 	view.consume()
 	await moment("stacked")
 	view.rig.simple=true
 	await moment("stacked_reduced")
 	view.rig.simple=false
+	view.reset_effects()
+	game.start("classic",7)
+	game.trails.clear()
+	game.modules.clear()
+	game.sound_modules.assign({0:"Swell",1:"Ratchet",2:"Slide",3:"Chord"})
+	for i in 5:
+		var blade:=Sim.Trail.new(Vector2(130+155*i,200),Vector2.RIGHT,i,i*2,[],false,false,game.world_size,"saber")
+		blade.repeats=2
+		game.trails.append(blade)
+	for trail in game.trails: game.strike(trail,true)
+	view.consume()
+	await moment("saber_modules")
 	view.reset_effects()
 	view.action("rush_menu")
 	await moment("rush_menu")
