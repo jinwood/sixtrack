@@ -1284,9 +1284,11 @@ func chamber_strip() -> void:
 			if l.flash>0: image("halo",at,16.,Color(l.pattern.tint,l.flash*5.))
 			if l.synced or l.offbeat: dot(at+Vector2(0,14),1.6,MINT if l.offbeat else LIME)
 			break
+		# The next shot already has an outline. Show a separate sound target too.
+		var aimed:=i==target and i!=next
+		if not g.sound_drops.is_empty() and (aimed or (spent and r.has_point(pointer))):
+			draw_rect(r,BLUE if aimed else Color(BLUE,.5),false,1.)
 		if spent:
-			if next<0 and i==target and not g.sound_drops.is_empty():
-				draw_rect(r,BLUE,false,1.)
 			text(str(i+1),at.x,at.y,10,GREY,MID)
 			continue
 		if i==next or r.has_point(pointer):

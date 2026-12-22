@@ -158,7 +158,7 @@ Both weapons keep your installed chips, relics, upgrades and the sound module on
 
 ### Sound modules
 
-One enemy in each set drops a glowing diamond when you're halfway to its XP goal. Any other enemy has a **1% chance** to drop one, or 8% for reinforcements during boss fights. Choose a loaded chamber with **1–6** or click it, then walk or dash through the diamond within eight seconds. The module goes to the outlined pitch at pickup. If all rounds are looping, the last one fired is selected for sound. You can still pick another loop with the same controls.
+One enemy in each set drops a glowing diamond when you're halfway to its XP goal. Any other enemy has a **1% chance** to drop one, or 8% for reinforcements during boss fights. Choose any unlocked chamber with **1–6** or click it, then walk or dash through the diamond within eight seconds. The module goes to the pitch named in the prompt. Picking a looping round outlines it and leaves your next shot alone. That choice holds while you fire and reclaim, until you collect a diamond or the last one expires. Otherwise the module goes to your next shot, or to the last round fired if they're all looping.
 
 **Each pitch holds one module.** A new one replaces it, and the prompt above the rack names what you'd swap out. Modules change repeats and plucks. The first shot always stays plain.
 
@@ -301,7 +301,7 @@ The final hit brakes the music for one beat. Six ascending notes ring out as the
 | Middle mouse drag in Open Stage | Pan the view. Release to follow the ship. |
 | Right click / Space | Dash toward cursor and reclaim trails |
 | F | Aim your primary attack at the nearest enemy |
-| 1–6 or click a chamber | Select the next shot and sound module target. When empty, select a loop for sound. |
+| 1–6 or click a chamber | Select the next shot and sound module target. A looping chamber takes only the sound module. |
 | 1–3 on an upgrade or relic screen | Pick an upgrade or relic |
 | 1–3 on Weapon Choice | Install a chip or replace your weapon using the number on the card |
 | 0 on Weapon Choice | Pass and keep the current build |

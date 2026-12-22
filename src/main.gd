@@ -273,7 +273,7 @@ func guide() -> void:
 		["WEAPON DRAFT","After bosses 1, 3 and 5","PICK ONE","Add a chip or swap weapons"],
 		["MELEE","Click to swing or thrust","MELEE RELOAD","Dash through the cut"],
 		["SPACE  /  RMB","Dash","G","Fullscreen"],
-		["F","Fire at nearest","1 – 6","Select loaded chamber"],
+		["F","Fire at nearest","1 – 6","Select chamber"],
 		["1 – 3","Choose a numbered card","F4","Frame limit"],
 		["R  /  BOSS RUSH","Retry","F5","VSync"],
 		["[  /  ]","Beat offset","F6","Effects"],

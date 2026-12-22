@@ -148,6 +148,7 @@ func sound_pickups() -> void:
 	check(g.events.back().data.mod=="Ratchet","already looping trail picks up the module on repeat")
 	g.dash_contact()
 	check(g.sound_modules=={0:"Ratchet"} and g.trails.is_empty(),"reclaim keeps the module")
+	aim_module()
 	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2.UP*100,g.frame,"Chord"))
 	g.state="paused"
 	advance(g,Sim.SOUND_LIFETIME)
@@ -2374,6 +2375,33 @@ func module_combinations() -> void:
 			check(pattern_result(kit,focus)==result,"order-independent modules "+str(kit))
 	check(counts==[1,6,15,20],"all Pulse builds covered")
 	print("Pulse combinations (base, singles, pairs, triples): ",counts)
+
+# With a round loaded, every other pitch must still be able to take a module.
+func aim_module() -> void:
+	var g:=clean()
+	g.capacity=4
+	for i in 3:
+		g.fire()
+		advance(g,30)
+	check(g.next_slot()==3 and g.sound_slot()==3,"a loaded round is the default sound target")
+	g.select_chamber(1)
+	check(g.sound_slot()==1 and g.next_slot()==3,"aim a module at a looping pitch without changing the next shot")
+	g.fire()
+	g.trails.remove_at(0)
+	check(g.sound_slot()==1 and g.next_slot()==0,"the target survives a shot and a reclaim")
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos,g.frame,"Swell"))
+	g.tick()
+	check(g.sound_modules=={1:"Swell"} and g.sound_slot()==0,"one pickup spends the target")
+	g.select_chamber(2)
+	g.select_chamber(0)
+	check(g.sound_slot()==0,"a loaded pitch replaces a looping target")
+	g.select_chamber(2)
+	g.sound_drops.append(Sim.SoundDrop.new(g.pos+Vector2(300,0),g.frame-Sim.SOUND_LIFETIME,"Slide"))
+	g.tick()
+	check(g.sound_drops.is_empty() and g.sound_slot()==0,"an expired diamond clears the target")
+	g.select_chamber(2)
+	g.start_room()
+	check(g.sound_slot()==g.next_slot(),"a new set clears the target")
 
 func chamber_play() -> void:
 	var g:=clean("standard")

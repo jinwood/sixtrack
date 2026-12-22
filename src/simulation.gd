@@ -269,6 +269,7 @@ var chamber_cursor:=0
 # One sound module per pitch. It stays there while the trail is looping.
 var sound_modules: Dictionary[int,String]={}
 var loop_cursor:=0
+var sound_target:=-1 # A looping pitch picked for the next sound module.
 var sound_pickup_slot:=-1
 var sound_pickup_at:=-BAR
 var frame := 0
@@ -414,15 +415,19 @@ func next_slot() -> int:
 	return -1
 
 func sound_slot() -> int:
+	if sound_target>=0: return sound_target
 	return loop_cursor if trails.size()>=capacity else next_slot()
 
+# A loaded pitch fires next and takes the next sound module. A looping pitch only
+# takes the module. That choice survives shots and reclaims on the way to it.
 func select_chamber(slot: int) -> void:
 	if state!="play" or slot<0 or slot>=capacity: return
-	if trails.size()>=capacity:
-		loop_cursor=slot
-		return
+	sound_target=-1
+	if trails.size()>=capacity: loop_cursor=slot
 	for trail in trails:
-		if trail.slot==slot: return
+		if trail.slot==slot:
+			sound_target=slot
+			return
 	chamber_cursor=slot
 
 func next_name() -> String:
@@ -656,6 +661,7 @@ func start_room(continue_song:=false) -> void:
 	last_pluck=-1
 	chamber_cursor=0
 	loop_cursor=0
+	sound_target=-1
 	sound_pickup_slot=-1
 	sound_pickup_at=-BAR
 	spawn_in=1.
@@ -951,6 +957,7 @@ func collect_sounds() -> void:
 		var drop:=sound_drops[i]
 		if frame>=drop.expires_at:
 			sound_drops.remove_at(i)
+			if sound_drops.is_empty(): sound_target=-1
 			continue
 		if not within_reach(drop.pos,SOUND_RADIUS): continue
 		sound_drops.remove_at(i)
@@ -958,6 +965,7 @@ func collect_sounds() -> void:
 		collected=drop
 		effect("ring",drop.pos,SOUND_MODULES[drop.module],34)
 	if collected:
+		sound_target=-1
 		sound_pickup_slot=slot
 		sound_pickup_at=frame
 		effect("sound_module",collected.pos,SOUND_MODULES[collected.module],{"slot":slot,"mod":collected.module})
